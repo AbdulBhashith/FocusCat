@@ -1,0 +1,156 @@
+import { Cat, Sprout, Store, Timer } from 'lucide-react-native';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { EdgeInsets } from 'react-native-safe-area-context';
+
+import { colors, fonts, radii } from '@/theme/tokens';
+import { haptics } from '@/utils/haptics';
+
+export interface CozyTabBarProps {
+  state: {
+    index: number;
+    routes: { key: string; name: string }[];
+  };
+  emitter: {
+    emit: (event: {
+      type: 'tabPress';
+      target: string;
+      canPreventDefault: true;
+    }) => { defaultPrevented: boolean };
+  };
+  navigateToTab: (routeKey: string) => void;
+  insets: EdgeInsets;
+}
+
+interface TabItem {
+  name: string;
+  label: string;
+  color: string;
+  softBg: string;
+  icon: (focused: boolean, color: string) => React.ReactNode;
+}
+
+const TABS: TabItem[] = [
+  {
+    name: 'index',
+    label: 'Focus',
+    color: colors.peachDark,
+    softBg: colors.peachSoft,
+    icon: (focused, color) => <Timer size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />,
+  },
+  {
+    name: 'garden',
+    label: 'Garden',
+    color: colors.sageDark,
+    softBg: colors.sageSoft,
+    icon: (focused, color) => <Sprout size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />,
+  },
+  {
+    name: 'cats',
+    label: 'Cats',
+    color: colors.lavenderDark,
+    softBg: colors.lavenderSoft,
+    icon: (focused, color) => <Cat size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />,
+  },
+  {
+    name: 'shop',
+    label: 'Shop',
+    color: colors.skyDark,
+    softBg: colors.skySoft,
+    icon: (focused, color) => <Store size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />,
+  },
+];
+
+export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBarProps) {
+  const bottomPad = Math.max(insets.bottom, 10);
+  const activeRouteName = state.routes[state.index]?.name;
+
+  return (
+    <View style={[styles.outer, { paddingBottom: bottomPad }]}>
+      <View style={styles.bar}>
+        {TABS.map((tab) => {
+          const route = state.routes.find((r) => r.name === tab.name);
+          const isFocused = activeRouteName === tab.name;
+          const tint = isFocused ? tab.color : colors.inkMuted;
+
+          const onPress = () => {
+            if (!route || isFocused) return;
+            const event = emitter.emit({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!event.defaultPrevented) {
+              haptics.select();
+              navigateToTab(route.key);
+            }
+          };
+
+          return (
+            <Pressable
+              key={tab.name}
+              onPress={onPress}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isFocused }}
+              accessibilityLabel={tab.label}
+              style={styles.tabBtn}
+            >
+              <View style={[styles.pill, isFocused && { backgroundColor: tab.softBg }]}>
+                {tab.icon(isFocused, tint)}
+              </View>
+              <Text
+                style={[
+                  styles.label,
+                  { color: tint, fontFamily: isFocused ? fonts.extraBold : fonts.bold },
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  outer: {
+    backgroundColor: colors.cream,
+    paddingHorizontal: 14,
+    paddingTop: 6,
+  },
+  bar: {
+    flexDirection: 'row',
+    backgroundColor: colors.creamCard,
+    borderRadius: radii.xl,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    shadowColor: '#8B684C',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  tabBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  pill: {
+    width: 58,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'transparent',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  label: {
+    fontSize: 11,
+    letterSpacing: 0.2,
+  },
+});

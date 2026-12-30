@@ -1,0 +1,346 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { AppState } from 'react-native';
+
+import { DEFAULT_PRESET, TIMER_PRESETS } from '@/domain/catalog';
+import {
+  completeSession,
+  createInitialState,
+  customizeCat as customizeCatDomain,
+  getGardenCats,
+  getTodaySummary,
+  getUnlockedCats,
+  petGardenCat as petGardenCatDomain,
+  purchaseShopItem as purchaseShopItemDomain,
+  selectActiveCat as selectActiveCatDomain,
+  sendCatToGarden as sendCatToGardenDomain,
+  toggleGardenItemPlaced as toggleGardenItemPlacedDomain,
+  unlockCat as unlockCatDomain,
+} from '@/domain/economy';
+import { deserializeState, serializeState, STORAGE_KEY } from '@/domain/storage';
+import { computeRemainingSeconds } from '@/domain/timer';
+import type {
+  AccessoryId,
+  ActionResult,
+  CatId,
+  FocusCatState,
+  OwnedCatState,
+  PendingCelebration,
+  ShopItemId,
+  TodaySummary,
+} from '@/domain/types';
+
+interface FocusCatContextValue {
+  hydrated: boolean;
+  state: FocusCatState;
+  activeCat: OwnedCatState;
+  unlockedCats: OwnedCatState[];
+  gardenCats: OwnedCatState[];
+  todaySummary: TodaySummary;
+  remainingSeconds: number;
+  startTimer: () => void;
+  pauseTimer: () => void;
+  resetTimer: () => void;
+  selectPreset: (presetId: string) => void;
+  setTaskName: (taskName: string) => void;
+  finishTimerNow: () => PendingCelebration;
+  unlockCat: (catId: CatId) => ActionResult;
+  selectActiveCat: (catId: CatId) => ActionResult;
+  customizeCat: (
+    catId: CatId,
+    patch: { accessoryId?: AccessoryId | null; collarColorId?: string; nickname?: string },
+  ) => ActionResult;
+  purchaseItem: (itemId: ShopItemId) => ActionResult;
+  toggleGardenItem: (itemId: ShopItemId) => ActionResult;
+  sendCatToGarden: (catId: CatId) => ActionResult;
+  petCat: (catId: CatId) => ActionResult;
+  clearCelebration: () => void;
+}
+
+const FocusCatContext = createContext<FocusCatContextValue | null>(null);
+
+export function FocusCatProvider({
+  children,
+  onSessionComplete,
+}: {
+  children: React.ReactNode;
+  onSessionComplete?: (celebration: PendingCelebration) => void;
+}) {
+  const [state, setState] = useState<FocusCatState>(() => createInitialState());
+  const [hydrated, setHydrated] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const completingRef = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const onSessionCompleteRef = useRef(onSessionComplete);
+  onSessionCompleteRef.current = onSessionComplete;
+
+  // Hydrate from AsyncStorage
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then((raw) => {
+        if (!active) return;
+        const restored = deserializeState(raw);
+        setState(restored);
+      })
+      .catch(() => {
+        // Keep clean initial state on storage error
+      })
+      .finally(() => {
+        if (active) setHydrated(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist whenever state changes after hydration
+  useEffect(() => {
+    if (!hydrated) return;
+    const handle = setTimeout(() => {
+      void AsyncStorage.setItem(STORAGE_KEY, serializeState(state)).catch(() => {});
+    }, 120);
+    return () => clearTimeout(handle);
+  }, [state, hydrated]);
+
+  // Complete session helper (used both by natural finish & manual finish)
+  const triggerCompletion = useCallback((current: FocusCatState): PendingCelebration => {
+    const { state: next, celebration } = completeSession(current, {
+      taskName: current.activeTimer.taskName,
+      durationSeconds: current.activeTimer.totalSeconds,
+      mode: current.activeTimer.mode,
+      catId: current.activeCatId,
+    });
+    stateRef.current = next;
+    setState(next);
+    return celebration;
+  }, []);
+
+  // Countdown tick anchored to endTimeMs
+  useEffect(() => {
+    if (state.activeTimer.status !== 'running') return;
+    completingRef.current = false;
+
+    const tick = () => {
+      const currentNow = Date.now();
+      setNowMs(currentNow);
+      const current = stateRef.current;
+      if (current.activeTimer.status !== 'running' || completingRef.current) return;
+      const rem = computeRemainingSeconds(
+        current.activeTimer.endTimeMs,
+        current.activeTimer.remainingSeconds,
+        currentNow,
+        current.activeTimer.status,
+      );
+      if (rem <= 0) {
+        completingRef.current = true;
+        const celebration = triggerCompletion(current);
+        onSessionCompleteRef.current?.(celebration);
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 250);
+    const sub = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState === 'active') tick();
+    });
+
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+    };
+  }, [state.activeTimer.status, state.activeTimer.endTimeMs, triggerCompletion]);
+
+  const remainingSeconds = computeRemainingSeconds(
+    state.activeTimer.endTimeMs,
+    state.activeTimer.remainingSeconds,
+    nowMs,
+    state.activeTimer.status,
+  );
+
+  const startTimer = useCallback(() => {
+    const currentNow = Date.now();
+    setNowMs(currentNow);
+    completingRef.current = false;
+    setState((prev) => {
+      const rem =
+        prev.activeTimer.remainingSeconds > 0
+          ? prev.activeTimer.remainingSeconds
+          : prev.activeTimer.totalSeconds;
+      return {
+        ...prev,
+        activeTimer: {
+          ...prev.activeTimer,
+          status: 'running',
+          remainingSeconds: rem,
+          endTimeMs: currentNow + rem * 1000,
+          startedAtMs: prev.activeTimer.startedAtMs ?? currentNow,
+        },
+      };
+    });
+  }, []);
+
+  const pauseTimer = useCallback(() => {
+    const currentNow = Date.now();
+    setNowMs(currentNow);
+    setState((prev) => {
+      const rem = computeRemainingSeconds(
+        prev.activeTimer.endTimeMs,
+        prev.activeTimer.remainingSeconds,
+        currentNow,
+        prev.activeTimer.status,
+      );
+      return {
+        ...prev,
+        activeTimer: {
+          ...prev.activeTimer,
+          status: 'paused',
+          remainingSeconds: Math.max(1, rem),
+          endTimeMs: null,
+        },
+      };
+    });
+  }, []);
+
+  const resetTimer = useCallback(() => {
+    completingRef.current = false;
+    setState((prev) => ({
+      ...prev,
+      activeTimer: {
+        ...prev.activeTimer,
+        status: 'idle',
+        remainingSeconds: prev.activeTimer.totalSeconds,
+        endTimeMs: null,
+        startedAtMs: null,
+      },
+    }));
+  }, []);
+
+  const selectPreset = useCallback((presetId: string) => {
+    const preset = TIMER_PRESETS.find((p) => p.id === presetId) ?? DEFAULT_PRESET;
+    completingRef.current = false;
+    setState((prev) => ({
+      ...prev,
+      activeTimer: {
+        ...prev.activeTimer,
+        presetId: preset.id,
+        mode: preset.mode,
+        totalSeconds: preset.minutes * 60,
+        remainingSeconds: preset.minutes * 60,
+        status: 'idle',
+        endTimeMs: null,
+        startedAtMs: null,
+      },
+    }));
+  }, []);
+
+  const setTaskName = useCallback((taskName: string) => {
+    setState((prev) => ({
+      ...prev,
+      activeTimer: {
+        ...prev.activeTimer,
+        taskName: taskName.slice(0, 48),
+      },
+    }));
+  }, []);
+
+  const finishTimerNow = useCallback((): PendingCelebration => {
+    completingRef.current = true;
+    const celebration = triggerCompletion(stateRef.current);
+    return celebration;
+  }, [triggerCompletion]);
+
+  const applyAction = useCallback((fn: (s: FocusCatState) => ActionResult): ActionResult => {
+    const result = fn(stateRef.current);
+    if (result.ok) {
+      stateRef.current = result.state;
+      setState(result.state);
+    }
+    return result;
+  }, []);
+
+  const unlockCat = useCallback((catId: CatId) => applyAction((s) => unlockCatDomain(s, catId)), [applyAction]);
+  const selectActiveCat = useCallback((catId: CatId) => applyAction((s) => selectActiveCatDomain(s, catId)), [applyAction]);
+  const customizeCat = useCallback(
+    (
+      catId: CatId,
+      patch: { accessoryId?: AccessoryId | null; collarColorId?: string; nickname?: string },
+    ) => applyAction((s) => customizeCatDomain(s, catId, patch)),
+    [applyAction],
+  );
+  const purchaseItem = useCallback((itemId: ShopItemId) => applyAction((s) => purchaseShopItemDomain(s, itemId)), [applyAction]);
+  const toggleGardenItem = useCallback((itemId: ShopItemId) => applyAction((s) => toggleGardenItemPlacedDomain(s, itemId)), [applyAction]);
+  const sendCatToGarden = useCallback((catId: CatId) => applyAction((s) => sendCatToGardenDomain(s, catId)), [applyAction]);
+  const petCat = useCallback((catId: CatId) => applyAction((s) => petGardenCatDomain(s, catId)), [applyAction]);
+
+  const clearCelebration = useCallback(() => {
+    setState((prev) => ({ ...prev, lastCelebration: null }));
+  }, []);
+
+  const value = useMemo<FocusCatContextValue>(() => {
+    const unlockedCats = getUnlockedCats(state);
+    const gardenCats = getGardenCats(state);
+    const activeCat = state.cats[state.activeCatId] ?? unlockedCats[0];
+    const todaySummary = getTodaySummary(state);
+
+    return {
+      hydrated,
+      state,
+      activeCat,
+      unlockedCats,
+      gardenCats,
+      todaySummary,
+      remainingSeconds,
+      startTimer,
+      pauseTimer,
+      resetTimer,
+      selectPreset,
+      setTaskName,
+      finishTimerNow,
+      unlockCat,
+      selectActiveCat,
+      customizeCat,
+      purchaseItem,
+      toggleGardenItem,
+      sendCatToGarden,
+      petCat,
+      clearCelebration,
+    };
+  }, [
+    hydrated,
+    state,
+    remainingSeconds,
+    startTimer,
+    pauseTimer,
+    resetTimer,
+    selectPreset,
+    setTaskName,
+    finishTimerNow,
+    unlockCat,
+    selectActiveCat,
+    customizeCat,
+    purchaseItem,
+    toggleGardenItem,
+    sendCatToGarden,
+    petCat,
+    clearCelebration,
+  ]);
+
+  return <FocusCatContext.Provider value={value}>{children}</FocusCatContext.Provider>;
+}
+
+export function useFocusCat() {
+  const ctx = useContext(FocusCatContext);
+  if (!ctx) throw new Error('useFocusCat must be used inside FocusCatProvider');
+  return ctx;
+}

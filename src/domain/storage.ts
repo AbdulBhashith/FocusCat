@@ -1,0 +1,110 @@
+import { CAT_MAP, SHOP_MAP, STATE_VERSION } from './catalog';
+import { createInitialState, createOwnedCat } from './economy';
+import type { CatId, FocusCatState, OwnedCatState, ShopItemId } from './types';
+
+export const STORAGE_KEY = '@focuscat/state/v1';
+
+export function serializeState(state: FocusCatState): string {
+  return JSON.stringify(state);
+}
+
+export function deserializeState(
+  raw: string | null | undefined,
+  fallbackNowIso = new Date().toISOString(),
+): FocusCatState {
+  const fallback = createInitialState(fallbackNowIso);
+  if (!raw || typeof raw !== 'string') {
+    return fallback;
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as Partial<FocusCatState> | null;
+    if (!parsed || typeof parsed !== 'object') {
+      return fallback;
+    }
+
+    const cats: Record<CatId, OwnedCatState | undefined> = { ...fallback.cats };
+    if (parsed.cats && typeof parsed.cats === 'object') {
+      for (const key of Object.keys(CAT_MAP) as CatId[]) {
+        const entry = parsed.cats[key];
+        if (entry && typeof entry === 'object' && entry.id === key) {
+          cats[key] = {
+            ...createOwnedCat(key, fallbackNowIso, key === 'mochi'),
+            ...entry,
+          };
+        }
+      }
+    }
+
+    // Ensure starter cat always exists
+    if (!cats.mochi) {
+      cats.mochi = createOwnedCat('mochi', fallbackNowIso, true);
+    }
+
+    const ownedItems: ShopItemId[] = Array.isArray(parsed.ownedItems)
+      ? Array.from(
+          new Set(
+            parsed.ownedItems.filter(
+              (id): id is ShopItemId => typeof id === 'string' && id in SHOP_MAP,
+            ),
+          ),
+        )
+      : [];
+
+    const placedGardenItems: ShopItemId[] = Array.isArray(parsed.placedGardenItems)
+      ? Array.from(
+          new Set(
+            parsed.placedGardenItems.filter(
+              (id): id is ShopItemId =>
+                typeof id === 'string' &&
+                ownedItems.includes(id as ShopItemId) &&
+                SHOP_MAP[id as ShopItemId].category !== 'accessory',
+            ),
+          ),
+        )
+      : [];
+
+    const activeCatId: CatId =
+      parsed.activeCatId && cats[parsed.activeCatId] ? parsed.activeCatId : 'mochi';
+
+    return {
+      version: STATE_VERSION,
+      fish: typeof parsed.fish === 'number' && Number.isFinite(parsed.fish) ? Math.max(0, Math.floor(parsed.fish)) : fallback.fish,
+      totalFishEarned:
+        typeof parsed.totalFishEarned === 'number' && Number.isFinite(parsed.totalFishEarned)
+          ? Math.max(0, Math.floor(parsed.totalFishEarned))
+          : fallback.totalFishEarned,
+      streak: typeof parsed.streak === 'number' && Number.isFinite(parsed.streak) ? Math.max(0, Math.floor(parsed.streak)) : 0,
+      bestStreak:
+        typeof parsed.bestStreak === 'number' && Number.isFinite(parsed.bestStreak)
+          ? Math.max(0, Math.floor(parsed.bestStreak))
+          : 0,
+      lastFocusDayKey: typeof parsed.lastFocusDayKey === 'string' ? parsed.lastFocusDayKey : null,
+      totalFocusSeconds:
+        typeof parsed.totalFocusSeconds === 'number' && Number.isFinite(parsed.totalFocusSeconds)
+          ? Math.max(0, Math.floor(parsed.totalFocusSeconds))
+          : 0,
+      totalSessions:
+        typeof parsed.totalSessions === 'number' && Number.isFinite(parsed.totalSessions)
+          ? Math.max(0, Math.floor(parsed.totalSessions))
+          : 0,
+      activeCatId,
+      cats,
+      ownedItems,
+      placedGardenItems,
+      sessions: Array.isArray(parsed.sessions) ? parsed.sessions.slice(0, 100) : [],
+      activeTimer:
+        parsed.activeTimer && typeof parsed.activeTimer === 'object'
+          ? {
+              ...fallback.activeTimer,
+              ...parsed.activeTimer,
+              remainingSeconds: Math.max(0, Number(parsed.activeTimer.remainingSeconds ?? fallback.activeTimer.remainingSeconds)),
+              totalSeconds: Math.max(1, Number(parsed.activeTimer.totalSeconds ?? fallback.activeTimer.totalSeconds)),
+            }
+          : fallback.activeTimer,
+      lastCelebration: parsed.lastCelebration ?? null,
+    };
+  } catch {
+    return fallback;
+  }
+}

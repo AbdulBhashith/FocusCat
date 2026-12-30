@@ -1,0 +1,161 @@
+export type CatId = 'mochi' | 'yuzu' | 'miso' | 'taro' | 'matcha' | 'pudding';
+
+export type AccessoryId =
+  | 'acc-bowtie'
+  | 'acc-scarf'
+  | 'acc-glasses'
+  | 'acc-crown'
+  | 'acc-beanie'
+  | 'acc-chef';
+
+export type ToyId = 'toy-yarn' | 'toy-mouse' | 'toy-tunnel';
+
+export type DecorId =
+  | 'dec-cushion'
+  | 'dec-lantern'
+  | 'dec-cattree'
+  | 'dec-bonsai'
+  | 'dec-fountain';
+
+export type ShopItemId = AccessoryId | ToyId | DecorId;
+
+export type ShopCategory = 'accessory' | 'toy' | 'decor';
+
+export type TimerMode = 'focus' | 'break';
+
+export type TimerStatus = 'idle' | 'running' | 'paused' | 'completed';
+
+export type CatMood = 'curious' | 'walking' | 'resting' | 'happy' | 'sleepy' | 'focused';
+
+export interface CatBreed {
+  id: CatId;
+  name: string;
+  breedLabel: string;
+  personality: string;
+  favoriteThing: string;
+  unlockCost: number;
+  baseColor: string;
+  shadeColor: string;
+  patchColor: string;
+  bellyColor: string;
+  earInnerColor: string;
+  noseColor: string;
+  eyeColor: string;
+  stripeColor?: string;
+  accentBg: string;
+  accentInk: string;
+  starter?: boolean;
+}
+
+export interface CollarColor {
+  id: string;
+  label: string;
+  hex: string;
+  bellHex: string;
+}
+
+export interface ShopItem {
+  id: ShopItemId;
+  name: string;
+  description: string;
+  category: ShopCategory;
+  price: number;
+  accentBg: string;
+  accentInk: string;
+  slot?: 'head' | 'neck' | 'face';
+  gardenSpot?: {
+    xPct: number; // 0..100 inside garden canvas
+    yPct: number; // 0..100 inside garden canvas
+    scale: number;
+    layer: 'back' | 'mid' | 'front';
+  };
+}
+
+export interface TimerPreset {
+  id: string;
+  label: string;
+  minutes: number;
+  mode: TimerMode;
+  fishHint: number;
+}
+
+export interface OwnedCatState {
+  id: CatId;
+  unlockedAt: string;
+  accessoryId: AccessoryId | null;
+  collarColorId: string;
+  nickname: string;
+  sessionsCompleted: number;
+  affection: number;
+  inGarden: boolean;
+  lastGardenVisitAt: string | null;
+  lastPettedAt: string | null;
+}
+
+export interface FocusSessionRecord {
+  id: string;
+  taskName: string;
+  durationSeconds: number;
+  mode: TimerMode;
+  catId: CatId;
+  fishEarned: number;
+  bonusFish: number;
+  completedAt: string;
+  dayKey: string;
+}
+
+export interface RewardSummary {
+  baseFish: number;
+  streakBonus: number;
+  firstTodayBonus: number;
+  totalFish: number;
+  newStreak: number;
+  minutesAdded: number;
+}
+
+export interface ActiveTimerState {
+  presetId: string;
+  mode: TimerMode;
+  taskName: string;
+  totalSeconds: number;
+  remainingSeconds: number;
+  status: TimerStatus;
+  endTimeMs: number | null;
+  startedAtMs: number | null;
+}
+
+export interface PendingCelebration {
+  session: FocusSessionRecord;
+  reward: RewardSummary;
+  sentToGarden: boolean;
+}
+
+export interface FocusCatState {
+  version: number;
+  fish: number;
+  totalFishEarned: number;
+  streak: number;
+  bestStreak: number;
+  lastFocusDayKey: string | null;
+  totalFocusSeconds: number;
+  totalSessions: number;
+  activeCatId: CatId;
+  cats: Record<CatId, OwnedCatState | undefined>;
+  ownedItems: ShopItemId[];
+  placedGardenItems: ShopItemId[];
+  sessions: FocusSessionRecord[];
+  activeTimer: ActiveTimerState;
+  lastCelebration: PendingCelebration | null;
+}
+
+export interface ActionResult<T = FocusCatState> {
+  ok: boolean;
+  state: T;
+  error?: string;
+}
+
+export interface TodaySummary {
+  sessionsToday: number;
+  minutesToday: number;
+  fishToday: number;
+}
