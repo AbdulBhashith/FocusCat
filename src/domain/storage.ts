@@ -1,6 +1,9 @@
 import { CAT_MAP, SHOP_MAP, STATE_VERSION } from './catalog';
 import { createInitialState, createOwnedCat } from './economy';
-import type { CatId, FocusCatState, OwnedCatState, ShopItemId } from './types';
+import type { AppearanceMode, CatId, FocusCatState, OwnedCatState, ShopItemId, ThemeId } from './types';
+
+const VALID_THEMES: readonly ThemeId[] = ['warm-oat', 'matcha', 'sakura', 'blueberry'];
+const VALID_APPEARANCES: readonly AppearanceMode[] = ['day', 'night'];
 
 export const STORAGE_KEY = '@focuscat/state/v1';
 
@@ -103,6 +106,14 @@ export function deserializeState(
             }
           : fallback.activeTimer,
       lastCelebration: parsed.lastCelebration ?? null,
+      themeId:
+        parsed.themeId && VALID_THEMES.includes(parsed.themeId)
+          ? parsed.themeId
+          : 'warm-oat',
+      appearance:
+        parsed.appearance && VALID_APPEARANCES.includes(parsed.appearance)
+          ? parsed.appearance
+          : 'day',
     };
   } catch {
     return fallback;

@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { Check, Pause, Pencil, Play, RotateCcw } from 'lucide-react-native';
-import React, { useMemo } from 'react';
+import { Check, Moon, Palette, Pause, Pencil, Play, RotateCcw, Sun } from 'lucide-react-native';
+import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -19,14 +19,18 @@ import { FishIcon, PawIcon } from '@/components/ui/Icons';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { FishPill, StreakPill } from '@/components/ui/StatusPills';
 import { TactileButton } from '@/components/ui/TactileButton';
+import { ThemePickerModal } from '@/components/ui/ThemePickerModal';
 import { CAT_MAP, TIMER_PRESETS } from '@/domain/catalog';
 import { computeProgress, formatClock } from '@/domain/timer';
-import { useFocusCat } from '@/store/FocusCatContext';
-import { colors, fonts, radii, spacing } from '@/theme/tokens';
+import { useFocusCat, useTheme } from '@/store/FocusCatContext';
+import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
 export default function FocusScreen() {
   const router = useRouter();
+  const { colors, isNight, toggleAppearance } = useTheme();
+  const [themeOpen, setThemeOpen] = useState(false);
+
   const {
     state,
     activeCat,
@@ -67,7 +71,7 @@ export default function FocusScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -80,15 +84,54 @@ export default function FocusScreen() {
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.brandRow}>
-              <View style={styles.brandIcon}>
+              <View
+                style={[
+                  styles.brandIcon,
+                  { backgroundColor: colors.peachSoft, borderColor: colors.border },
+                ]}
+              >
                 <PawIcon size={20} color={colors.peach} />
               </View>
-              <View>
-                <Text style={styles.brandTitle}>FocusCat</Text>
-                <Text style={styles.brandSub}>{companionStatus}</Text>
+              <View style={styles.flex}>
+                <Text style={[styles.brandTitle, { color: colors.ink }]}>FocusCat</Text>
+                <Text style={[styles.brandSub, { color: colors.inkMuted }]} numberOfLines={1}>
+                  {companionStatus}
+                </Text>
               </View>
             </View>
             <View style={styles.pills}>
+              <Pressable
+                onPress={() => {
+                  haptics.select();
+                  toggleAppearance();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={isNight ? 'Switch to day mode' : 'Switch to night mode'}
+                style={[
+                  styles.themeMiniBtn,
+                  { backgroundColor: colors.creamCard, borderColor: colors.border },
+                ]}
+              >
+                {isNight ? (
+                  <Sun size={15} color={colors.honey} strokeWidth={2.5} />
+                ) : (
+                  <Moon size={15} color={colors.inkSoft} strokeWidth={2.4} />
+                )}
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  haptics.select();
+                  setThemeOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Open themes"
+                style={[
+                  styles.themeMiniBtn,
+                  { backgroundColor: colors.creamCard, borderColor: colors.border },
+                ]}
+              >
+                <Palette size={15} color={colors.peach} strokeWidth={2.4} />
+              </Pressable>
               <StreakPill days={state.streak} compact />
               <FishPill
                 count={state.fish}
@@ -102,22 +145,16 @@ export default function FocusScreen() {
           </View>
 
           {/* Task Input Card */}
-          <SoftCard
-            style={styles.taskCard}
-            contentStyle={styles.taskContent}
-            tint={colors.creamCard}
-            lipHeight={3}
-            radius={radii.lg}
-          >
-            <View style={styles.taskIconWrap}>
-              <Pencil size={16} color={colors.peachDark} strokeWidth={2.4} />
+          <SoftCard style={styles.taskCard} contentStyle={styles.taskContent} lipHeight={3} radius={radii.lg}>
+            <View style={[styles.taskIconWrap, { backgroundColor: colors.peachSoft }]}>
+              <Pencil size={16} color={isNight ? colors.peach : colors.peachDark} strokeWidth={2.4} />
             </View>
             <TextInput
               value={activeTimer.taskName}
               onChangeText={setTaskName}
               placeholder="What are we focusing on?"
               placeholderTextColor={colors.inkMuted}
-              style={styles.taskInput}
+              style={[styles.taskInput, { color: colors.ink }]}
               returnKeyType="done"
               maxLength={48}
               accessibilityLabel="Focus task name"
@@ -146,19 +183,30 @@ export default function FocusScreen() {
                     styles.modeText,
                     {
                       color:
-                        activeTimer.mode === 'focus' ? colors.peachDark : colors.sageDark,
+                        activeTimer.mode === 'focus'
+                          ? isNight
+                            ? colors.peach
+                            : colors.peachDark
+                          : isNight
+                            ? colors.sage
+                            : colors.sageDark,
                     },
                   ]}
                 >
                   {activeTimer.mode === 'focus' ? 'FOCUS TIME' : 'COZY BREAK'}
                 </Text>
               </View>
-              <Text style={styles.clockText} accessibilityLabel={`Timer ${formatClock(remainingSeconds)}`}>
+              <Text
+                style={[styles.clockText, { color: colors.ink }]}
+                accessibilityLabel={`Timer ${formatClock(remainingSeconds)}`}
+              >
                 {formatClock(remainingSeconds)}
               </Text>
               <View style={styles.rewardHint}>
                 <FishIcon size={15} color={colors.sky} accent="#CBE8FB" />
-                <Text style={styles.rewardHintText}>+{currentPreset.fishHint} fish</Text>
+                <Text style={[styles.rewardHintText, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
+                  +{currentPreset.fishHint} fish
+                </Text>
               </View>
             </ProgressRing>
           </View>
@@ -178,6 +226,13 @@ export default function FocusScreen() {
             {TIMER_PRESETS.map((preset) => {
               const selected = preset.id === activeTimer.presetId;
               const isBreak = preset.mode === 'break';
+              const activeTextColor = isBreak
+                ? isNight
+                  ? colors.sage
+                  : colors.sageDark
+                : isNight
+                  ? colors.peach
+                  : colors.peachDark;
               return (
                 <Pressable
                   key={preset.id}
@@ -190,6 +245,7 @@ export default function FocusScreen() {
                   accessibilityLabel={`${preset.minutes} minute ${preset.mode}`}
                   style={[
                     styles.presetChip,
+                    { backgroundColor: colors.creamCard, borderColor: colors.border },
                     selected && {
                       backgroundColor: isBreak ? colors.sageSoft : colors.peachSoft,
                       borderColor: isBreak ? colors.sage : colors.peach,
@@ -199,9 +255,7 @@ export default function FocusScreen() {
                   <Text
                     style={[
                       styles.presetLabel,
-                      selected && {
-                        color: isBreak ? colors.sageDark : colors.peachDark,
-                      },
+                      { color: selected ? activeTextColor : colors.ink },
                     ]}
                   >
                     {preset.label}
@@ -209,9 +263,7 @@ export default function FocusScreen() {
                   <Text
                     style={[
                       styles.presetSub,
-                      selected && {
-                        color: isBreak ? colors.sageDark : colors.peachDark,
-                      },
+                      { color: selected ? activeTextColor : colors.inkMuted },
                     ]}
                   >
                     {isBreak ? 'break' : 'focus'}
@@ -241,7 +293,14 @@ export default function FocusScreen() {
                   }}
                   accessibilityRole="button"
                   accessibilityLabel="Reset timer"
-                  style={styles.iconCircleBtn}
+                  style={[
+                    styles.iconCircleBtn,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      borderBottomColor: colors.lipNeutral,
+                    },
+                  ]}
                 >
                   <RotateCcw size={20} color={colors.inkSoft} strokeWidth={2.5} />
                 </Pressable>
@@ -254,7 +313,7 @@ export default function FocusScreen() {
                       variant="honey"
                       size="lg"
                       fullWidth
-                      icon={<Pause size={20} color={colors.ink} fill={colors.ink} />}
+                      icon={<Pause size={20} color="#3A2B24" fill="#3A2B24" />}
                     />
                   ) : (
                     <TactileButton
@@ -272,9 +331,16 @@ export default function FocusScreen() {
                   onPress={handleFinishNow}
                   accessibilityRole="button"
                   accessibilityLabel="Complete session now"
-                  style={[styles.iconCircleBtn, styles.finishCircleBtn]}
+                  style={[
+                    styles.iconCircleBtn,
+                    {
+                      backgroundColor: colors.sageSoft,
+                      borderColor: colors.sage,
+                      borderBottomColor: colors.sageDark,
+                    },
+                  ]}
                 >
-                  <Check size={22} color={colors.sageDark} strokeWidth={3} />
+                  <Check size={22} color={isNight ? colors.sage : colors.sageDark} strokeWidth={3} />
                 </Pressable>
               </View>
             )}
@@ -283,22 +349,24 @@ export default function FocusScreen() {
           {/* Today Summary Strip */}
           <View style={styles.summaryRow}>
             <SoftCard style={styles.statCard} contentStyle={styles.statContent} lipHeight={3}>
-              <Text style={styles.statValue}>{todaySummary.sessionsToday}</Text>
-              <Text style={styles.statLabel}>Sessions</Text>
+              <Text style={[styles.statValue, { color: colors.ink }]}>{todaySummary.sessionsToday}</Text>
+              <Text style={[styles.statLabel, { color: colors.inkMuted }]}>Sessions</Text>
             </SoftCard>
             <SoftCard style={styles.statCard} contentStyle={styles.statContent} lipHeight={3}>
-              <Text style={styles.statValue}>{todaySummary.minutesToday}m</Text>
-              <Text style={styles.statLabel}>Focused</Text>
+              <Text style={[styles.statValue, { color: colors.ink }]}>{todaySummary.minutesToday}m</Text>
+              <Text style={[styles.statLabel, { color: colors.inkMuted }]}>Focused</Text>
             </SoftCard>
             <SoftCard style={styles.statCard} contentStyle={styles.statContent} lipHeight={3}>
-              <Text style={[styles.statValue, { color: colors.skyDark }]}>
+              <Text style={[styles.statValue, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
                 {todaySummary.fishToday}
               </Text>
-              <Text style={styles.statLabel}>Fish Today</Text>
+              <Text style={[styles.statLabel, { color: colors.inkMuted }]}>Fish Today</Text>
             </SoftCard>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <ThemePickerModal visible={themeOpen} onClose={() => setThemeOpen(false)} />
     </SafeAreaView>
   );
 }
@@ -306,7 +374,6 @@ export default function FocusScreen() {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
-    backgroundColor: colors.cream,
   },
   flex: {
     flex: 1,
@@ -321,39 +388,43 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
     flex: 1,
   },
   brandIcon: {
     width: 38,
     height: 38,
     borderRadius: 14,
-    backgroundColor: colors.peachSoft,
     borderWidth: 1.5,
-    borderColor: '#F6D3C1',
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandTitle: {
     fontFamily: fonts.black,
-    fontSize: 20,
-    color: colors.ink,
-    lineHeight: 23,
+    fontSize: 19,
+    lineHeight: 22,
   },
   brandSub: {
     fontFamily: fonts.semiBold,
-    fontSize: 12,
-    color: colors.inkMuted,
+    fontSize: 11,
   },
   pills: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+  },
+  themeMiniBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   taskCard: {
     marginTop: 2,
@@ -369,7 +440,6 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 10,
-    backgroundColor: colors.peachSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -377,7 +447,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: fonts.bold,
     fontSize: 15,
-    color: colors.ink,
     paddingVertical: 2,
   },
   timerStage: {
@@ -400,7 +469,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.black,
     fontSize: 52,
     lineHeight: 58,
-    color: colors.ink,
     fontVariant: ['tabular-nums'],
     letterSpacing: -1,
   },
@@ -413,7 +481,6 @@ const styles = StyleSheet.create({
   rewardHintText: {
     fontFamily: fonts.extraBold,
     fontSize: 13,
-    color: colors.skyDark,
   },
   presetsRow: {
     flexDirection: 'row',
@@ -425,19 +492,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     borderRadius: radii.md,
-    backgroundColor: colors.creamCard,
     borderWidth: 1.5,
-    borderColor: colors.border,
   },
   presetLabel: {
     fontFamily: fonts.extraBold,
     fontSize: 14,
-    color: colors.ink,
   },
   presetSub: {
     fontFamily: fonts.semiBold,
     fontSize: 10,
-    color: colors.inkMuted,
     marginTop: -1,
   },
   controls: {
@@ -452,18 +515,10 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: radii.lg,
-    backgroundColor: colors.creamCard,
     borderWidth: 1.5,
-    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
     borderBottomWidth: 4,
-    borderBottomColor: colors.lipNeutral,
-  },
-  finishCircleBtn: {
-    backgroundColor: colors.sageSoft,
-    borderColor: '#BBE0C4',
-    borderBottomColor: '#97CCA4',
   },
   summaryRow: {
     flexDirection: 'row',
@@ -481,13 +536,11 @@ const styles = StyleSheet.create({
   statValue: {
     fontFamily: fonts.black,
     fontSize: 20,
-    color: colors.ink,
     fontVariant: ['tabular-nums'],
   },
   statLabel: {
     fontFamily: fonts.bold,
     fontSize: 11,
-    color: colors.inkMuted,
     marginTop: 1,
   },
 });

@@ -8,6 +8,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
+import { useTheme } from '@/store/FocusCatContext';
+
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 interface ProgressRingProps {
@@ -25,6 +27,7 @@ export function ProgressRing({
   mode,
   children,
 }: ProgressRingProps) {
+  const { colors } = useTheme();
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const animatedProgress = useSharedValue(progress);
@@ -41,20 +44,19 @@ export function ProgressRing({
   }));
 
   const gradId = mode === 'focus' ? 'focusRingGrad' : 'breakRingGrad';
-  const trackColor = mode === 'focus' ? '#F3E3D2' : '#DCEFE0';
+  const trackColor = mode === 'focus' ? colors.ringTrackFocus : colors.ringTrackBreak;
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="focusRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <Stop offset="0%" stopColor="#FFB07F" />
-            <Stop offset="55%" stopColor="#FF8A5B" />
-            <Stop offset="100%" stopColor="#F57A76" />
+            <Stop offset="0%" stopColor={colors.peach} />
+            <Stop offset="100%" stopColor={colors.peachDark} />
           </LinearGradient>
           <LinearGradient id="breakRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <Stop offset="0%" stopColor="#A6DCB1" />
-            <Stop offset="100%" stopColor="#6DBB85" />
+            <Stop offset="0%" stopColor={colors.sage} />
+            <Stop offset="100%" stopColor={colors.sageDark} />
           </LinearGradient>
         </Defs>
 
@@ -65,7 +67,7 @@ export function ProgressRing({
           r={radius}
           stroke={trackColor}
           strokeWidth={strokeWidth}
-          fill="#FFFDF9"
+          fill={colors.ringFill}
         />
 
         {/* Active progress arc */}

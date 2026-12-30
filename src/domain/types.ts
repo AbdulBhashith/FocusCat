@@ -1,3 +1,7 @@
+export type ThemeId = 'warm-oat' | 'matcha' | 'sakura' | 'blueberry';
+
+export type AppearanceMode = 'day' | 'night';
+
 export type CatId = 'mochi' | 'yuzu' | 'miso' | 'taro' | 'matcha' | 'pudding';
 
 export type AccessoryId =
@@ -146,6 +150,8 @@ export interface FocusCatState {
   sessions: FocusSessionRecord[];
   activeTimer: ActiveTimerState;
   lastCelebration: PendingCelebration | null;
+  themeId: ThemeId;
+  appearance: AppearanceMode;
 }
 
 export interface ActionResult<T = FocusCatState> {

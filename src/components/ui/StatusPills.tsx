@@ -1,7 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, radii } from '@/theme/tokens';
+import { useTheme } from '@/store/FocusCatContext';
+import { fonts, radii } from '@/theme/tokens';
 import { FishIcon, FlameIcon } from './Icons';
 
 interface FishPillProps {
@@ -11,10 +12,20 @@ interface FishPillProps {
 }
 
 export function FishPill({ count, onPress, compact = false }: FishPillProps) {
+  const { colors, isNight } = useTheme();
   const inner = (
-    <View style={[styles.pill, styles.fishBg, compact && styles.compact]}>
+    <View
+      style={[
+        styles.pill,
+        {
+          backgroundColor: colors.skySoft,
+          borderColor: isNight ? '#35516B' : '#CBE3F7',
+        },
+        compact && styles.compact,
+      ]}
+    >
       <FishIcon size={compact ? 16 : 19} color={colors.sky} accent="#C8E6FA" />
-      <Text style={[styles.text, { color: colors.skyDark }, compact && styles.compactText]}>
+      <Text style={[styles.text, { color: isNight ? '#A9D6FA' : colors.skyDark }, compact && styles.compactText]}>
         {count}
       </Text>
     </View>
@@ -34,10 +45,26 @@ interface StreakPillProps {
 }
 
 export function StreakPill({ days, compact = false }: StreakPillProps) {
+  const { colors, isNight } = useTheme();
   return (
-    <View style={[styles.pill, styles.streakBg, compact && styles.compact]}>
+    <View
+      style={[
+        styles.pill,
+        {
+          backgroundColor: colors.peachSoft,
+          borderColor: isNight ? '#5C3C2F' : colors.border,
+        },
+        compact && styles.compact,
+      ]}
+    >
       <FlameIcon size={compact ? 15 : 17} color={colors.peach} accent={colors.honey} />
-      <Text style={[styles.text, { color: colors.peachDark }, compact && styles.compactText]}>
+      <Text
+        style={[
+          styles.text,
+          { color: isNight ? colors.peach : colors.peachDark },
+          compact && styles.compactText,
+        ]}
+      >
         {days}
       </Text>
     </View>
@@ -74,14 +101,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 9,
     gap: 4,
-  },
-  fishBg: {
-    backgroundColor: colors.skySoft,
-    borderColor: '#CBE3F7',
-  },
-  streakBg: {
-    backgroundColor: colors.peachSoft,
-    borderColor: '#F8D5C4',
   },
   text: {
     fontFamily: fonts.extraBold,

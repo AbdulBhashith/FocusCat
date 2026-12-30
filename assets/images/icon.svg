@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#FFF8F0"/>
+  <!-- Outer soft clock/paw ambient halo -->
+  <circle cx="512" cy="548" r="340" fill="#FBEADB" opacity="0.7"/>
+  <!-- Top tiny honey crown button -->
+  <rect x="466" y="148" width="92" height="58" rx="29" fill="#E8B13E"/>
+  <rect x="466" y="138" width="92" height="54" rx="27" fill="#F8C957"/>
+  <!-- 4 Plump Toe Beans (arc above the paw-clock dial) -->
+  <!-- Far left blush -->
+  <g transform="translate(226,412) rotate(-28)">
+    <ellipse cx="0" cy="14" rx="68" ry="88" fill="#D57386"/>
+    <ellipse cx="0" cy="0" rx="68" ry="86" fill="#F499AA"/>
+    <ellipse cx="-16" cy="-28" rx="18" ry="26" fill="#FCD3DC" opacity="0.7"/>
+  </g>
+  <!-- Inner left peach -->
+  <g transform="translate(390,282) rotate(-10)">
+    <ellipse cx="0" cy="14" rx="72" ry="96" fill="#DE6E40"/>
+    <ellipse cx="0" cy="0" rx="72" ry="94" fill="#FF8A5B"/>
+    <ellipse cx="-16" cy="-32" rx="19" ry="28" fill="#FFD3C0" opacity="0.72"/>
+  </g>
+  <!-- Inner right peach -->
+  <g transform="translate(634,282) rotate(10)">
+    <ellipse cx="0" cy="14" rx="72" ry="96" fill="#DE6E40"/>
+    <ellipse cx="0" cy="0" rx="72" ry="94" fill="#FF8A5B"/>
+    <ellipse cx="-14" cy="-32" rx="19" ry="28" fill="#FFD3C0" opacity="0.72"/>
+  </g>
+  <!-- Far right blush -->
+  <g transform="translate(798,412) rotate(28)">
+    <ellipse cx="0" cy="14" rx="68" ry="88" fill="#D57386"/>
+    <ellipse cx="0" cy="0" rx="68" ry="86" fill="#F499AA"/>
+    <ellipse cx="-14" cy="-28" rx="18" ry="26" fill="#FCD3DC" opacity="0.7"/>
+  </g>
+  <!-- Main Paw Pad = Clock Body (depth lip + peach ring + cream dial) -->
+  <path d="M276 632 C276 488 386 410 512 410 C638 410 748 488 748 632 C748 756 672 842 588 842 C552 842 532 824 512 824 C492 824 472 842 436 842 C352 842 276 756 276 632 Z" fill="#DE6E40"/>
+  <path d="M276 616 C276 472 386 394 512 394 C638 394 748 472 748 616 C748 740 672 826 588 826 C552 826 532 808 512 808 C492 808 472 826 436 826 C352 826 276 740 276 616 Z" fill="#FF8A5B"/>
+  <!-- Cream Clock Face Dial -->
+  <path d="M316 616 C316 498 404 434 512 434 C620 434 708 498 708 616 C708 716 646 786 580 786 C548 786 530 770 512 770 C494 770 476 786 444 786 C378 786 316 716 316 616 Z" fill="#FFFDF9"/>
+  <!-- Minimalist clock tick marks -->
+  <rect x="500" y="468" width="24" height="44" rx="12" fill="#E3CEBA"/>
+  <rect x="500" y="706" width="24" height="36" rx="12" fill="#E3CEBA"/>
+  <rect x="346" y="604" width="40" height="24" rx="12" fill="#E3CEBA"/>
+  <rect x="638" y="604" width="40" height="24" rx="12" fill="#E3CEBA"/>
+  <!-- Clock Hands (10:10 cozy smile) -->
+  <line x1="512" y1="616" x2="430" y2="554" stroke="#3A2B24" stroke-width="34" stroke-linecap="round"/>
+  <line x1="512" y1="616" x2="618" y2="532" stroke="#3A2B24" stroke-width="26" stroke-linecap="round"/>
+  <!-- Center Honey Pin -->
+  <circle cx="512" cy="616" r="26" fill="#3A2B24"/>
+  <circle cx="512" cy="616" r="14" fill="#F8C957"/>
+</svg>

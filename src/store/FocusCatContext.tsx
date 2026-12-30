@@ -27,14 +27,17 @@ import {
 } from '@/domain/economy';
 import { deserializeState, serializeState, STORAGE_KEY } from '@/domain/storage';
 import { computeRemainingSeconds } from '@/domain/timer';
+import { resolvePalette, type ThemePalette } from '@/theme/themes';
 import type {
   AccessoryId,
   ActionResult,
+  AppearanceMode,
   CatId,
   FocusCatState,
   OwnedCatState,
   PendingCelebration,
   ShopItemId,
+  ThemeId,
   TodaySummary,
 } from '@/domain/types';
 
@@ -63,6 +66,11 @@ interface FocusCatContextValue {
   sendCatToGarden: (catId: CatId) => ActionResult;
   petCat: (catId: CatId) => ActionResult;
   clearCelebration: () => void;
+  palette: ThemePalette;
+  isNight: boolean;
+  setTheme: (themeId: ThemeId) => void;
+  setAppearance: (appearance: AppearanceMode) => void;
+  toggleAppearance: () => void;
 }
 
 const FocusCatContext = createContext<FocusCatContextValue | null>(null);
@@ -287,11 +295,39 @@ export function FocusCatProvider({
     setState((prev) => ({ ...prev, lastCelebration: null }));
   }, []);
 
+  const setTheme = useCallback((themeId: ThemeId) => {
+    setState((prev) => {
+      const next = { ...prev, themeId };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const setAppearance = useCallback((appearance: AppearanceMode) => {
+    setState((prev) => {
+      const next = { ...prev, appearance };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const toggleAppearance = useCallback(() => {
+    setState((prev) => {
+      const next: FocusCatState = {
+        ...prev,
+        appearance: prev.appearance === 'night' ? 'day' : 'night',
+      };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
   const value = useMemo<FocusCatContextValue>(() => {
     const unlockedCats = getUnlockedCats(state);
     const gardenCats = getGardenCats(state);
     const activeCat = state.cats[state.activeCatId] ?? unlockedCats[0];
     const todaySummary = getTodaySummary(state);
+    const palette = resolvePalette(state.themeId, state.appearance);
 
     return {
       hydrated,
@@ -315,6 +351,11 @@ export function FocusCatProvider({
       sendCatToGarden,
       petCat,
       clearCelebration,
+      palette,
+      isNight: state.appearance === 'night',
+      setTheme,
+      setAppearance,
+      toggleAppearance,
     };
   }, [
     hydrated,
@@ -334,6 +375,9 @@ export function FocusCatProvider({
     sendCatToGarden,
     petCat,
     clearCelebration,
+    setTheme,
+    setAppearance,
+    toggleAppearance,
   ]);
 
   return <FocusCatContext.Provider value={value}>{children}</FocusCatContext.Provider>;
@@ -343,4 +387,17 @@ export function useFocusCat() {
   const ctx = useContext(FocusCatContext);
   if (!ctx) throw new Error('useFocusCat must be used inside FocusCatProvider');
   return ctx;
+}
+
+export function useTheme() {
+  const { palette, isNight, state, setTheme, setAppearance, toggleAppearance } = useFocusCat();
+  return {
+    colors: palette,
+    isNight,
+    themeId: state.themeId,
+    appearance: state.appearance,
+    setTheme,
+    setAppearance,
+    toggleAppearance,
+  };
 }

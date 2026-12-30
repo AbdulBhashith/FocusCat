@@ -3,7 +3,8 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 
-import { colors, fonts, radii } from '@/theme/tokens';
+import { useTheme } from '@/store/FocusCatContext';
+import { fonts, radii } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
 export interface CozyTabBarProps {
@@ -22,53 +23,63 @@ export interface CozyTabBarProps {
   insets: EdgeInsets;
 }
 
-interface TabItem {
-  name: string;
-  label: string;
-  color: string;
-  softBg: string;
-  icon: (focused: boolean, color: string) => React.ReactNode;
-}
-
-const TABS: TabItem[] = [
-  {
-    name: 'index',
-    label: 'Focus',
-    color: colors.peachDark,
-    softBg: colors.peachSoft,
-    icon: (focused, color) => <Timer size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />,
-  },
-  {
-    name: 'garden',
-    label: 'Garden',
-    color: colors.sageDark,
-    softBg: colors.sageSoft,
-    icon: (focused, color) => <Sprout size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />,
-  },
-  {
-    name: 'cats',
-    label: 'Cats',
-    color: colors.lavenderDark,
-    softBg: colors.lavenderSoft,
-    icon: (focused, color) => <Cat size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />,
-  },
-  {
-    name: 'shop',
-    label: 'Shop',
-    color: colors.skyDark,
-    softBg: colors.skySoft,
-    icon: (focused, color) => <Store size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />,
-  },
-];
-
 export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBarProps) {
+  const { colors, isNight } = useTheme();
   const bottomPad = Math.max(insets.bottom, 10);
   const activeRouteName = state.routes[state.index]?.name;
 
+  const tabs = [
+    {
+      name: 'index',
+      label: 'Focus',
+      color: isNight ? colors.peach : colors.peachDark,
+      softBg: colors.peachSoft,
+      icon: (focused: boolean, color: string) => (
+        <Timer size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />
+      ),
+    },
+    {
+      name: 'garden',
+      label: 'Garden',
+      color: isNight ? colors.sage : colors.sageDark,
+      softBg: colors.sageSoft,
+      icon: (focused: boolean, color: string) => (
+        <Sprout size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />
+      ),
+    },
+    {
+      name: 'cats',
+      label: 'Cats',
+      color: isNight ? colors.lavender : colors.lavenderDark,
+      softBg: colors.lavenderSoft,
+      icon: (focused: boolean, color: string) => (
+        <Cat size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />
+      ),
+    },
+    {
+      name: 'shop',
+      label: 'Shop',
+      color: isNight ? colors.sky : colors.skyDark,
+      softBg: colors.skySoft,
+      icon: (focused: boolean, color: string) => (
+        <Store size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />
+      ),
+    },
+  ];
+
   return (
-    <View style={[styles.outer, { paddingBottom: bottomPad }]}>
-      <View style={styles.bar}>
-        {TABS.map((tab) => {
+    <View style={[styles.outer, { paddingBottom: bottomPad, backgroundColor: colors.cream }]}>
+      <View
+        style={[
+          styles.bar,
+          {
+            backgroundColor: colors.creamCard,
+            borderColor: colors.border,
+            shadowColor: colors.shadowColor,
+          },
+        ]}
+      >
+        {tabs.map((tab) => {
           const route = state.routes.find((r) => r.name === tab.name);
           const isFocused = activeRouteName === tab.name;
           const tint = isFocused ? tab.color : colors.inkMuted;
@@ -116,21 +127,17 @@ export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBar
 
 const styles = StyleSheet.create({
   outer: {
-    backgroundColor: colors.cream,
     paddingHorizontal: 14,
     paddingTop: 6,
   },
   bar: {
     flexDirection: 'row',
-    backgroundColor: colors.creamCard,
     borderRadius: radii.xl,
     borderWidth: 1.5,
-    borderColor: colors.border,
     paddingVertical: 8,
     paddingHorizontal: 6,
-    shadowColor: '#8B684C',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.14,
     shadowRadius: 12,
     elevation: 5,
   },

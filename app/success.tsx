@@ -23,11 +23,11 @@ import { FishIcon, FlameIcon } from '@/components/ui/Icons';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { TactileButton } from '@/components/ui/TactileButton';
 import { CAT_MAP } from '@/domain/catalog';
-import { useFocusCat } from '@/store/FocusCatContext';
-import { colors, fonts, radii, spacing } from '@/theme/tokens';
+import { useFocusCat, useTheme } from '@/store/FocusCatContext';
+import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
-function FloatingFish({ delay, xOffset, size = 28 }: { delay: number; xOffset: number; size?: number }) {
+function FloatingFish({ delay, xOffset, size = 28, fishColor }: { delay: number; xOffset: number; size?: number; fishColor: string }) {
   const ty = useSharedValue(24);
   const op = useSharedValue(0);
   const rot = useSharedValue(-8);
@@ -80,13 +80,14 @@ function FloatingFish({ delay, xOffset, size = 28 }: { delay: number; xOffset: n
 
   return (
     <Animated.View style={[styles.floatingFish, animStyle]} pointerEvents="none">
-      <FishIcon size={size} color={colors.sky} accent="#CBE8FB" />
+      <FishIcon size={size} color={fishColor} accent="#CBE8FB" />
     </Animated.View>
   );
 }
 
 export default function SuccessScreen() {
   const router = useRouter();
+  const { colors, isNight } = useTheme();
   const { state, activeCat, sendCatToGarden, clearCelebration } = useFocusCat();
   const celebrationRef = useRef(state.lastCelebration);
   if (state.lastCelebration) {
@@ -134,9 +135,8 @@ export default function SuccessScreen() {
   };
 
   return (
-    <LinearGradient colors={['#FFF3DF', colors.cream, '#EAF6EC']} style={styles.gradient}>
+    <LinearGradient colors={[...colors.successGrad]} style={styles.gradient}>
       <SafeAreaView style={styles.safe}>
-        {/* Lottie confetti overlay */}
         <View style={styles.confettiWrap} pointerEvents="none">
           <LottieView
             source={require('../assets/lottie/confetti.json')}
@@ -148,22 +148,28 @@ export default function SuccessScreen() {
         </View>
 
         <View style={styles.content}>
-          {/* Top badge */}
-          <Animated.View entering={FadeInDown.delay(80).duration(420)} style={styles.topBadge}>
-            <Sparkles size={14} color={colors.honeyDark} />
-            <Text style={styles.topBadgeText}>
+          <Animated.View
+            entering={FadeInDown.delay(80).duration(420)}
+            style={[
+              styles.topBadge,
+              { backgroundColor: colors.honeySoft, borderColor: colors.borderStrong },
+            ]}
+          >
+            <Sparkles size={14} color={isNight ? colors.honey : colors.honeyDark} />
+            <Text style={[styles.topBadgeText, { color: isNight ? colors.honey : colors.honeyDark }]}>
               {isBreak ? 'BREAK COMPLETE' : 'SESSION COMPLETE'}
             </Text>
           </Animated.View>
 
           <Animated.View entering={FadeInDown.delay(140).duration(450)} style={styles.headingWrap}>
-            <Text style={styles.title}>{isBreak ? 'Refreshed & Cozy!' : 'Purr-fect Focus!'}</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: colors.ink }]}>
+              {isBreak ? 'Refreshed & Cozy!' : 'Purr-fect Focus!'}
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.inkSoft }]}>
               {catState.nickname || breed.name} loved finishing “{taskName}”!
             </Text>
           </Animated.View>
 
-          {/* Happy Cat Hero + Sparkles Lottie + Floating Fish */}
           <Animated.View style={[styles.catHero, heroStyle]}>
             <View style={styles.sparklesWrap} pointerEvents="none">
               <LottieView
@@ -173,11 +179,16 @@ export default function SuccessScreen() {
                 style={styles.sparkles}
               />
             </View>
-            <View style={styles.catGlow} />
-            <FloatingFish delay={0} xOffset={-88} size={28} />
-            <FloatingFish delay={520} xOffset={84} size={24} />
-            <FloatingFish delay={1040} xOffset={-56} size={22} />
-            <FloatingFish delay={1450} xOffset={58} size={30} />
+            <View
+              style={[
+                styles.catGlow,
+                { backgroundColor: isNight ? colors.creamCard : '#FFFDF6' },
+              ]}
+            />
+            <FloatingFish delay={0} xOffset={-88} size={28} fishColor={colors.sky} />
+            <FloatingFish delay={520} xOffset={84} size={24} fishColor={colors.sky} />
+            <FloatingFish delay={1040} xOffset={-56} size={22} fishColor={colors.sky} />
+            <FloatingFish delay={1450} xOffset={58} size={30} fishColor={colors.sky} />
 
             <CatIllustration
               catId={catState.id}
@@ -189,55 +200,69 @@ export default function SuccessScreen() {
             />
           </Animated.View>
 
-          {/* Reward Breakdown Card */}
           <Animated.View entering={FadeInUp.delay(260).duration(460)} style={styles.cardWrap}>
-            <SoftCard tint={colors.creamCard} borderColor="#EFE0C9" lipColor="#E4CFAF" lipHeight={5} radius={radii.xl}>
+            <SoftCard lipHeight={5} radius={radii.xl}>
               <View style={styles.totalRow}>
-                <View style={styles.fishCircle}>
+                <View
+                  style={[
+                    styles.fishCircle,
+                    { backgroundColor: colors.skySoft, borderColor: colors.border },
+                  ]}
+                >
                   <FishIcon size={28} color={colors.sky} accent="#D2ECFC" />
                 </View>
                 <View style={styles.totalTextWrap}>
-                  <Text style={styles.totalLabel}>Fish Earned</Text>
-                  <Text style={styles.totalValue}>+{reward.totalFish} fish</Text>
+                  <Text style={[styles.totalLabel, { color: colors.inkMuted }]}>Fish Earned</Text>
+                  <Text style={[styles.totalValue, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
+                    +{reward.totalFish} fish
+                  </Text>
                 </View>
-                <View style={styles.streakChip}>
+                <View
+                  style={[
+                    styles.streakChip,
+                    { backgroundColor: colors.peachSoft, borderColor: colors.border },
+                  ]}
+                >
                   <FlameIcon size={16} color={colors.peach} accent={colors.honey} />
-                  <Text style={styles.streakChipText}>{reward.newStreak}d</Text>
+                  <Text style={[styles.streakChipText, { color: isNight ? colors.peach : colors.peachDark }]}>
+                    {reward.newStreak}d
+                  </Text>
                 </View>
               </View>
 
-              <View style={styles.divider} />
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
               <View style={styles.breakdown}>
                 <View style={styles.bRow}>
-                  <Text style={styles.bLabel}>Focus reward</Text>
-                  <Text style={styles.bVal}>+{reward.baseFish}</Text>
+                  <Text style={[styles.bLabel, { color: colors.inkSoft }]}>Focus reward</Text>
+                  <Text style={[styles.bVal, { color: colors.ink }]}>+{reward.baseFish}</Text>
                 </View>
                 {reward.firstTodayBonus > 0 ? (
                   <View style={styles.bRow}>
-                    <Text style={styles.bLabel}>First session today</Text>
-                    <Text style={[styles.bVal, { color: colors.sageDark }]}>
+                    <Text style={[styles.bLabel, { color: colors.inkSoft }]}>First session today</Text>
+                    <Text style={[styles.bVal, { color: isNight ? colors.sage : colors.sageDark }]}>
                       +{reward.firstTodayBonus}
                     </Text>
                   </View>
                 ) : null}
                 {reward.streakBonus > 0 ? (
                   <View style={styles.bRow}>
-                    <Text style={styles.bLabel}>Streak bonus</Text>
-                    <Text style={[styles.bVal, { color: colors.peachDark }]}>
+                    <Text style={[styles.bLabel, { color: colors.inkSoft }]}>Streak bonus</Text>
+                    <Text style={[styles.bVal, { color: isNight ? colors.peach : colors.peachDark }]}>
                       +{reward.streakBonus}
                     </Text>
                   </View>
                 ) : null}
                 <View style={styles.bRow}>
-                  <Text style={styles.bLabel}>Total fish jar</Text>
-                  <Text style={[styles.bVal, { color: colors.skyDark }]}>{state.fish} fish</Text>
+                  <Text style={[styles.bLabel, { color: colors.inkSoft }]}>Total fish jar</Text>
+                  <Text style={[styles.bVal, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
+                    {state.fish} fish
+                  </Text>
                 </View>
               </View>
             </SoftCard>
           </Animated.View>
 
-          {/* Action Buttons */}
           <Animated.View entering={FadeInUp.delay(360).duration(460)} style={styles.actions}>
             <TactileButton
               label={`Send ${catState.nickname || breed.name} to Garden`}
@@ -262,12 +287,8 @@ export default function SuccessScreen() {
 }
 
 const styles = StyleSheet.create({
-  gradient: {
-    flex: 1,
-  },
-  safe: {
-    flex: 1,
-  },
+  gradient: { flex: 1 },
+  safe: { flex: 1 },
   confettiWrap: {
     position: 'absolute',
     top: 0,
@@ -276,10 +297,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 10,
   },
-  confetti: {
-    width: '100%',
-    height: '100%',
-  },
+  confetti: { width: '100%', height: '100%' },
   content: {
     flex: 1,
     paddingHorizontal: spacing.xl,
@@ -292,8 +310,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: colors.honeySoft,
-    borderColor: '#F3DC9B',
     borderWidth: 1.5,
     paddingHorizontal: 14,
     paddingVertical: 6,
@@ -304,22 +320,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     fontSize: 11,
     letterSpacing: 0.9,
-    color: colors.honeyDark,
   },
-  headingWrap: {
-    alignItems: 'center',
-    gap: 6,
-  },
-  title: {
-    fontFamily: fonts.black,
-    fontSize: 32,
-    color: colors.ink,
-    textAlign: 'center',
-  },
+  headingWrap: { alignItems: 'center', gap: 6 },
+  title: { fontFamily: fonts.black, fontSize: 32, textAlign: 'center' },
   subtitle: {
     fontFamily: fonts.bold,
     fontSize: 15,
-    color: colors.inkSoft,
     textAlign: 'center',
     paddingHorizontal: 12,
   },
@@ -329,102 +335,43 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sparklesWrap: {
-    position: 'absolute',
-    width: 260,
-    height: 260,
-  },
-  sparkles: {
-    width: 260,
-    height: 260,
-  },
+  sparklesWrap: { position: 'absolute', width: 260, height: 260 },
+  sparkles: { width: 260, height: 260 },
   catGlow: {
     position: 'absolute',
     width: 180,
     height: 180,
     borderRadius: 90,
-    backgroundColor: '#FFFDF6',
     opacity: 0.85,
   },
-  floatingFish: {
-    position: 'absolute',
-    top: 86,
-  },
-  cardWrap: {
-    width: '100%',
-  },
-  totalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
+  floatingFish: { position: 'absolute', top: 86 },
+  cardWrap: { width: '100%' },
+  totalRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   fishCircle: {
     width: 50,
     height: 50,
     borderRadius: 18,
-    backgroundColor: colors.skySoft,
     borderWidth: 1.5,
-    borderColor: '#CBE3F7',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  totalTextWrap: {
-    flex: 1,
-  },
-  totalLabel: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    color: colors.inkMuted,
-  },
-  totalValue: {
-    fontFamily: fonts.black,
-    fontSize: 26,
-    color: colors.skyDark,
-    lineHeight: 30,
-  },
+  totalTextWrap: { flex: 1 },
+  totalLabel: { fontFamily: fonts.bold, fontSize: 12 },
+  totalValue: { fontFamily: fonts.black, fontSize: 26, lineHeight: 30 },
   streakChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: colors.peachSoft,
     borderWidth: 1.5,
-    borderColor: '#F6D3C1',
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: radii.pill,
   },
-  streakChipText: {
-    fontFamily: fonts.extraBold,
-    fontSize: 14,
-    color: colors.peachDark,
-  },
-  divider: {
-    height: 1.5,
-    backgroundColor: colors.border,
-    marginVertical: 12,
-  },
-  breakdown: {
-    gap: 6,
-  },
-  bRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  bLabel: {
-    fontFamily: fonts.semiBold,
-    fontSize: 14,
-    color: colors.inkSoft,
-  },
-  bVal: {
-    fontFamily: fonts.extraBold,
-    fontSize: 14,
-    color: colors.ink,
-    fontVariant: ['tabular-nums'],
-  },
-  actions: {
-    width: '100%',
-    gap: 10,
-    marginBottom: 4,
-  },
+  streakChipText: { fontFamily: fonts.extraBold, fontSize: 14 },
+  divider: { height: 1.5, marginVertical: 12 },
+  breakdown: { gap: 6 },
+  bRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  bLabel: { fontFamily: fonts.semiBold, fontSize: 14 },
+  bVal: { fontFamily: fonts.extraBold, fontSize: 14, fontVariant: ['tabular-nums'] },
+  actions: { width: '100%', gap: 10, marginBottom: 4 },
 });

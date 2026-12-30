@@ -11,6 +11,7 @@ import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 
 import { CatIllustration } from '@/components/cat/CatIllustration';
 import type { AccessoryId, CatId, CatMood } from '@/domain/types';
+import { useTheme } from '@/store/FocusCatContext';
 
 interface WalkingTrackProps {
   catId: CatId;
@@ -29,6 +30,7 @@ export function WalkingTrack({
   isPaused,
   mode,
 }: WalkingTrackProps) {
+  const { colors, isNight } = useTheme();
   const scrollX = useSharedValue(0);
   const cloudX = useSharedValue(0);
 
@@ -61,14 +63,43 @@ export function WalkingTrack({
   const mood: CatMood = isRunning ? 'walking' : isPaused ? 'sleepy' : mode === 'break' ? 'happy' : 'curious';
 
   return (
-    <View style={styles.scene}>
+    <View
+      style={[
+        styles.scene,
+        {
+          backgroundColor: colors.trackBg,
+          borderColor: colors.trackBorder,
+        },
+      ]}
+    >
+      {/* Night crescent moon & twinkling stars */}
+      {isNight ? (
+        <Svg width="100%" height={70} viewBox="0 0 340 70" style={styles.nightSky} pointerEvents="none">
+          <Circle cx="300" cy="24" r="20" fill="#FFE8A3" opacity={0.16} />
+          <Path
+            d="M304 12 A12 12 0 1 0 312 32 A9.5 9.5 0 1 1 304 12 Z"
+            fill="#FFF0BD"
+          />
+          {[
+            [28, 18, 1.8],
+            [64, 34, 1.3],
+            [114, 14, 1.9],
+            [158, 28, 1.2],
+            [212, 16, 1.7],
+            [252, 32, 1.4],
+          ].map(([x, y, r], i) => (
+            <Circle key={i} cx={x} cy={y} r={r} fill="#FFF4C8" opacity={0.85} />
+          ))}
+        </Svg>
+      ) : null}
+
       {/* Drifting subtle clouds */}
       <Animated.View style={[styles.clouds, cloudStyle]}>
         <Svg width={520} height={54} viewBox="0 0 520 54" fill="none">
-          <Path d="M24 30 C24 22 32 18 39 20 C42 13 54 13 58 21 C65 20 71 25 71 31 H24 Z" fill="#FFFFFF" opacity={0.85} />
-          <Path d="M180 22 C180 15 187 12 193 14 C196 8 206 8 209 15 C215 14 220 18 220 23 H180 Z" fill="#FFFFFF" opacity={0.75} />
-          <Path d="M310 30 C310 22 318 18 325 20 C328 13 340 13 344 21 C351 20 357 25 357 31 H310 Z" fill="#FFFFFF" opacity={0.85} />
-          <Path d="M440 22 C440 15 447 12 453 14 C456 8 466 8 469 15 C475 14 480 18 480 23 H440 Z" fill="#FFFFFF" opacity={0.75} />
+          <Path d="M24 30 C24 22 32 18 39 20 C42 13 54 13 58 21 C65 20 71 25 71 31 H24 Z" fill={colors.cloudColor} opacity={isNight ? 0.55 : 0.85} />
+          <Path d="M180 22 C180 15 187 12 193 14 C196 8 206 8 209 15 C215 14 220 18 220 23 H180 Z" fill={colors.cloudColor} opacity={isNight ? 0.48 : 0.75} />
+          <Path d="M310 30 C310 22 318 18 325 20 C328 13 340 13 344 21 C351 20 357 25 357 31 H310 Z" fill={colors.cloudColor} opacity={isNight ? 0.55 : 0.85} />
+          <Path d="M440 22 C440 15 447 12 453 14 C456 8 466 8 469 15 C475 14 480 18 480 23 H440 Z" fill={colors.cloudColor} opacity={isNight ? 0.48 : 0.75} />
         </Svg>
       </Animated.View>
 
@@ -77,20 +108,20 @@ export function WalkingTrack({
         <Svg width={640} height={56} viewBox="0 0 640 56" fill="none">
           <Path
             d="M0 24 Q80 10 160 24 T320 24 T480 24 T640 24 V56 H0 Z"
-            fill={mode === 'focus' ? '#B9E2BD' : '#A8DFC6'}
+            fill={isNight ? colors.hillMid : mode === 'focus' ? '#B9E2BD' : '#A8DFC6'}
           />
-          <Path d="M0 35 H640 V56 H0 Z" fill="#F2E2CC" />
+          <Path d="M0 35 H640 V56 H0 Z" fill={colors.path} />
           {/* Stepping stones & tufts */}
           {[0, 160, 320, 480].map((x) => (
             <React.Fragment key={x}>
-              <Ellipse cx={x + 34} cy={45} rx={16} ry={5} fill="#E4CFBA" />
-              <Ellipse cx={x + 112} cy={44} rx={13} ry={4.5} fill="#E6D2BC" />
-              <Circle cx={x + 26} cy={22} r={3.5} fill="#FFF7E4" />
-              <Circle cx={x + 26} cy={22} r={1.6} fill="#F8C957" />
-              <Circle cx={x + 88} cy={18} r={3} fill="#FAD2DF" />
-              <Circle cx={x + 138} cy={24} r={3.2} fill="#FFF7E4" />
+              <Ellipse cx={x + 34} cy={45} rx={16} ry={5} fill={isNight ? colors.fenceDark : '#E4CFBA'} opacity={isNight ? 0.65 : 1} />
+              <Ellipse cx={x + 112} cy={44} rx={13} ry={4.5} fill={isNight ? colors.fenceDark : '#E6D2BC'} opacity={isNight ? 0.65 : 1} />
+              <Circle cx={x + 26} cy={22} r={3.5} fill={isNight ? '#FFE599' : '#FFF7E4'} />
+              <Circle cx={x + 26} cy={22} r={1.6} fill={isNight ? '#FFAD5A' : '#F8C957'} />
+              <Circle cx={x + 88} cy={18} r={3} fill={isNight ? '#E69FB5' : '#FAD2DF'} />
+              <Circle cx={x + 138} cy={24} r={3.2} fill={isNight ? '#FFE599' : '#FFF7E4'} />
               <Circle cx={x + 138} cy={24} r={1.4} fill="#FF9E6D" />
-              <Path d={`M${x + 60} 26 Q${x + 58} 19 ${x + 55} 18 M${x + 60} 26 Q${x + 63} 19 ${x + 65} 17`} stroke="#6CA876" strokeWidth={2} strokeLinecap="round" />
+              <Path d={`M${x + 60} 26 Q${x + 58} 19 ${x + 55} 18 M${x + 60} 26 Q${x + 63} 19 ${x + 65} 17`} stroke={isNight ? '#4E8F60' : '#6CA876'} strokeWidth={2} strokeLinecap="round" />
             </React.Fragment>
           ))}
         </Svg>
@@ -118,10 +149,14 @@ const styles = StyleSheet.create({
     height: 126,
     borderRadius: 24,
     overflow: 'hidden',
-    backgroundColor: '#E8F4FC',
     borderWidth: 1.5,
-    borderColor: '#D6E7F2',
     justifyContent: 'flex-end',
+  },
+  nightSky: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
   },
   clouds: {
     position: 'absolute',

@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors, radii } from '@/theme/tokens';
+import { useTheme } from '@/store/FocusCatContext';
+import { radii } from '@/theme/tokens';
 
 interface SoftCardProps {
   children: React.ReactNode;
@@ -18,18 +19,19 @@ export function SoftCard({
   children,
   style,
   contentStyle,
-  tint = colors.creamCard,
-  borderColor = colors.border,
-  lipColor = colors.lipNeutral,
+  tint,
+  borderColor,
+  lipColor,
   lipHeight = 4,
   radius = radii.lg,
 }: SoftCardProps) {
+  const { colors } = useTheme();
   return (
     <View
       style={[
         styles.outer,
         {
-          backgroundColor: lipColor,
+          backgroundColor: lipColor ?? colors.lipNeutral,
           paddingBottom: lipHeight,
           borderRadius: radius,
         },
@@ -40,8 +42,8 @@ export function SoftCard({
         style={[
           styles.inner,
           {
-            backgroundColor: tint,
-            borderColor,
+            backgroundColor: tint ?? colors.creamCard,
+            borderColor: borderColor ?? colors.border,
             borderRadius: radius,
           },
           contentStyle,

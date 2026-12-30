@@ -13,29 +13,12 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { colors, fonts, radii } from '@/theme/tokens';
+import { useTheme } from '@/store/FocusCatContext';
+import { fonts, radii } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
 type ButtonVariant = 'peach' | 'sage' | 'sky' | 'honey' | 'lavender' | 'cream' | 'blush';
 type ButtonSize = 'sm' | 'md' | 'lg';
-
-const VARIANT_STYLES: Record<
-  ButtonVariant,
-  { bg: string; lip: string; text: string; border?: string }
-> = {
-  peach: { bg: colors.peach, lip: colors.peachDark, text: colors.inkInverse },
-  sage: { bg: colors.sage, lip: colors.sageDark, text: colors.inkInverse },
-  sky: { bg: colors.sky, lip: colors.skyDark, text: colors.inkInverse },
-  honey: { bg: colors.honey, lip: colors.honeyDark, text: colors.ink },
-  lavender: { bg: colors.lavender, lip: colors.lavenderDark, text: colors.inkInverse },
-  blush: { bg: colors.blush, lip: colors.blushDark, text: colors.inkInverse },
-  cream: {
-    bg: colors.creamCard,
-    lip: colors.lipNeutral,
-    text: colors.ink,
-    border: colors.borderStrong,
-  },
-};
 
 const SIZE_STYLES: Record<ButtonSize, { pv: number; ph: number; fs: number; lipH: number; radius: number }> = {
   sm: { pv: 9, ph: 14, fs: 13, lipH: 3, radius: radii.sm + 2 },
@@ -66,8 +49,28 @@ export function TactileButton({
   style,
   accessibilityLabel,
 }: TactileButtonProps) {
+  const { colors, isNight } = useTheme();
   const pressed = useSharedValue(0);
-  const v = VARIANT_STYLES[variant];
+
+  const variantMap: Record<
+    ButtonVariant,
+    { bg: string; lip: string; text: string; border?: string }
+  > = {
+    peach: { bg: colors.peach, lip: colors.peachDark, text: colors.inkInverse },
+    sage: { bg: colors.sage, lip: colors.sageDark, text: colors.inkInverse },
+    sky: { bg: colors.sky, lip: colors.skyDark, text: colors.inkInverse },
+    honey: { bg: colors.honey, lip: colors.honeyDark, text: '#3A2B24' },
+    lavender: { bg: colors.lavender, lip: colors.lavenderDark, text: colors.inkInverse },
+    blush: { bg: colors.blush, lip: colors.blushDark, text: colors.inkInverse },
+    cream: {
+      bg: colors.creamCard,
+      lip: colors.lipNeutral,
+      text: colors.ink,
+      border: colors.borderStrong,
+    },
+  };
+
+  const v = variantMap[variant];
   const s = SIZE_STYLES[size];
 
   const faceStyle = useAnimatedStyle(() => ({
@@ -88,6 +91,10 @@ export function TactileButton({
     haptics.press();
     onPress();
   };
+
+  const disabledLip = isNight ? '#1E1916' : '#DED4C7';
+  const disabledBg = isNight ? '#332A26' : '#EDE6DC';
+  const disabledBorder = isNight ? '#443933' : '#E0D6C9';
 
   return (
     <Pressable
@@ -110,7 +117,7 @@ export function TactileButton({
           {
             paddingBottom: s.lipH,
             borderRadius: s.radius,
-            backgroundColor: disabled ? '#DED4C7' : v.lip,
+            backgroundColor: disabled ? disabledLip : v.lip,
           },
         ]}
       >
@@ -118,11 +125,11 @@ export function TactileButton({
           style={[
             styles.face,
             {
-              backgroundColor: disabled ? '#EDE6DC' : v.bg,
+              backgroundColor: disabled ? disabledBg : v.bg,
               borderRadius: s.radius,
               paddingVertical: s.pv,
               paddingHorizontal: s.ph,
-              borderColor: disabled ? '#E0D6C9' : v.border ?? 'transparent',
+              borderColor: disabled ? disabledBorder : v.border ?? 'transparent',
               borderWidth: v.border || disabled ? 1.5 : 0,
             },
             faceStyle,

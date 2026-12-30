@@ -14,23 +14,17 @@ import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { FocusCatProvider } from '@/store/FocusCatContext';
-import { colors } from '@/theme/tokens';
+import { FocusCatProvider, useTheme } from '@/store/FocusCatContext';
+import { colors as defaultColors } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
-function AppNavigator() {
-  const router = useRouter();
-
-  const handleSessionComplete = useCallback(() => {
-    haptics.success();
-    router.push('/success');
-  }, [router]);
-
+function ThemedStack() {
+  const { colors, isNight } = useTheme();
   return (
-    <FocusCatProvider onSessionComplete={handleSessionComplete}>
-      <StatusBar style="dark" />
+    <>
+      <StatusBar style={isNight ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
@@ -47,6 +41,21 @@ function AppNavigator() {
           }}
         />
       </Stack>
+    </>
+  );
+}
+
+function AppNavigator() {
+  const router = useRouter();
+
+  const handleSessionComplete = useCallback(() => {
+    haptics.success();
+    router.push('/success');
+  }, [router]);
+
+  return (
+    <FocusCatProvider onSessionComplete={handleSessionComplete}>
+      <ThemedStack />
     </FocusCatProvider>
   );
 }
@@ -82,6 +91,6 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.cream,
+    backgroundColor: defaultColors.cream,
   },
 });

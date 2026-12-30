@@ -21,7 +21,8 @@ import { CatIllustration } from '@/components/cat/CatIllustration';
 import { HeartIcon, SparkleIcon } from '@/components/ui/Icons';
 import { CAT_MAP, SHOP_MAP } from '@/domain/catalog';
 import type { OwnedCatState, ShopItemId } from '@/domain/types';
-import { colors, fonts, radii } from '@/theme/tokens';
+import { useTheme } from '@/store/FocusCatContext';
+import { fonts, radii } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 import { GardenDecorSvg } from './GardenDecor';
 
@@ -51,6 +52,7 @@ function GardenCatActor({
   onPet,
   showSocialHeart,
 }: GardenCatActorProps) {
+  const { colors } = useTheme();
   const spot = HOME_SPOTS[index % HOME_SPOTS.length];
   const baseLeft = (spot.xPct / 100) * Math.max(containerWidth - 82, 180);
   const baseTop = (spot.yPct / 100) * (GARDEN_HEIGHT - 84);
@@ -136,7 +138,14 @@ function GardenCatActor({
         actorStyle,
       ]}
     >
-      <Animated.View style={[styles.heartBubble, bubbleStyle]} pointerEvents="none">
+      <Animated.View
+        style={[
+          styles.heartBubble,
+          { backgroundColor: colors.creamCard, borderColor: colors.blushSoft },
+          bubbleStyle,
+        ]}
+        pointerEvents="none"
+      >
         <HeartIcon size={18} color={colors.blush} />
       </Animated.View>
 
@@ -154,8 +163,15 @@ function GardenCatActor({
           size={82}
           facing={facing}
         />
-        <View style={styles.nameTag}>
-          <Text style={styles.nameTagText}>{cat.nickname || breed.name}</Text>
+        <View
+          style={[
+            styles.nameTag,
+            { backgroundColor: colors.creamCard, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.nameTagText, { color: colors.ink }]}>
+            {cat.nickname || breed.name}
+          </Text>
         </View>
       </Pressable>
     </Animated.View>
@@ -169,11 +185,12 @@ interface GardenSceneProps {
 }
 
 export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
+  const { colors, isNight } = useTheme();
   const [width, setWidth] = useState(340);
   const [socialPulse, setSocialPulse] = useState(false);
 
   const cloudDrift = useSharedValue(0);
-  const ripple = useSharedValue(0);
+  const firefly = useSharedValue(0);
 
   useEffect(() => {
     cloudDrift.value = withRepeat(
@@ -184,15 +201,15 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
       -1,
       true,
     );
-    ripple.value = withRepeat(
+    firefly.value = withRepeat(
       withSequence(
-        withTiming(1, { duration: 2200, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: 2200, easing: Easing.inOut(Easing.sin) }),
+        withTiming(1, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0.2, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
       ),
       -1,
       true,
     );
-  }, [cloudDrift, ripple]);
+  }, [cloudDrift, firefly]);
 
   useEffect(() => {
     if (cats.length < 2) return;
@@ -205,6 +222,10 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
 
   const cloudStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: cloudDrift.value }],
+  }));
+
+  const fireflyStyle = useAnimatedStyle(() => ({
+    opacity: firefly.value,
   }));
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -237,8 +258,14 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
       });
 
   return (
-    <View style={styles.container} onLayout={onLayout}>
-      {/* Background sky, sun, hills, fence, pond, flowers */}
+    <View
+      style={[
+        styles.container,
+        { borderColor: isNight ? colors.border : '#D6E8D1', backgroundColor: colors.skyTop },
+      ]}
+      onLayout={onLayout}
+    >
+      {/* Background sky, sun/moon, stars, hills, fence, pond, flowers */}
       <Svg
         width="100%"
         height={GARDEN_HEIGHT}
@@ -249,7 +276,7 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
         <Defs>
           <LinearGradient id="gardenSky" x1="0%" y1="0%" x2="0%" y2="100%">
             <Stop offset="0%" stopColor={colors.skyTop} />
-            <Stop offset="70%" stopColor="#E9F4FC" />
+            <Stop offset="68%" stopColor={colors.skyMid} />
             <Stop offset="100%" stopColor={colors.skyBottom} />
           </LinearGradient>
           <LinearGradient id="meadowGrad" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -261,9 +288,32 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
         {/* Sky */}
         <Rect x="0" y="0" width="360" height="310" fill="url(#gardenSky)" />
 
-        {/* Cozy Sun */}
-        <Circle cx="302" cy="48" r="34" fill="#FFE8A3" opacity={0.45} />
-        <Circle cx="302" cy="48" r="22" fill="#FFD977" />
+        {/* Sun (Day) or Crescent Moon + Stars (Night) */}
+        {isNight ? (
+          <G>
+            <Circle cx="298" cy="48" r="34" fill="#FFEAA7" opacity={0.14} />
+            <Path
+              d="M306 27 A21 21 0 1 0 321 63 A17 17 0 1 1 306 27 Z"
+              fill="#FFF2C2"
+            />
+            {[
+              [42, 74, 2.1],
+              [122, 26, 1.8],
+              [162, 68, 1.5],
+              [216, 22, 2.2],
+              [248, 80, 1.6],
+              [334, 90, 1.4],
+              [78, 98, 1.3],
+            ].map(([x, y, r], i) => (
+              <Circle key={i} cx={x} cy={y} r={r} fill="#FFF7D6" opacity={0.9} />
+            ))}
+          </G>
+        ) : (
+          <G>
+            <Circle cx="302" cy="48" r="34" fill="#FFE8A3" opacity={0.45} />
+            <Circle cx="302" cy="48" r="22" fill="#FFD977" />
+          </G>
+        )}
 
         {/* Distant rolling hill */}
         <Path d="M0 142 Q90 100 185 130 T360 120 V310 H0 Z" fill={colors.hillFar} />
@@ -293,14 +343,14 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
 
         {/* Sparkling Pond */}
         <G>
-          <Ellipse cx="288" cy="238" rx="54" ry="25" fill="#7AB8DC" opacity={0.5} />
+          <Ellipse cx="288" cy="238" rx="54" ry="25" fill={colors.pond} opacity={0.5} />
           <Ellipse cx="288" cy="236" rx="48" ry="21" fill={colors.pond} />
           <Ellipse cx="274" cy="232" rx="18" ry="6" fill={colors.pondLight} opacity={0.8} />
-          <Circle cx="305" cy="242" r="8" fill="#7BB87D" />
+          <Circle cx="305" cy="242" r="8" fill={isNight ? '#3B6F4B' : '#7BB87D'} />
           <Circle cx="309" cy="238" r="3" fill="#F8A8B8" />
         </G>
 
-        {/* Wildflowers & Grass Tufts */}
+        {/* Wildflowers */}
         {[
           [34, 198, '#FFF9EB', '#F8C957'],
           [56, 250, '#FAD2DF', '#F8C957'],
@@ -311,28 +361,44 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
           [82, 286, '#FFF9EB', '#FF9B6A'],
         ].map(([x, y, petal, center], idx) => (
           <G key={idx} transform={`translate(${x}, ${y})`}>
-            <Circle cx="-3.5" cy="0" r="3" fill={petal as string} />
-            <Circle cx="3.5" cy="0" r="3" fill={petal as string} />
-            <Circle cx="0" cy="-3.5" r="3" fill={petal as string} />
-            <Circle cx="0" cy="3.5" r="3" fill={petal as string} />
+            <Circle cx="-3.5" cy="0" r="3" fill={petal as string} opacity={isNight ? 0.8 : 1} />
+            <Circle cx="3.5" cy="0" r="3" fill={petal as string} opacity={isNight ? 0.8 : 1} />
+            <Circle cx="0" cy="-3.5" r="3" fill={petal as string} opacity={isNight ? 0.8 : 1} />
+            <Circle cx="0" cy="3.5" r="3" fill={petal as string} opacity={isNight ? 0.8 : 1} />
             <Circle cx="0" cy="0" r="2.6" fill={center as string} />
           </G>
         ))}
 
         {/* Bushes along fence corners */}
         <G>
-          <Circle cx="24" cy="164" r="20" fill="#7DBD88" />
-          <Circle cx="46" cy="170" r="14" fill="#8ECA97" />
-          <Circle cx="342" cy="162" r="22" fill="#7DBD88" />
-          <Circle cx="318" cy="168" r="15" fill="#8ECA97" />
+          <Circle cx="24" cy="164" r="20" fill={isNight ? '#2C5C3D' : '#7DBD88'} />
+          <Circle cx="46" cy="170" r="14" fill={isNight ? '#356E49' : '#8ECA97'} />
+          <Circle cx="342" cy="162" r="22" fill={isNight ? '#2C5C3D' : '#7DBD88'} />
+          <Circle cx="318" cy="168" r="15" fill={isNight ? '#356E49' : '#8ECA97'} />
         </G>
       </Svg>
+
+      {/* Soft glowing fireflies at night */}
+      {isNight ? (
+        <Animated.View style={[StyleSheet.absoluteFill, fireflyStyle]} pointerEvents="none">
+          <Svg width="100%" height={GARDEN_HEIGHT} viewBox="0 0 360 310">
+            <Circle cx="78" cy="196" r="7" fill="#FFE68C" opacity={0.35} />
+            <Circle cx="78" cy="196" r="2.5" fill="#FFF7C7" />
+            <Circle cx="234" cy="212" r="8" fill="#FFE68C" opacity={0.32} />
+            <Circle cx="234" cy="212" r="2.6" fill="#FFF7C7" />
+            <Circle cx="186" cy="172" r="6" fill="#FFE68C" opacity={0.35} />
+            <Circle cx="186" cy="172" r="2.2" fill="#FFF7C7" />
+            <Circle cx="312" cy="198" r="6.5" fill="#FFE68C" opacity={0.3} />
+            <Circle cx="312" cy="198" r="2.3" fill="#FFF7C7" />
+          </Svg>
+        </Animated.View>
+      ) : null}
 
       {/* Drifting Clouds */}
       <Animated.View style={[styles.clouds, cloudStyle]} pointerEvents="none">
         <Svg width={width} height={82} viewBox="0 0 360 82" fill="none">
-          <Path d="M88 54 C88 43 99 38 108 41 C113 29 130 29 136 42 C145 41 154 47 154 56 H88 Z" fill="#FFFFFF" opacity={0.9} />
-          <Path d="M196 34 C196 25 205 21 212 23 C216 14 230 14 234 24 C241 23 248 28 248 35 H196 Z" fill="#FFFFFF" opacity={0.82} />
+          <Path d="M88 54 C88 43 99 38 108 41 C113 29 130 29 136 42 C145 41 154 47 154 56 H88 Z" fill={colors.cloudColor} opacity={isNight ? 0.55 : 0.9} />
+          <Path d="M196 34 C196 25 205 21 212 23 C216 14 230 14 234 24 C241 23 248 28 248 35 H196 Z" fill={colors.cloudColor} opacity={isNight ? 0.45 : 0.82} />
         </Svg>
       </Animated.View>
 
@@ -358,9 +424,14 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
       {renderDecorLayer('front')}
 
       {/* Subtle corner badge */}
-      <View style={styles.sceneBadge}>
-        <SparkleIcon size={13} color={colors.honeyDark} />
-        <Text style={styles.sceneBadgeText}>
+      <View
+        style={[
+          styles.sceneBadge,
+          { backgroundColor: colors.creamCard, borderColor: colors.border },
+        ]}
+      >
+        <SparkleIcon size={13} color={isNight ? colors.honey : colors.honeyDark} />
+        <Text style={[styles.sceneBadgeText, { color: colors.inkSoft }]}>
           {cats.length} {cats.length === 1 ? 'cat' : 'cats'} playing
         </Text>
       </View>
@@ -375,8 +446,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.xl,
     overflow: 'hidden',
     borderWidth: 2,
-    borderColor: '#D6E8D1',
-    backgroundColor: colors.skyTop,
   },
   clouds: {
     position: 'absolute',
@@ -397,26 +466,22 @@ const styles = StyleSheet.create({
   heartBubble: {
     position: 'absolute',
     top: -10,
-    backgroundColor: '#FFFFFF',
     borderRadius: radii.pill,
     padding: 4,
     borderWidth: 1.5,
-    borderColor: '#F7D2D9',
     zIndex: 99,
   },
   nameTag: {
     marginTop: -6,
-    backgroundColor: 'rgba(255, 252, 247, 0.92)',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radii.pill,
     borderWidth: 1,
-    borderColor: colors.border,
+    opacity: 0.94,
   },
   nameTagText: {
     fontFamily: fonts.extraBold,
     fontSize: 10,
-    color: colors.ink,
   },
   sceneBadge: {
     position: 'absolute',
@@ -425,17 +490,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(255, 252, 247, 0.92)',
     paddingVertical: 5,
     paddingHorizontal: 10,
     borderRadius: radii.pill,
     borderWidth: 1.5,
-    borderColor: '#E8DEC8',
+    opacity: 0.94,
     zIndex: 100,
   },
   sceneBadgeText: {
     fontFamily: fonts.extraBold,
     fontSize: 11,
-    color: colors.inkSoft,
   },
 });

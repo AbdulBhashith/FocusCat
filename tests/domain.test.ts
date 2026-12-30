@@ -188,5 +188,21 @@ describe('storage serialization', () => {
     const corrupt = deserializeState('{broken json', '2026-12-30T11:00:00.000Z');
     assert.equal(corrupt.activeCatId, 'mochi');
     assert.equal(corrupt.fish, STARTER_FISH);
+    assert.equal(corrupt.themeId, 'warm-oat');
+    assert.equal(corrupt.appearance, 'day');
+
+    const themed = deserializeState(
+      serializeState({ ...state, themeId: 'matcha', appearance: 'night' }),
+      '2026-12-30T11:00:00.000Z',
+    );
+    assert.equal(themed.themeId, 'matcha');
+    assert.equal(themed.appearance, 'night');
+
+    const invalidTheme = deserializeState(
+      JSON.stringify({ themeId: 'unknown-theme', appearance: 'dawn' }),
+      '2026-12-30T11:00:00.000Z',
+    );
+    assert.equal(invalidTheme.themeId, 'warm-oat');
+    assert.equal(invalidTheme.appearance, 'day');
   });
 });

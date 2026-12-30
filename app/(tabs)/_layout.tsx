@@ -2,9 +2,10 @@ import { Tabs } from 'expo-router';
 import React from 'react';
 
 import { CozyTabBar } from '@/components/ui/TabBar';
-import { colors } from '@/theme/tokens';
+import { useTheme } from '@/store/FocusCatContext';
 
 export default function TabLayout() {
+  const { colors } = useTheme();
   return (
     <Tabs
       tabBar={(props) => <CozyTabBar {...props} />}
