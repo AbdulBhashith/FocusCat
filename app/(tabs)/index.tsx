@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Check, Moon, Palette, Pause, Pencil, Play, RotateCcw, Sun } from 'lucide-react-native';
+import { Check, ChevronRight, History, Pause, Pencil, Play, RotateCcw, Settings } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -16,20 +16,28 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProgressRing } from '@/components/timer/ProgressRing';
 import { WalkingTrack } from '@/components/timer/WalkingTrack';
 import { FishIcon, PawIcon } from '@/components/ui/Icons';
+import { SessionLogModal } from '@/components/ui/SessionLogModal';
+import { SettingsModal } from '@/components/ui/SettingsModal';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { FishPill, StreakPill } from '@/components/ui/StatusPills';
 import { TactileButton } from '@/components/ui/TactileButton';
-import { ThemePickerModal } from '@/components/ui/ThemePickerModal';
 import { CAT_MAP, TIMER_PRESETS } from '@/domain/catalog';
 import { computeProgress, formatClock } from '@/domain/timer';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
+function formatShortTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
 export default function FocusScreen() {
   const router = useRouter();
-  const { colors, isNight, toggleAppearance } = useTheme();
-  const [themeOpen, setThemeOpen] = useState(false);
+  const { colors, isNight } = useTheme();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
 
   const {
     state,
@@ -56,6 +64,8 @@ export default function FocusScreen() {
     [activeTimer.presetId],
   );
 
+  const recentSessions = state.sessions.slice(0, 3);
+
   const companionStatus = isRunning
     ? activeTimer.mode === 'break'
       ? `${activeCat.nickname || breed.name} is stretching gently`
@@ -65,7 +75,6 @@ export default function FocusScreen() {
       : `${activeCat.nickname || breed.name} is ready to focus`;
 
   const handleFinishNow = () => {
-    haptics.success();
     finishTimerNow();
     router.push('/success');
   };
@@ -81,7 +90,7 @@ export default function FocusScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Header */}
+          {/* Clean, Airy Header */}
           <View style={styles.header}>
             <View style={styles.brandRow}>
               <View
@@ -100,38 +109,6 @@ export default function FocusScreen() {
               </View>
             </View>
             <View style={styles.pills}>
-              <Pressable
-                onPress={() => {
-                  haptics.select();
-                  toggleAppearance();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={isNight ? 'Switch to day mode' : 'Switch to night mode'}
-                style={[
-                  styles.themeMiniBtn,
-                  { backgroundColor: colors.creamCard, borderColor: colors.border },
-                ]}
-              >
-                {isNight ? (
-                  <Sun size={15} color={colors.honey} strokeWidth={2.5} />
-                ) : (
-                  <Moon size={15} color={colors.inkSoft} strokeWidth={2.4} />
-                )}
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  haptics.select();
-                  setThemeOpen(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Open themes"
-                style={[
-                  styles.themeMiniBtn,
-                  { backgroundColor: colors.creamCard, borderColor: colors.border },
-                ]}
-              >
-                <Palette size={15} color={colors.peach} strokeWidth={2.4} />
-              </Pressable>
               <StreakPill days={state.streak} compact />
               <FishPill
                 count={state.fish}
@@ -141,6 +118,20 @@ export default function FocusScreen() {
                   router.push('/(tabs)/shop');
                 }}
               />
+              <Pressable
+                onPress={() => {
+                  haptics.select();
+                  setSettingsOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Open settings and themes"
+                style={[
+                  styles.settingsBtn,
+                  { backgroundColor: colors.creamCard, borderColor: colors.border },
+                ]}
+              >
+                <Settings size={17} color={colors.inkSoft} strokeWidth={2.4} />
+              </Pressable>
             </View>
           </View>
 
@@ -205,7 +196,7 @@ export default function FocusScreen() {
               <View style={styles.rewardHint}>
                 <FishIcon size={15} color={colors.sky} accent="#CBE8FB" />
                 <Text style={[styles.rewardHintText, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
-                  +{currentPreset.fishHint} fish
+                  +{currentPreset.fishHint} {currentPreset.fishHint === 1 ? 'fish' : 'fish'}
                 </Text>
               </View>
             </ProgressRing>
@@ -363,42 +354,118 @@ export default function FocusScreen() {
               <Text style={[styles.statLabel, { color: colors.inkMuted }]}>Fish Today</Text>
             </SoftCard>
           </View>
+
+          {/* Recent Session Logs Card */}
+          <View style={styles.logHeader}>
+            <View style={styles.logTitleRow}>
+              <History size={16} color={colors.inkSoft} strokeWidth={2.5} />
+              <Text style={[styles.logTitle, { color: colors.ink }]}>Recent Sessions</Text>
+            </View>
+            <Pressable
+              onPress={() => {
+                haptics.select();
+                setLogOpen(true);
+              }}
+              style={[styles.viewAllPill, { backgroundColor: colors.peachSoft }]}
+              accessibilityRole="button"
+              accessibilityLabel="View all session logs"
+            >
+              <Text style={[styles.viewAllText, { color: isNight ? colors.peach : colors.peachDark }]}>
+                {state.sessions.length > 0 ? `View All (${state.sessions.length})` : 'Open Log'}
+              </Text>
+              <ChevronRight size={13} color={isNight ? colors.peach : colors.peachDark} strokeWidth={2.8} />
+            </Pressable>
+          </View>
+
+          {recentSessions.length === 0 ? (
+            <SoftCard contentStyle={styles.emptyLog} lipHeight={3}>
+              <Text style={[styles.emptyLogText, { color: colors.inkMuted }]}>
+                Complete a session and your named focus logs will appear here.
+              </Text>
+            </SoftCard>
+          ) : (
+            <View style={styles.recentList}>
+              {recentSessions.map((session) => {
+                const isBreak = session.mode === 'break';
+                const mins = Math.max(1, Math.round(session.durationSeconds / 60));
+                const fish = session.fishEarned + session.bonusFish;
+                return (
+                  <Pressable
+                    key={session.id}
+                    onPress={() => {
+                      haptics.select();
+                      setLogOpen(true);
+                    }}
+                  >
+                    <SoftCard contentStyle={styles.recentRow} lipHeight={3}>
+                      <View
+                        style={[
+                          styles.modeDot,
+                          { backgroundColor: isBreak ? colors.sage : colors.peach },
+                        ]}
+                      />
+                      <View style={styles.flex}>
+                        <Text style={[styles.recentName, { color: colors.ink }]} numberOfLines={1}>
+                          {session.taskName}
+                        </Text>
+                        <Text style={[styles.recentMeta, { color: colors.inkMuted }]}>
+                          {isBreak ? 'Break' : 'Focus'} • {mins}m • {formatShortTime(session.completedAt)}
+                        </Text>
+                      </View>
+                      <View style={[styles.recentFish, { backgroundColor: colors.skySoft }]}>
+                        <FishIcon size={13} color={colors.sky} accent="#CBE8FB" />
+                        <Text
+                          style={[
+                            styles.recentFishText,
+                            { color: isNight ? '#A9D6FA' : colors.skyDark },
+                          ]}
+                        >
+                          +{fish}
+                        </Text>
+                      </View>
+                    </SoftCard>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <ThemePickerModal visible={themeOpen} onClose={() => setThemeOpen(false)} />
+      <SettingsModal
+        visible={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onOpenHistory={() => setLogOpen(true)}
+      />
+      <SessionLogModal visible={logOpen} onClose={() => setLogOpen(false)} />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-  },
-  flex: {
-    flex: 1,
-  },
+  safe: { flex: 1 },
+  flex: { flex: 1 },
   scroll: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.xl,
+    paddingBottom: spacing.xxl,
     gap: 14,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 10,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
+    gap: 10,
     flex: 1,
   },
   brandIcon: {
-    width: 38,
-    height: 38,
+    width: 40,
+    height: 40,
     borderRadius: 14,
     borderWidth: 1.5,
     alignItems: 'center',
@@ -406,29 +473,27 @@ const styles = StyleSheet.create({
   },
   brandTitle: {
     fontFamily: fonts.black,
-    fontSize: 19,
-    lineHeight: 22,
+    fontSize: 20,
+    lineHeight: 23,
   },
   brandSub: {
     fontFamily: fonts.semiBold,
-    fontSize: 11,
+    fontSize: 12,
   },
   pills: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
   },
-  themeMiniBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+  settingsBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  taskCard: {
-    marginTop: 2,
-  },
+  taskCard: { marginTop: 2 },
   taskContent: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -503,9 +568,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     marginTop: -1,
   },
-  controls: {
-    marginTop: 2,
-  },
+  controls: { marginTop: 2 },
   activeControlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -525,9 +588,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 2,
   },
-  statCard: {
-    flex: 1,
-  },
+  statCard: { flex: 1 },
   statContent: {
     alignItems: 'center',
     paddingVertical: 11,
@@ -542,5 +603,76 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 11,
     marginTop: 1,
+  },
+  logHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 6,
+  },
+  logTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  logTitle: {
+    fontFamily: fonts.black,
+    fontSize: 17,
+  },
+  viewAllPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+  },
+  viewAllText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 11,
+  },
+  emptyLog: {
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+  },
+  emptyLogText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  recentList: { gap: 8 },
+  recentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 13,
+  },
+  modeDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  recentName: {
+    fontFamily: fonts.extraBold,
+    fontSize: 14,
+  },
+  recentMeta: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    marginTop: 1,
+  },
+  recentFish: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  recentFishText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
 });

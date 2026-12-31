@@ -34,7 +34,7 @@ export function calculateSessionReward(
   const minutes = Math.max(1, Math.round(durationSeconds / 60));
 
   if (mode === 'break') {
-    const baseFish = Math.max(2, Math.min(6, minutes));
+    const baseFish = Math.max(1, Math.min(3, Math.floor(minutes / 2)));
     return {
       baseFish,
       streakBonus: 0,
@@ -47,18 +47,17 @@ export function calculateSessionReward(
 
   let baseFish: number;
   if (minutes <= 1) {
-    baseFish = 3;
-  } else if (minutes < 15) {
-    baseFish = minutes + 1;
+    baseFish = 1;
   } else if (minutes < 45) {
     baseFish = minutes;
   } else {
     baseFish = Math.round(minutes * 1.07);
   }
 
-  // Gentle streak bonus capped so early & late play both stay balanced
-  const streakBonus = nextStreak >= 2 ? Math.min(15, nextStreak * 2) : 0;
-  const firstTodayBonus = isFirstFocusToday ? 5 : 0;
+  // Only award daily/streak bonuses for full focus sessions (>= 5m) so 1m sprints stay strictly 1 fish
+  const earnsBonuses = minutes >= 5;
+  const streakBonus = earnsBonuses && nextStreak >= 2 ? Math.min(15, nextStreak * 2) : 0;
+  const firstTodayBonus = earnsBonuses && isFirstFocusToday ? 5 : 0;
   const totalFish = baseFish + streakBonus + firstTodayBonus;
 
   return {

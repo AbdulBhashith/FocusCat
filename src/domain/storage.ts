@@ -114,6 +114,7 @@ export function deserializeState(
         parsed.appearance && VALID_APPEARANCES.includes(parsed.appearance)
           ? parsed.appearance
           : 'day',
+      soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
     };
   } catch {
     return fallback;

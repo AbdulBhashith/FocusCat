@@ -57,7 +57,13 @@ describe('timer helpers', () => {
     const breakReward = calculateSessionReward(5 * 60, 'break', 3, false);
     assert.equal(breakReward.minutesAdded, 0);
     assert.equal(breakReward.streakBonus, 0);
-    assert.equal(breakReward.baseFish, 5);
+    assert.equal(breakReward.baseFish, 2);
+
+    const oneMinSprint = calculateSessionReward(60, 'focus', 3, true);
+    assert.equal(oneMinSprint.baseFish, 1);
+    assert.equal(oneMinSprint.streakBonus, 0);
+    assert.equal(oneMinSprint.firstTodayBonus, 0);
+    assert.equal(oneMinSprint.totalFish, 1);
   });
 });
 
@@ -204,5 +210,12 @@ describe('storage serialization', () => {
     );
     assert.equal(invalidTheme.themeId, 'warm-oat');
     assert.equal(invalidTheme.appearance, 'day');
+    assert.equal(invalidTheme.soundEnabled, true);
+
+    const muted = deserializeState(
+      serializeState({ ...state, soundEnabled: false }),
+      '2026-12-30T11:00:00.000Z',
+    );
+    assert.equal(muted.soundEnabled, false);
   });
 });

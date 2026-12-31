@@ -79,6 +79,7 @@ export function createInitialState(nowIso = new Date().toISOString()): FocusCatS
     lastCelebration: null,
     themeId: 'warm-oat',
     appearance: 'day',
+    soundEnabled: true,
   };
 }
 

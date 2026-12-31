@@ -27,6 +27,8 @@ import {
 } from '@/domain/economy';
 import { deserializeState, serializeState, STORAGE_KEY } from '@/domain/storage';
 import { computeRemainingSeconds } from '@/domain/timer';
+import { haptics } from '@/utils/haptics';
+import { playCompletionChime } from '@/utils/sound';
 import { resolvePalette, type ThemePalette } from '@/theme/themes';
 import type {
   AccessoryId,
@@ -71,6 +73,8 @@ interface FocusCatContextValue {
   setTheme: (themeId: ThemeId) => void;
   setAppearance: (appearance: AppearanceMode) => void;
   toggleAppearance: () => void;
+  setSoundEnabled: (enabled: boolean) => void;
+  toggleSound: () => void;
 }
 
 const FocusCatContext = createContext<FocusCatContextValue | null>(null);
@@ -131,6 +135,10 @@ export function FocusCatProvider({
     });
     stateRef.current = next;
     setState(next);
+    if (next.soundEnabled) {
+      void playCompletionChime();
+    }
+    haptics.success();
     return celebration;
   }, []);
 
@@ -322,6 +330,22 @@ export function FocusCatProvider({
     });
   }, []);
 
+  const setSoundEnabled = useCallback((enabled: boolean) => {
+    setState((prev) => {
+      const next = { ...prev, soundEnabled: enabled };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const toggleSound = useCallback(() => {
+    setState((prev) => {
+      const next = { ...prev, soundEnabled: !prev.soundEnabled };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
   const value = useMemo<FocusCatContextValue>(() => {
     const unlockedCats = getUnlockedCats(state);
     const gardenCats = getGardenCats(state);
@@ -356,6 +380,8 @@ export function FocusCatProvider({
       setTheme,
       setAppearance,
       toggleAppearance,
+      setSoundEnabled,
+      toggleSound,
     };
   }, [
     hydrated,
@@ -378,6 +404,8 @@ export function FocusCatProvider({
     setTheme,
     setAppearance,
     toggleAppearance,
+    setSoundEnabled,
+    toggleSound,
   ]);
 
   return <FocusCatContext.Provider value={value}>{children}</FocusCatContext.Provider>;

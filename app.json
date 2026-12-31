@@ -2,7 +2,7 @@
   "expo": {
     "name": "FocusCat",
     "slug": "focuscat",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "focuscat",
@@ -33,7 +33,8 @@
           "imageWidth": 120
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true

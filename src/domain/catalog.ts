@@ -294,8 +294,8 @@ export const TIMER_PRESETS: readonly TimerPreset[] = [
   { id: 'focus-25', label: '25m', minutes: 25, mode: 'focus', fishHint: 25 },
   { id: 'focus-15', label: '15m', minutes: 15, mode: 'focus', fishHint: 15 },
   { id: 'focus-45', label: '45m', minutes: 45, mode: 'focus', fishHint: 48 },
-  { id: 'break-5', label: '5m', minutes: 5, mode: 'break', fishHint: 4 },
-  { id: 'sprint-1', label: '1m', minutes: 1, mode: 'focus', fishHint: 3 },
+  { id: 'break-5', label: '5m', minutes: 5, mode: 'break', fishHint: 2 },
+  { id: 'sprint-1', label: '1m', minutes: 1, mode: 'focus', fishHint: 1 },
 ];
 
 export const DEFAULT_PRESET = TIMER_PRESETS[0];

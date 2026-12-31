@@ -152,6 +152,7 @@ export interface FocusCatState {
   lastCelebration: PendingCelebration | null;
   themeId: ThemeId;
   appearance: AppearanceMode;
+  soundEnabled: boolean;
 }
 
 export interface ActionResult<T = FocusCatState> {
