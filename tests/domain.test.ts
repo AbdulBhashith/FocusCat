@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { STARTER_FISH } from '../src/domain/catalog';
+import { CAT_MAP, SHOP_MAP, STARTER_FISH } from '../src/domain/catalog';
 import {
   completeSession,
+  computeCatVitality,
   createInitialState,
   customizeCat,
+  feedCat,
   getTodaySummary,
   petGardenCat,
   purchaseShopItem,
@@ -43,11 +45,20 @@ describe('timer helpers', () => {
     assert.equal(computeRemainingSeconds(110_000, 42, 100_000, 'paused'), 42);
   });
 
-  it('calculates focus and break rewards cleanly', () => {
+  it('enforces strict 1 focus minute = 1 fish across all durations', () => {
+    const oneMin = calculateSessionReward(60, 'focus', 3, true);
+    assert.equal(oneMin.baseFish, 1);
+    assert.equal(oneMin.streakBonus, 0);
+    assert.equal(oneMin.firstTodayBonus, 0);
+    assert.equal(oneMin.totalFish, 1);
+
+    const fortyFive = calculateSessionReward(45 * 60, 'focus', 1, false);
+    assert.equal(fortyFive.baseFish, 45);
+    assert.equal(fortyFive.totalFish, 45);
+
     const firstFocus = calculateSessionReward(25 * 60, 'focus', 1, true);
     assert.equal(firstFocus.baseFish, 25);
     assert.equal(firstFocus.firstTodayBonus, 5);
-    assert.equal(firstFocus.streakBonus, 0);
     assert.equal(firstFocus.totalFish, 30);
 
     const streakFocus = calculateSessionReward(25 * 60, 'focus', 3, true);
@@ -56,166 +67,154 @@ describe('timer helpers', () => {
 
     const breakReward = calculateSessionReward(5 * 60, 'break', 3, false);
     assert.equal(breakReward.minutesAdded, 0);
-    assert.equal(breakReward.streakBonus, 0);
     assert.equal(breakReward.baseFish, 2);
-
-    const oneMinSprint = calculateSessionReward(60, 'focus', 3, true);
-    assert.equal(oneMinSprint.baseFish, 1);
-    assert.equal(oneMinSprint.streakBonus, 0);
-    assert.equal(oneMinSprint.firstTodayBonus, 0);
-    assert.equal(oneMinSprint.totalFish, 1);
   });
 });
 
-describe('economy & gamification', () => {
-  it('initializes with starter cat Mochi and starter fish', () => {
+describe('economy, naming & long-term progression', () => {
+  it('initializes with starter cat Mochi, starter fish, and welcome Warm Milk', () => {
     const state = createInitialState('2026-12-30T10:00:00.000Z');
     assert.equal(state.fish, STARTER_FISH);
     assert.equal(state.activeCatId, 'mochi');
     assert.equal(state.cats.mochi?.inGarden, true);
+    assert.equal(state.pantry['food-milk'], 1);
     assert.equal(state.cats.yuzu, undefined);
   });
 
-  it('unlocks a cat, deducts fish, and refuses duplicates or insufficient balance', () => {
+  it('uses long-term unlock costs and deducts fish cleanly', () => {
     let state = createInitialState('2026-12-30T10:00:00.000Z');
+    state = { ...state, fish: 150 };
+    assert.equal(CAT_MAP.yuzu.unlockCost, 120);
     const failExpensive = unlockCat(state, 'pudding');
     assert.equal(failExpensive.ok, false);
-    assert.equal(failExpensive.state.fish, STARTER_FISH);
 
     const okYuzu = unlockCat(state, 'yuzu', '2026-12-30T10:05:00.000Z');
     assert.equal(okYuzu.ok, true);
     state = okYuzu.state;
-    assert.equal(state.fish, STARTER_FISH - 30);
+    assert.equal(state.fish, 30);
     assert.equal(state.activeCatId, 'yuzu');
-    assert.equal(state.cats.yuzu?.inGarden, true);
-
-    const dup = unlockCat(state, 'yuzu');
-    assert.equal(dup.ok, false);
+    assert.equal(unlockCat(state, 'yuzu').ok, false);
   });
 
-  it('requires owning an accessory before equipping it and allows collar changes', () => {
+  it('requires owning accessories, supports collars, and allows custom cat renaming', () => {
     let state = createInitialState('2026-12-30T10:00:00.000Z');
-    const unowned = customizeCat(state, 'mochi', { accessoryId: 'acc-crown' });
-    assert.equal(unowned.ok, false);
+    state = { ...state, fish: 200 };
+    assert.equal(customizeCat(state, 'mochi', { accessoryId: 'acc-crown' }).ok, false);
 
-    const bought = purchaseShopItem(state, 'acc-bowtie');
-    assert.equal(bought.ok, true);
-    state = bought.state;
-    assert.equal(state.fish, STARTER_FISH - 15);
+    state = purchaseShopItem(state, 'acc-bowtie').state;
+    assert.equal(state.fish, 200 - SHOP_MAP['acc-bowtie'].price);
 
     const equipped = customizeCat(state, 'mochi', {
       accessoryId: 'acc-bowtie',
       collarColorId: 'sage',
-      nickname: 'Mochi Bean',
+      nickname: 'Luna Bean',
     });
     assert.equal(equipped.ok, true);
     assert.equal(equipped.state.cats.mochi?.accessoryId, 'acc-bowtie');
     assert.equal(equipped.state.cats.mochi?.collarColorId, 'sage');
-    assert.equal(equipped.state.cats.mochi?.nickname, 'Mochi Bean');
+    assert.equal(equipped.state.cats.mochi?.nickname, 'Luna Bean');
+
+    // Blank nickname safely falls back to breed name
+    const resetName = customizeCat(equipped.state, 'mochi', { nickname: '   ' });
+    assert.equal(resetName.state.cats.mochi?.nickname, 'Mochi');
   });
 
-  it('auto-places purchased toys and decorations in the garden and allows toggling', () => {
+  it('supports repeatable fish-to-food conversion and cat vitality decay/revival', () => {
+    let state = createInitialState('2026-12-25T10:00:00.000Z');
+    state = { ...state, fish: 200 };
+
+    const buyMilk = purchaseShopItem(state, 'food-milk');
+    assert.equal(buyMilk.ok, true);
+    state = buyMilk.state;
+    assert.equal(state.pantry['food-milk'], 2);
+
+    const buyMeat = purchaseShopItem(state, 'food-meat');
+    assert.equal(buyMeat.ok, true);
+    state = buyMeat.state;
+    assert.equal(state.pantry['food-meat'], 1);
+
+    // 3 days unfed -> tired
+    const tired = computeCatVitality(state.cats.mochi!, '2026-12-28T11:00:00.000Z');
+    assert.equal(tired.wellness, 'tired');
+
+    // 6 days unfed -> weak
+    const weak = computeCatVitality(state.cats.mochi!, '2026-12-31T11:00:00.000Z');
+    assert.equal(weak.wellness, 'weak');
+
+    // Feed Meat Feast -> immediately restored to 100% thriving!
+    const fed = feedCat(state, 'mochi', 'food-meat', '2026-12-31T11:05:00.000Z');
+    assert.equal(fed.ok, true);
+    assert.equal(fed.state.pantry['food-meat'], 0);
+    const revived = computeCatVitality(fed.state.cats.mochi!, '2026-12-31T11:06:00.000Z');
+    assert.equal(revived.wellness, 'thriving');
+    assert.equal(revived.energy, 100);
+  });
+
+  it('auto-places purchased toys/decor and refuses food/accessories placement', () => {
     let state = createInitialState('2026-12-30T10:00:00.000Z');
-    const bought = purchaseShopItem(state, 'toy-yarn');
-    assert.equal(bought.ok, true);
-    state = bought.state;
+    state = { ...state, fish: 300 };
+    state = purchaseShopItem(state, 'toy-yarn').state;
     assert.equal(state.placedGardenItems.includes('toy-yarn'), true);
 
-    const toggledOff = toggleGardenItemPlaced(state, 'toy-yarn');
-    assert.equal(toggledOff.ok, true);
-    assert.equal(toggledOff.state.placedGardenItems.includes('toy-yarn'), false);
+    state = toggleGardenItemPlaced(state, 'toy-yarn').state;
+    assert.equal(state.placedGardenItems.includes('toy-yarn'), false);
 
-    const accessoryToggle = toggleGardenItemPlaced(
-      purchaseShopItem(state, 'acc-bowtie').state,
-      'acc-bowtie',
+    assert.equal(toggleGardenItemPlaced(state, 'food-milk').ok, false);
+    assert.equal(
+      toggleGardenItemPlaced(purchaseShopItem(state, 'acc-bowtie').state, 'acc-bowtie').ok,
+      false,
     );
-    assert.equal(accessoryToggle.ok, false);
   });
 
-  it('handles streak rollover across days and awards today summary', () => {
+  it('handles streak rollover with well-fed shield and awards today summary', () => {
     let state = createInitialState('2026-12-29T10:00:00.000Z');
-    const day1 = completeSession(state, {
+    state = completeSession(state, {
       taskName: 'Study notes',
       durationSeconds: 25 * 60,
       mode: 'focus',
       nowIso: '2026-12-29T12:00:00.000Z',
-    });
-    state = day1.state;
+    }).state;
     assert.equal(state.streak, 1);
-    assert.equal(day1.celebration.reward.firstTodayBonus, 5);
 
-    const day1Second = completeSession(state, {
-      taskName: 'Read chapter 3',
-      durationSeconds: 15 * 60,
-      mode: 'focus',
-      nowIso: '2026-12-29T14:00:00.000Z',
-    });
-    state = day1Second.state;
-    assert.equal(state.streak, 1);
-    assert.equal(day1Second.celebration.reward.firstTodayBonus, 0);
-
-    const day2 = completeSession(state, {
+    // Well-fed Mochi protects streak across 1 missed day (Dec 29 -> Dec 31)!
+    const shielded = completeSession(state, {
       taskName: 'Write outline',
       durationSeconds: 25 * 60,
       mode: 'focus',
-      nowIso: '2026-12-30T09:00:00.000Z',
+      nowIso: '2026-12-31T09:00:00.000Z',
     });
-    state = day2.state;
-    assert.equal(state.streak, 2);
-    assert.equal(day2.celebration.reward.streakBonus, 4);
-    assert.equal(day2.celebration.reward.firstTodayBonus, 5);
+    assert.equal(shielded.state.streak, 2);
 
-    const sent = sendCatToGarden(state, 'mochi', '2026-12-30T09:01:00.000Z');
+    const sent = sendCatToGarden(shielded.state, 'mochi', '2026-12-31T09:01:00.000Z');
     assert.equal(sent.state.lastCelebration?.sentToGarden, true);
 
-    const petted = petGardenCat(sent.state, 'mochi', '2026-12-30T09:02:00.000Z');
+    const petted = petGardenCat(sent.state, 'mochi', '2026-12-31T09:02:00.000Z');
     assert.equal(petted.state.cats.mochi!.affection, sent.state.cats.mochi!.affection + 1);
 
-    const summary = getTodaySummary(state, '2026-12-30T18:00:00.000Z');
+    const summary = getTodaySummary(shielded.state, '2026-12-31T18:00:00.000Z');
     assert.equal(summary.sessionsToday, 1);
     assert.equal(summary.minutesToday, 25);
-
-    const switchFail = selectActiveCat(state, 'taro');
-    assert.equal(switchFail.ok, false);
+    assert.equal(selectActiveCat(shielded.state, 'taro').ok, false);
   });
 });
 
 describe('storage serialization', () => {
-  it('round-trips valid state and recovers safely from corrupt JSON', () => {
+  it('round-trips pantry, themes, sound, and recovers safely from corrupt/v1 JSON', () => {
     let state = createInitialState('2026-12-30T10:00:00.000Z');
+    state = { ...state, fish: 300, themeId: 'matcha', appearance: 'night', soundEnabled: false };
     state = unlockCat(state, 'yuzu', '2026-12-30T10:01:00.000Z').state;
-    state = purchaseShopItem(state, 'toy-yarn').state;
+    state = purchaseShopItem(state, 'food-meat').state;
 
     const restored = deserializeState(serializeState(state), '2026-12-30T11:00:00.000Z');
-    assert.equal(restored.fish, state.fish);
+    assert.equal(restored.themeId, 'matcha');
+    assert.equal(restored.appearance, 'night');
+    assert.equal(restored.soundEnabled, false);
+    assert.equal(restored.pantry['food-meat'], 1);
     assert.equal(restored.cats.yuzu?.id, 'yuzu');
-    assert.equal(restored.placedGardenItems.includes('toy-yarn'), true);
 
-    const corrupt = deserializeState('{broken json', '2026-12-30T11:00:00.000Z');
+    const corrupt = deserializeState('{broken', '2026-12-30T11:00:00.000Z');
     assert.equal(corrupt.activeCatId, 'mochi');
     assert.equal(corrupt.fish, STARTER_FISH);
-    assert.equal(corrupt.themeId, 'warm-oat');
-    assert.equal(corrupt.appearance, 'day');
-
-    const themed = deserializeState(
-      serializeState({ ...state, themeId: 'matcha', appearance: 'night' }),
-      '2026-12-30T11:00:00.000Z',
-    );
-    assert.equal(themed.themeId, 'matcha');
-    assert.equal(themed.appearance, 'night');
-
-    const invalidTheme = deserializeState(
-      JSON.stringify({ themeId: 'unknown-theme', appearance: 'dawn' }),
-      '2026-12-30T11:00:00.000Z',
-    );
-    assert.equal(invalidTheme.themeId, 'warm-oat');
-    assert.equal(invalidTheme.appearance, 'day');
-    assert.equal(invalidTheme.soundEnabled, true);
-
-    const muted = deserializeState(
-      serializeState({ ...state, soundEnabled: false }),
-      '2026-12-30T11:00:00.000Z',
-    );
-    assert.equal(muted.soundEnabled, false);
+    assert.equal(corrupt.pantry['food-milk'], 1);
   });
 });

@@ -4,14 +4,63 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withRepeat,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 
 import { CatIllustration } from '@/components/cat/CatIllustration';
-import type { AccessoryId, CatId, CatMood } from '@/domain/types';
+import type { AccessoryId, CatId, CatMood, CatWellness } from '@/domain/types';
 import { useTheme } from '@/store/FocusCatContext';
+
+function AmbientMote({ xPct, delay, color }: { xPct: number; delay: number; color: string }) {
+  const ty = useSharedValue(26);
+  const op = useSharedValue(0);
+
+  useEffect(() => {
+    ty.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(-54, { duration: 2800, easing: Easing.out(Easing.quad) }),
+          withTiming(26, { duration: 0 }),
+        ),
+        -1,
+        false,
+      ),
+    );
+    op.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(0.9, { duration: 700 }),
+          withTiming(0.75, { duration: 1200 }),
+          withTiming(0, { duration: 900 }),
+        ),
+        -1,
+        false,
+      ),
+    );
+  }, [delay, ty, op]);
+
+  const anim = useAnimatedStyle(() => ({
+    opacity: op.value,
+    transform: [{ translateY: ty.value }],
+  }));
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.mote,
+        { left: `${xPct}%`, backgroundColor: color },
+        anim,
+      ]}
+    />
+  );
+}
 
 interface WalkingTrackProps {
   catId: CatId;
@@ -20,6 +69,8 @@ interface WalkingTrackProps {
   isRunning: boolean;
   isPaused: boolean;
   mode: 'focus' | 'break';
+  wellness?: CatWellness;
+  expanded?: boolean;
 }
 
 export function WalkingTrack({
@@ -29,6 +80,8 @@ export function WalkingTrack({
   isRunning,
   isPaused,
   mode,
+  wellness = 'thriving',
+  expanded = false,
 }: WalkingTrackProps) {
   const { colors, isNight } = useTheme();
   const scrollX = useSharedValue(0);
@@ -60,26 +113,36 @@ export function WalkingTrack({
     transform: [{ translateX: cloudX.value }],
   }));
 
-  const mood: CatMood = isRunning ? 'walking' : isPaused ? 'sleepy' : mode === 'break' ? 'happy' : 'curious';
+  const mood: CatMood = isRunning
+    ? 'walking'
+    : isPaused
+      ? 'sleepy'
+      : wellness === 'weak'
+        ? 'weak'
+        : wellness === 'tired'
+          ? 'tired'
+          : mode === 'break'
+            ? 'happy'
+            : 'curious';
+
+  const sceneHeight = expanded ? 228 : 126;
+  const catSize = expanded ? 156 : 112;
 
   return (
     <View
       style={[
         styles.scene,
         {
+          height: sceneHeight,
           backgroundColor: colors.trackBg,
           borderColor: colors.trackBorder,
         },
       ]}
     >
-      {/* Night crescent moon & twinkling stars */}
       {isNight ? (
-        <Svg width="100%" height={70} viewBox="0 0 340 70" style={styles.nightSky} pointerEvents="none">
+        <Svg width="100%" height={expanded ? 110 : 70} viewBox="0 0 340 70" style={styles.nightSky} pointerEvents="none">
           <Circle cx="300" cy="24" r="20" fill="#FFE8A3" opacity={0.16} />
-          <Path
-            d="M304 12 A12 12 0 1 0 312 32 A9.5 9.5 0 1 1 304 12 Z"
-            fill="#FFF0BD"
-          />
+          <Path d="M304 12 A12 12 0 1 0 312 32 A9.5 9.5 0 1 1 304 12 Z" fill="#FFF0BD" />
           {[
             [28, 18, 1.8],
             [64, 34, 1.3],
@@ -93,8 +156,7 @@ export function WalkingTrack({
         </Svg>
       ) : null}
 
-      {/* Drifting subtle clouds */}
-      <Animated.View style={[styles.clouds, cloudStyle]}>
+      <Animated.View style={[styles.clouds, expanded && { top: 18 }, cloudStyle]}>
         <Svg width={520} height={54} viewBox="0 0 520 54" fill="none">
           <Path d="M24 30 C24 22 32 18 39 20 C42 13 54 13 58 21 C65 20 71 25 71 31 H24 Z" fill={colors.cloudColor} opacity={isNight ? 0.55 : 0.85} />
           <Path d="M180 22 C180 15 187 12 193 14 C196 8 206 8 209 15 C215 14 220 18 220 23 H180 Z" fill={colors.cloudColor} opacity={isNight ? 0.48 : 0.75} />
@@ -103,15 +165,22 @@ export function WalkingTrack({
         </Svg>
       </Animated.View>
 
-      {/* Scrolling pastel meadow strip */}
+      {isRunning ? (
+        <>
+          <AmbientMote xPct={16} delay={0} color={isNight ? '#FFE68C' : '#FFF7C2'} />
+          <AmbientMote xPct={29} delay={680} color={isNight ? '#FFE68C' : '#FFD3C0'} />
+          <AmbientMote xPct={68} delay={340} color={isNight ? '#FFE68C' : '#FFF7C2'} />
+          <AmbientMote xPct={84} delay={1100} color={isNight ? '#FFE68C' : '#CBE8FB'} />
+        </>
+      ) : null}
+
       <Animated.View style={[styles.groundStrip, groundStyle]}>
-        <Svg width={640} height={56} viewBox="0 0 640 56" fill="none">
+        <Svg width={640} height={expanded ? 74 : 56} viewBox="0 0 640 56" fill="none">
           <Path
             d="M0 24 Q80 10 160 24 T320 24 T480 24 T640 24 V56 H0 Z"
             fill={isNight ? colors.hillMid : mode === 'focus' ? '#B9E2BD' : '#A8DFC6'}
           />
           <Path d="M0 35 H640 V56 H0 Z" fill={colors.path} />
-          {/* Stepping stones & tufts */}
           {[0, 160, 320, 480].map((x) => (
             <React.Fragment key={x}>
               <Ellipse cx={x + 34} cy={45} rx={16} ry={5} fill={isNight ? colors.fenceDark : '#E4CFBA'} opacity={isNight ? 0.65 : 1} />
@@ -127,14 +196,13 @@ export function WalkingTrack({
         </Svg>
       </Animated.View>
 
-      {/* Active Cat on path */}
-      <View style={styles.catSlot}>
+      <View style={[styles.catSlot, expanded && { marginBottom: 12 }]}>
         <CatIllustration
           catId={catId}
           accessoryId={accessoryId}
           collarColorId={collarColorId}
           mood={mood}
-          size={112}
+          size={catSize}
           facing="right"
           showShadow
         />
@@ -146,31 +214,14 @@ export function WalkingTrack({
 const styles = StyleSheet.create({
   scene: {
     width: '100%',
-    height: 126,
     borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 1.5,
     justifyContent: 'flex-end',
   },
-  nightSky: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-  },
-  clouds: {
-    position: 'absolute',
-    top: 6,
-    left: 0,
-  },
-  groundStrip: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-  },
-  catSlot: {
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginBottom: 4,
-  },
+  nightSky: { position: 'absolute', top: 0, left: 0, right: 0 },
+  clouds: { position: 'absolute', top: 6, left: 0 },
+  groundStrip: { position: 'absolute', bottom: 0, left: 0 },
+  catSlot: { alignItems: 'center', justifyContent: 'flex-end', marginBottom: 4 },
+  mote: { position: 'absolute', bottom: 58, width: 8, height: 8, borderRadius: 4, zIndex: 4 },
 });

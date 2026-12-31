@@ -4,14 +4,83 @@ import type {
   AccessoryId,
   ActionResult,
   CatId,
+  CatWellness,
   FocusCatState,
   FocusSessionRecord,
+  FoodId,
   OwnedCatState,
   PendingCelebration,
   ShopItemId,
   TimerMode,
   TodaySummary,
 } from './types';
+
+export const EMPTY_PANTRY: Record<FoodId, number> = {
+  'food-milk': 0,
+  'food-salmon': 0,
+  'food-meat': 0,
+};
+
+export interface CatVitality {
+  energy: number; // 0..100
+  wellness: CatWellness;
+  daysSinceFed: number;
+  statusLabel: string;
+}
+
+/**
+ * Computes real-time cat vitality from lastFedAt (offline safe, no background timers needed).
+ * Gentle Finch-inspired curve:
+ * - 0..1 days unfed -> thriving
+ * - 2 days unfed    -> hungry (-25/day after day 1)
+ * - 3..4 days unfed -> tired
+ * - 5+ days unfed   -> weak (revives immediately when fed milk, salmon, or meat!)
+ */
+export function computeCatVitality(
+  cat: Pick<OwnedCatState, 'lastFedAt' | 'energy'>,
+  nowIso = new Date().toISOString(),
+): CatVitality {
+  const nowMs = new Date(nowIso).getTime();
+  const fedMs = new Date(cat.lastFedAt).getTime();
+  const safeDays =
+    Number.isFinite(nowMs) && Number.isFinite(fedMs) && nowMs >= fedMs
+      ? Math.floor((nowMs - fedMs) / (24 * 60 * 60 * 1000))
+      : 0;
+
+  const decay = safeDays <= 1 ? 0 : (safeDays - 1) * 26;
+  const energy = Math.max(0, Math.min(100, Math.round((cat.energy ?? 100) - decay)));
+
+  if (safeDays >= 5 || energy <= 10) {
+    return {
+      energy,
+      wellness: 'weak',
+      daysSinceFed: safeDays,
+      statusLabel: 'Weak — needs milk or meat',
+    };
+  }
+  if (safeDays >= 3 || energy <= 38) {
+    return {
+      energy,
+      wellness: 'tired',
+      daysSinceFed: safeDays,
+      statusLabel: 'Tired — feed to perk up',
+    };
+  }
+  if (safeDays >= 2 || energy <= 66) {
+    return {
+      energy,
+      wellness: 'hungry',
+      daysSinceFed: safeDays,
+      statusLabel: 'Getting hungry',
+    };
+  }
+  return {
+    energy,
+    wellness: 'thriving',
+    daysSinceFed: safeDays,
+    statusLabel: 'Well-fed & happy',
+  };
+}
 
 export function getLocalDayKey(input: string | Date): string {
   const d = typeof input === 'string' ? new Date(input) : input;
@@ -41,6 +110,8 @@ export function createOwnedCat(id: CatId, nowIso: string, inGarden = false): Own
     inGarden,
     lastGardenVisitAt: inGarden ? nowIso : null,
     lastPettedAt: null,
+    lastFedAt: nowIso,
+    energy: 100,
   };
 }
 
@@ -65,6 +136,7 @@ export function createInitialState(nowIso = new Date().toISOString()): FocusCatS
     },
     ownedItems: [],
     placedGardenItems: [],
+    pantry: { 'food-milk': 1, 'food-salmon': 0, 'food-meat': 0 },
     sessions: [],
     activeTimer: {
       presetId: DEFAULT_PRESET.id,
@@ -156,7 +228,7 @@ export function customizeCat(
 
   const nextNickname =
     patch.nickname !== undefined
-      ? patch.nickname.trim().slice(0, 14) || CAT_MAP[catId].name
+      ? patch.nickname.trim().slice(0, 16) || CAT_MAP[catId].name
       : owned.nickname;
 
   return {
@@ -183,15 +255,32 @@ export function purchaseShopItem(state: FocusCatState, itemId: ShopItemId): Acti
   if (!item) {
     return { ok: false, state, error: 'Item not found.' };
   }
-  if (state.ownedItems.includes(itemId)) {
-    return { ok: false, state, error: 'You already own this item.' };
-  }
   if (state.fish < item.price) {
     return {
       ok: false,
       state,
       error: `Need ${item.price - state.fish} more fish.`,
     };
+  }
+
+  // Repeatable consumable food items convert fish -> pantry snacks
+  if (item.category === 'food') {
+    const foodId = itemId as FoodId;
+    return {
+      ok: true,
+      state: {
+        ...state,
+        fish: state.fish - item.price,
+        pantry: {
+          ...state.pantry,
+          [foodId]: (state.pantry[foodId] ?? 0) + 1,
+        },
+      },
+    };
+  }
+
+  if (state.ownedItems.includes(itemId)) {
+    return { ok: false, state, error: 'You already own this item.' };
   }
 
   const shouldPlaceInGarden = item.category === 'decor' || item.category === 'toy';
@@ -210,9 +299,52 @@ export function purchaseShopItem(state: FocusCatState, itemId: ShopItemId): Acti
   };
 }
 
+export function feedCat(
+  state: FocusCatState,
+  catId: CatId,
+  foodId: FoodId,
+  nowIso = new Date().toISOString(),
+): ActionResult {
+  const owned = state.cats[catId];
+  if (!owned) {
+    return { ok: false, state, error: 'Cat is not unlocked yet.' };
+  }
+  const item = SHOP_MAP[foodId];
+  if (!item || item.category !== 'food') {
+    return { ok: false, state, error: 'That is not cat food.' };
+  }
+  const qty = state.pantry[foodId] ?? 0;
+  if (qty <= 0) {
+    return { ok: false, state, error: `Buy ${item.name} in the Fish Shop first.` };
+  }
+
+  const currentVitality = computeCatVitality(owned, nowIso);
+  const nextEnergy = Math.min(100, currentVitality.energy + (item.energyRestore ?? 40));
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      pantry: {
+        ...state.pantry,
+        [foodId]: qty - 1,
+      },
+      cats: {
+        ...state.cats,
+        [catId]: {
+          ...owned,
+          energy: nextEnergy,
+          lastFedAt: nowIso,
+          affection: owned.affection + (item.affectionBoost ?? 2),
+        },
+      },
+    },
+  };
+}
+
 export function toggleGardenItemPlaced(state: FocusCatState, itemId: ShopItemId): ActionResult {
   const item = SHOP_MAP[itemId];
-  if (!item || item.category === 'accessory') {
+  if (!item || (item.category !== 'toy' && item.category !== 'decor')) {
     return { ok: false, state, error: 'Only toys and decorations can be placed in the garden.' };
   }
   if (!state.ownedItems.includes(itemId)) {
@@ -305,9 +437,17 @@ export function completeSession(
   let isFirstFocusToday = false;
 
   if (params.mode === 'focus') {
+    const vitality = computeCatVitality(activeOwned, nowIso);
+    const hasFedShield = vitality.wellness === 'thriving';
+    const twoDaysAgoKey = getPreviousDayKey(getPreviousDayKey(dayKey));
+
     if (state.lastFocusDayKey === dayKey) {
       nextStreak = Math.max(1, state.streak);
     } else if (state.lastFocusDayKey === getPreviousDayKey(dayKey)) {
+      nextStreak = state.streak + 1;
+      isFirstFocusToday = true;
+    } else if (hasFedShield && state.lastFocusDayKey === twoDaysAgoKey && state.streak > 0) {
+      // A well-fed cat protects your streak for 1 missed day!
       nextStreak = state.streak + 1;
       isFirstFocusToday = true;
     } else {

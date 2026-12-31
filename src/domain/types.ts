@@ -21,15 +21,19 @@ export type DecorId =
   | 'dec-bonsai'
   | 'dec-fountain';
 
-export type ShopItemId = AccessoryId | ToyId | DecorId;
+export type FoodId = 'food-milk' | 'food-salmon' | 'food-meat';
 
-export type ShopCategory = 'accessory' | 'toy' | 'decor';
+export type ShopItemId = AccessoryId | ToyId | DecorId | FoodId;
+
+export type ShopCategory = 'accessory' | 'toy' | 'decor' | 'food';
 
 export type TimerMode = 'focus' | 'break';
 
 export type TimerStatus = 'idle' | 'running' | 'paused' | 'completed';
 
-export type CatMood = 'curious' | 'walking' | 'resting' | 'happy' | 'sleepy' | 'focused';
+export type CatMood = 'curious' | 'walking' | 'resting' | 'happy' | 'sleepy' | 'focused' | 'tired' | 'weak';
+
+export type CatWellness = 'thriving' | 'hungry' | 'tired' | 'weak';
 
 export interface CatBreed {
   id: CatId;
@@ -67,6 +71,9 @@ export interface ShopItem {
   accentBg: string;
   accentInk: string;
   slot?: 'head' | 'neck' | 'face';
+  consumable?: boolean;
+  energyRestore?: number;
+  affectionBoost?: number;
   gardenSpot?: {
     xPct: number; // 0..100 inside garden canvas
     yPct: number; // 0..100 inside garden canvas
@@ -94,6 +101,8 @@ export interface OwnedCatState {
   inGarden: boolean;
   lastGardenVisitAt: string | null;
   lastPettedAt: string | null;
+  lastFedAt: string;
+  energy: number; // 0..100
 }
 
 export interface FocusSessionRecord {
@@ -147,6 +156,7 @@ export interface FocusCatState {
   cats: Record<CatId, OwnedCatState | undefined>;
   ownedItems: ShopItemId[];
   placedGardenItems: ShopItemId[];
+  pantry: Record<FoodId, number>;
   sessions: FocusSessionRecord[];
   activeTimer: ActiveTimerState;
   lastCelebration: PendingCelebration | null;

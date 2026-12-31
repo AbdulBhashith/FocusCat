@@ -20,6 +20,7 @@ import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 
 import { CatIllustration } from '@/components/cat/CatIllustration';
 import { HeartIcon, SparkleIcon } from '@/components/ui/Icons';
 import { CAT_MAP, SHOP_MAP } from '@/domain/catalog';
+import { computeCatVitality } from '@/domain/economy';
 import type { OwnedCatState, ShopItemId } from '@/domain/types';
 import { useTheme } from '@/store/FocusCatContext';
 import { fonts, radii } from '@/theme/tokens';
@@ -52,7 +53,8 @@ function GardenCatActor({
   onPet,
   showSocialHeart,
 }: GardenCatActorProps) {
-  const { colors } = useTheme();
+  const { colors, getCatVitality } = { ...useTheme(), getCatVitality: (c: OwnedCatState) => computeCatVitality(c) };
+  const vitality = getCatVitality(cat);
   const spot = HOME_SPOTS[index % HOME_SPOTS.length];
   const baseLeft = (spot.xPct / 100) * Math.max(containerWidth - 82, 180);
   const baseTop = (spot.yPct / 100) * (GARDEN_HEIGHT - 84);
@@ -159,7 +161,17 @@ function GardenCatActor({
           catId={cat.id}
           accessoryId={cat.accessoryId}
           collarColorId={cat.collarColorId}
-          mood={isHappy ? 'happy' : index % 3 === 2 ? 'resting' : 'curious'}
+          mood={
+            isHappy
+              ? 'happy'
+              : vitality.wellness === 'weak'
+                ? 'weak'
+                : vitality.wellness === 'tired'
+                  ? 'tired'
+                  : index % 3 === 2
+                    ? 'resting'
+                    : 'curious'
+          }
           size={82}
           facing={facing}
         />

@@ -45,16 +45,10 @@ export function calculateSessionReward(
     };
   }
 
-  let baseFish: number;
-  if (minutes <= 1) {
-    baseFish = 1;
-  } else if (minutes < 45) {
-    baseFish = minutes;
-  } else {
-    baseFish = Math.round(minutes * 1.07);
-  }
+  // Strict rule: 1 focus minute = 1 fish (for all focus durations including 1m, 15m, 25m, 45m)
+  const baseFish = minutes;
 
-  // Only award daily/streak bonuses for full focus sessions (>= 5m) so 1m sprints stay strictly 1 fish
+  // Daily/streak bonuses only on full focus sessions (>= 5m) so quick 1m sprints stay strictly 1 fish
   const earnsBonuses = minutes >= 5;
   const streakBonus = earnsBonuses && nextStreak >= 2 ? Math.min(15, nextStreak * 2) : 0;
   const firstTodayBonus = earnsBonuses && isFirstFocusToday ? 5 : 0;

@@ -118,6 +118,19 @@ export function CatIllustration({
         false,
       );
       pawStep.value = withTiming(0, { duration: 150 });
+    } else if (mood === 'tired' || mood === 'weak') {
+      bob.value = withRepeat(
+        withSequence(
+          withTiming(mood === 'weak' ? 3 : 1, { duration: 1900, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0, { duration: 1900, easing: Easing.inOut(Easing.sin) }),
+        ),
+        -1,
+        false,
+      );
+      tilt.value = withTiming(mood === 'weak' ? -6 : -3, { duration: 500 });
+      scaleY.value = withTiming(mood === 'weak' ? 0.94 : 0.97, { duration: 400 });
+      tailSwing.value = withTiming(-2, { duration: 600 });
+      pawStep.value = withTiming(0, { duration: 150 });
     } else if (mood === 'sleepy' || mood === 'resting') {
       bob.value = withRepeat(
         withSequence(
@@ -216,6 +229,8 @@ export function CatIllustration({
 
   const isHappy = mood === 'happy';
   const isSleepy = mood === 'sleepy' || mood === 'resting';
+  const isTired = mood === 'tired';
+  const isWeak = mood === 'weak';
   const isFocused = mood === 'focused';
   const outline = '#4D3B32';
 
@@ -367,11 +382,24 @@ export function CatIllustration({
           ) : null}
 
           {/* Rosy cheeks */}
-          <Ellipse cx="52" cy="86" rx="8.5" ry="5.2" fill="#F7A7B6" opacity={0.55} />
-          <Ellipse cx="108" cy="86" rx="8.5" ry="5.2" fill="#F7A7B6" opacity={0.55} />
+          <Ellipse cx="52" cy="86" rx="8.5" ry="5.2" fill="#F7A7B6" opacity={isWeak ? 0.2 : isTired ? 0.32 : 0.55} />
+          <Ellipse cx="108" cy="86" rx="8.5" ry="5.2" fill="#F7A7B6" opacity={isWeak ? 0.2 : isTired ? 0.32 : 0.55} />
 
           {/* Eyes */}
-          {isHappy ? (
+          {isWeak ? (
+            <G stroke={outline} strokeWidth={3} strokeLinecap="round" fill="none">
+              <Path d="M56 79 Q63 85 70 79" />
+              <Path d="M90 79 Q97 85 104 79" />
+              <Path d="M114 55 Q119 63 114 67 Q109 63 114 55 Z" fill="#8CC6EE" stroke="#5A95BE" strokeWidth={1.3} />
+            </G>
+          ) : isTired ? (
+            <G stroke={outline} strokeWidth={2.9} strokeLinecap="round" fill="none">
+              <Path d="M55 75 H71" />
+              <Path d="M89 75 H105" />
+              <Circle cx="63" cy="79" r="3.2" fill={breed.eyeColor} stroke="none" />
+              <Circle cx="97" cy="79" r="3.2" fill={breed.eyeColor} stroke="none" />
+            </G>
+          ) : isHappy ? (
             <G stroke={outline} strokeWidth={3.4} strokeLinecap="round" fill="none">
               <Path d="M56 78 Q63 69 70 78" />
               <Path d="M90 78 Q97 69 104 78" />
@@ -401,7 +429,15 @@ export function CatIllustration({
           {/* Nose & cozy smile */}
           <Path d="M76.5 84.5 Q80 82 83.5 84.5 Q80 89 76.5 84.5 Z" fill={breed.noseColor} />
           <Path
-            d={isHappy ? 'M73 89.5 Q76.5 95 80 88.5 Q83.5 95 87 89.5' : 'M74.5 89.5 Q77.5 93 80 89 Q82.5 93 85.5 89.5'}
+            d={
+              isWeak
+                ? 'M73.5 92 Q77 89 80 91.5 Q83 89 86.5 92'
+                : isTired
+                  ? 'M75 91 Q80 89 85 91'
+                  : isHappy
+                    ? 'M73 89.5 Q76.5 95 80 88.5 Q83.5 95 87 89.5'
+                    : 'M74.5 89.5 Q77.5 93 80 89 Q82.5 93 85.5 89.5'
+            }
             stroke={outline}
             strokeWidth={2.3}
             strokeLinecap="round"

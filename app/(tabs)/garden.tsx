@@ -34,6 +34,7 @@ export default function GardenScreen() {
     petCat,
     sendCatToGarden,
     toggleGardenItem,
+    getCatVitality,
   } = useFocusCat();
   const [toast, setToast] = useState<string | null>(null);
 
@@ -52,7 +53,7 @@ export default function GardenScreen() {
 
   const ownedGardenItems = state.ownedItems
     .map((id) => SHOP_MAP[id])
-    .filter((item) => item && item.category !== 'accessory');
+    .filter((item) => item && (item.category === 'toy' || item.category === 'decor'));
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
@@ -117,6 +118,7 @@ export default function GardenScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catStrip}>
           {unlockedCats.map((cat) => {
             const breed = CAT_MAP[cat.id];
+            const vit = getCatVitality(cat);
             return (
               <SoftCard
                 key={cat.id}
@@ -129,17 +131,25 @@ export default function GardenScreen() {
                   catId={cat.id}
                   accessoryId={cat.accessoryId}
                   collarColorId={cat.collarColorId}
-                  mood={cat.inGarden ? 'happy' : 'curious'}
+                  mood={
+                    vit.wellness === 'weak'
+                      ? 'weak'
+                      : vit.wellness === 'tired'
+                        ? 'tired'
+                        : cat.inGarden
+                          ? 'happy'
+                          : 'curious'
+                  }
                   size={64}
                   showShadow={false}
                 />
-                <Text style={[styles.visitorName, { color: colors.ink }]}>
+                <Text style={[styles.visitorName, { color: colors.ink }]} numberOfLines={1}>
                   {cat.nickname || breed.name}
                 </Text>
                 <View style={styles.affectionRow}>
                   <HeartIcon size={12} color={colors.blush} />
                   <Text style={[styles.affectionText, { color: colors.inkMuted }]}>
-                    {cat.affection}
+                    {cat.affection} • {vit.energy}%
                   </Text>
                 </View>
                 {cat.inGarden ? (

@@ -13,8 +13,10 @@ import { AppState } from 'react-native';
 import { DEFAULT_PRESET, TIMER_PRESETS } from '@/domain/catalog';
 import {
   completeSession,
+  computeCatVitality,
   createInitialState,
   customizeCat as customizeCatDomain,
+  feedCat as feedCatDomain,
   getGardenCats,
   getTodaySummary,
   getUnlockedCats,
@@ -24,6 +26,7 @@ import {
   sendCatToGarden as sendCatToGardenDomain,
   toggleGardenItemPlaced as toggleGardenItemPlacedDomain,
   unlockCat as unlockCatDomain,
+  type CatVitality,
 } from '@/domain/economy';
 import { deserializeState, serializeState, STORAGE_KEY } from '@/domain/storage';
 import { computeRemainingSeconds } from '@/domain/timer';
@@ -36,6 +39,7 @@ import type {
   AppearanceMode,
   CatId,
   FocusCatState,
+  FoodId,
   OwnedCatState,
   PendingCelebration,
   ShopItemId,
@@ -67,6 +71,8 @@ interface FocusCatContextValue {
   toggleGardenItem: (itemId: ShopItemId) => ActionResult;
   sendCatToGarden: (catId: CatId) => ActionResult;
   petCat: (catId: CatId) => ActionResult;
+  feedCat: (catId: CatId, foodId: FoodId) => ActionResult;
+  getCatVitality: (cat: OwnedCatState) => CatVitality;
   clearCelebration: () => void;
   palette: ThemePalette;
   isNight: boolean;
@@ -298,6 +304,11 @@ export function FocusCatProvider({
   const toggleGardenItem = useCallback((itemId: ShopItemId) => applyAction((s) => toggleGardenItemPlacedDomain(s, itemId)), [applyAction]);
   const sendCatToGarden = useCallback((catId: CatId) => applyAction((s) => sendCatToGardenDomain(s, catId)), [applyAction]);
   const petCat = useCallback((catId: CatId) => applyAction((s) => petGardenCatDomain(s, catId)), [applyAction]);
+  const feedCat = useCallback(
+    (catId: CatId, foodId: FoodId) => applyAction((s) => feedCatDomain(s, catId, foodId)),
+    [applyAction],
+  );
+  const getCatVitality = useCallback((cat: OwnedCatState) => computeCatVitality(cat), []);
 
   const clearCelebration = useCallback(() => {
     setState((prev) => ({ ...prev, lastCelebration: null }));
@@ -374,6 +385,8 @@ export function FocusCatProvider({
       toggleGardenItem,
       sendCatToGarden,
       petCat,
+      feedCat,
+      getCatVitality,
       clearCelebration,
       palette,
       isNight: state.appearance === 'night',
@@ -400,6 +413,8 @@ export function FocusCatProvider({
     toggleGardenItem,
     sendCatToGarden,
     petCat,
+    feedCat,
+    getCatVitality,
     clearCelebration,
     setTheme,
     setAppearance,

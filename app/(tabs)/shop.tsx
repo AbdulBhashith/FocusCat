@@ -5,12 +5,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccessoryPreview } from '@/components/cat/AccessoryLayer';
 import { GardenDecorSvg } from '@/components/garden/GardenDecor';
+import { FoodSvg } from '@/components/ui/FoodIcons';
 import { FishIcon } from '@/components/ui/Icons';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { BadgePill, FishPill } from '@/components/ui/StatusPills';
 import { TactileButton } from '@/components/ui/TactileButton';
 import { SHOP_CATALOG } from '@/domain/catalog';
-import type { AccessoryId, ShopCategory, ShopItem } from '@/domain/types';
+import type { AccessoryId, FoodId, ShopCategory, ShopItem } from '@/domain/types';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
@@ -19,6 +20,7 @@ type FilterKey = 'all' | ShopCategory;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'food', label: 'Food' },
   { key: 'accessory', label: 'Accessories' },
   { key: 'toy', label: 'Toys' },
   { key: 'decor', label: 'Garden' },
@@ -55,7 +57,9 @@ export default function ShopScreen() {
       return;
     }
     haptics.success();
-    if (item.category === 'accessory') {
+    if (item.category === 'food') {
+      flash(`Added ${item.name} to your pantry! Feed cats in Collection.`);
+    } else if (item.category === 'accessory') {
       customizeCat(activeCat.id, { accessoryId: item.id as AccessoryId });
       flash(`Bought & equipped ${item.name} on ${activeCat.nickname}!`);
     } else {
@@ -75,7 +79,7 @@ export default function ShopScreen() {
           ? `Took off ${item.name}.`
           : `${activeCat.nickname} is wearing ${item.name}!`,
       );
-    } else {
+    } else if (item.category === 'toy' || item.category === 'decor') {
       const placed = state.placedGardenItems.includes(item.id);
       haptics.select();
       toggleGardenItem(item.id);
@@ -92,7 +96,7 @@ export default function ShopScreen() {
           <View>
             <Text style={[styles.title, { color: colors.ink }]}>Fish Shop</Text>
             <Text style={[styles.subtitle, { color: colors.inkMuted }]}>
-              Spend focus fish on cozy treats & decor
+              Convert fish into meals, gear & garden dreams
             </Text>
           </View>
           <FishPill count={state.fish} />
@@ -121,16 +125,20 @@ export default function ShopScreen() {
             <FishIcon size={30} color={colors.sky} accent="#D4ECFD" />
             <View style={styles.bannerTextWrap}>
               <Text style={[styles.bannerTitle, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
-                Earn more fish by focusing
+                1 focus minute = 1 fish
               </Text>
               <Text style={[styles.bannerSub, { color: colors.inkSoft }]}>
-                1 focus minute = ~1 fish, plus streak bonuses every day!
+                Feed cats milk or meat to keep them energetic & protect your streak!
               </Text>
             </View>
           </SoftCard>
         )}
 
-        <View style={styles.filterRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
+        >
           {FILTERS.map((f) => {
             const active = filter === f.key;
             return (
@@ -159,14 +167,18 @@ export default function ShopScreen() {
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
 
         <View style={styles.list}>
           {items.map((item) => {
-            const owned = state.ownedItems.includes(item.id);
+            const isFood = item.category === 'food';
+            const foodQty = isFood ? state.pantry[item.id as FoodId] ?? 0 : 0;
+            const owned = !isFood && state.ownedItems.includes(item.id);
             const affordable = state.fish >= item.price;
             const isEquipped = item.category === 'accessory' && activeCat.accessoryId === item.id;
-            const isPlaced = item.category !== 'accessory' && state.placedGardenItems.includes(item.id);
+            const isPlaced =
+              (item.category === 'toy' || item.category === 'decor') &&
+              state.placedGardenItems.includes(item.id);
 
             return (
               <SoftCard
@@ -182,7 +194,9 @@ export default function ShopScreen() {
                     { backgroundColor: isNight ? colors.creamMuted : item.accentBg },
                   ]}
                 >
-                  {item.category === 'accessory' ? (
+                  {isFood ? (
+                    <FoodSvg foodId={item.id as FoodId} size={60} />
+                  ) : item.category === 'accessory' ? (
                     <AccessoryPreview accessoryId={item.id as AccessoryId} size={58} />
                   ) : (
                     <GardenDecorSvg itemId={item.id} size={62} />
@@ -193,7 +207,7 @@ export default function ShopScreen() {
                   <View style={styles.itemTopRow}>
                     <Text style={[styles.itemName, { color: colors.ink }]}>{item.name}</Text>
                     <BadgePill
-                      label={item.category.toUpperCase()}
+                      label={isFood ? `PANTRY ×${foodQty}` : item.category.toUpperCase()}
                       bg={isNight ? colors.creamMuted : item.accentBg}
                       ink={isNight ? colors.inkSoft : item.accentInk}
                     />
@@ -233,9 +247,9 @@ export default function ShopScreen() {
                           </Text>
                         </View>
                         <TactileButton
-                          label={affordable ? 'Buy' : `Need ${item.price - state.fish}`}
+                          label={affordable ? (isFood ? 'Buy +1' : 'Buy') : `Need ${item.price - state.fish}`}
                           size="sm"
-                          variant={affordable ? 'sky' : 'cream'}
+                          variant={affordable ? (isFood ? 'peach' : 'sky') : 'cream'}
                           disabled={!affordable}
                           onPress={() => handleBuy(item)}
                         />
@@ -257,14 +271,14 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   title: { fontFamily: fonts.black, fontSize: 26, lineHeight: 30 },
-  subtitle: { fontFamily: fonts.semiBold, fontSize: 13 },
+  subtitle: { fontFamily: fonts.semiBold, fontSize: 12 },
   bannerContent: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   bannerTextWrap: { flex: 1, gap: 1 },
   bannerTitle: { fontFamily: fonts.extraBold, fontSize: 14 },
   bannerSub: { fontFamily: fonts.semiBold, fontSize: 12 },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: radii.lg, paddingVertical: 12, paddingHorizontal: 14 },
   toastText: { flex: 1, fontFamily: fonts.extraBold, fontSize: 13 },
-  filterRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  filterRow: { gap: 8, paddingVertical: 1 },
   filterChip: { alignItems: 'center', justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 16, borderRadius: radii.pill, borderWidth: 1.5 },
   filterLabel: { fontFamily: fonts.extraBold, fontSize: 12 },
   list: { gap: 12 },

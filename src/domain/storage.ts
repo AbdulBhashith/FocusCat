@@ -1,6 +1,6 @@
 import { CAT_MAP, SHOP_MAP, STATE_VERSION } from './catalog';
 import { createInitialState, createOwnedCat } from './economy';
-import type { AppearanceMode, CatId, FocusCatState, OwnedCatState, ShopItemId, ThemeId } from './types';
+import type { AppearanceMode, CatId, FocusCatState, FoodId, OwnedCatState, ShopItemId, ThemeId } from './types';
 
 const VALID_THEMES: readonly ThemeId[] = ['warm-oat', 'matcha', 'sakura', 'blueberry'];
 const VALID_APPEARANCES: readonly AppearanceMode[] = ['day', 'night'];
@@ -61,11 +61,27 @@ export function deserializeState(
               (id): id is ShopItemId =>
                 typeof id === 'string' &&
                 ownedItems.includes(id as ShopItemId) &&
-                SHOP_MAP[id as ShopItemId].category !== 'accessory',
+                (SHOP_MAP[id as ShopItemId].category === 'toy' ||
+                  SHOP_MAP[id as ShopItemId].category === 'decor'),
             ),
           ),
         )
       : [];
+
+    const pantry: Record<FoodId, number> = {
+      'food-milk':
+        parsed.pantry && typeof parsed.pantry['food-milk'] === 'number'
+          ? Math.max(0, Math.floor(parsed.pantry['food-milk']))
+          : fallback.pantry['food-milk'],
+      'food-salmon':
+        parsed.pantry && typeof parsed.pantry['food-salmon'] === 'number'
+          ? Math.max(0, Math.floor(parsed.pantry['food-salmon']))
+          : 0,
+      'food-meat':
+        parsed.pantry && typeof parsed.pantry['food-meat'] === 'number'
+          ? Math.max(0, Math.floor(parsed.pantry['food-meat']))
+          : 0,
+    };
 
     const activeCatId: CatId =
       parsed.activeCatId && cats[parsed.activeCatId] ? parsed.activeCatId : 'mochi';
@@ -95,6 +111,7 @@ export function deserializeState(
       cats,
       ownedItems,
       placedGardenItems,
+      pantry,
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions.slice(0, 100) : [],
       activeTimer:
         parsed.activeTimer && typeof parsed.activeTimer === 'object'
