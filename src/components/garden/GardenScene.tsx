@@ -67,8 +67,8 @@ function GardenCatActor({
   const [isHappy, setIsHappy] = useState(false);
 
   useEffect(() => {
-    const range = 18 + (index % 3) * 10;
-    const dur = 3200 + index * 700;
+    const range = 10 + (index % 2) * 4;
+    const dur = 4200 + index * 900;
     wanderX.value = withRepeat(
       withSequence(
         withTiming(range, { duration: dur, easing: Easing.inOut(Easing.sin) }),
@@ -153,6 +153,7 @@ function GardenCatActor({
 
       <Pressable
         onPress={handlePress}
+        hitSlop={{ top: 24, bottom: 24, left: 26, right: 26 }}
         accessibilityRole="button"
         accessibilityLabel={`Pet ${cat.nickname || breed.name}`}
         style={styles.catHit}
@@ -480,6 +481,8 @@ const styles = StyleSheet.create({
   },
   catHit: {
     alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   heartBubble: {
     position: 'absolute',

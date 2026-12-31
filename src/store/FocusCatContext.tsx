@@ -30,7 +30,7 @@ import {
   type CatVitality,
 } from '@/domain/economy';
 import { deserializeState, serializeState, STORAGE_KEY } from '@/domain/storage';
-import { computeRemainingSeconds } from '@/domain/timer';
+import { computeElapsedSeconds, computeRemainingSeconds } from '@/domain/timer';
 import { haptics } from '@/utils/haptics';
 import { playCompletionChime } from '@/utils/sound';
 import { resolvePalette, type ThemePalette } from '@/theme/themes';
@@ -60,6 +60,7 @@ interface FocusCatContextValue {
   pauseTimer: () => void;
   resetTimer: () => void;
   selectPreset: (presetId: string) => void;
+  setCustomMinutes: (minutes: number) => void;
   setTaskName: (taskName: string) => void;
   finishTimerNow: () => PendingCelebration;
   unlockCat: (catId: CatId) => ActionResult;
@@ -134,22 +135,38 @@ export function FocusCatProvider({
     return () => clearTimeout(handle);
   }, [state, hydrated]);
 
-  // Complete session helper (used both by natural finish & manual finish)
-  const triggerCompletion = useCallback((current: FocusCatState): PendingCelebration => {
-    const { state: next, celebration } = completeSession(current, {
-      taskName: current.activeTimer.taskName,
-      durationSeconds: current.activeTimer.totalSeconds,
-      mode: current.activeTimer.mode,
-      catId: current.activeCatId,
-    });
-    stateRef.current = next;
-    setState(next);
-    if (next.soundEnabled) {
-      void playCompletionChime();
-    }
-    haptics.success();
-    return celebration;
-  }, []);
+  // Complete session helper (uses ACTUAL elapsed seconds so early finishes reward fairly)
+  const triggerCompletion = useCallback(
+    (current: FocusCatState, forcedFull = false): PendingCelebration => {
+      const elapsedSeconds = forcedFull
+        ? current.activeTimer.totalSeconds
+        : computeElapsedSeconds(
+            current.activeTimer.totalSeconds,
+            current.activeTimer.endTimeMs,
+            current.activeTimer.remainingSeconds,
+            Date.now(),
+            current.activeTimer.status,
+          );
+      const { state: next, celebration } = completeSession(current, {
+        taskName: current.activeTimer.taskName,
+        durationSeconds: elapsedSeconds,
+        mode: current.activeTimer.mode,
+        catId: current.activeCatId,
+      });
+      stateRef.current = next;
+      setState(next);
+      if (celebration.reward.totalFish > 0 && next.soundEnabled) {
+        void playCompletionChime();
+      }
+      if (celebration.reward.totalFish > 0) {
+        haptics.success();
+      } else {
+        haptics.warning();
+      }
+      return celebration;
+    },
+    [],
+  );
 
   // Keep screen awake during active running sessions when enabled
   useEffect(() => {
@@ -182,7 +199,7 @@ export function FocusCatProvider({
       );
       if (rem <= 0) {
         completingRef.current = true;
-        const celebration = triggerCompletion(current);
+        const celebration = triggerCompletion(current, true);
         onSessionCompleteRef.current?.(celebration);
       }
     };
@@ -275,6 +292,27 @@ export function FocusCatProvider({
         mode: preset.mode,
         totalSeconds: preset.minutes * 60,
         remainingSeconds: preset.minutes * 60,
+        status: 'idle',
+        endTimeMs: null,
+        startedAtMs: null,
+      },
+    }));
+  }, []);
+
+  const setCustomMinutes = useCallback((minutes: number) => {
+    const clamped = Math.max(1, Math.min(120, Math.round(minutes)));
+    const matchingPreset = TIMER_PRESETS.find(
+      (p) => p.mode === 'focus' && p.minutes === clamped,
+    );
+    completingRef.current = false;
+    setState((prev) => ({
+      ...prev,
+      activeTimer: {
+        ...prev.activeTimer,
+        presetId: matchingPreset?.id ?? `custom-${clamped}`,
+        mode: 'focus',
+        totalSeconds: clamped * 60,
+        remainingSeconds: clamped * 60,
         status: 'idle',
         endTimeMs: null,
         startedAtMs: null,
@@ -408,6 +446,7 @@ export function FocusCatProvider({
       pauseTimer,
       resetTimer,
       selectPreset,
+      setCustomMinutes,
       setTaskName,
       finishTimerNow,
       unlockCat,
@@ -438,6 +477,7 @@ export function FocusCatProvider({
     pauseTimer,
     resetTimer,
     selectPreset,
+    setCustomMinutes,
     setTaskName,
     finishTimerNow,
     unlockCat,

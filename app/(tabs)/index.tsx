@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { AlertCircle, Check, ChevronRight, History, Pause, Play, RotateCcw, Settings, Smartphone } from 'lucide-react-native';
+import { AlertCircle, Check, ChevronRight, History, Minus, Pause, Play, Plus, RotateCcw, Settings, Smartphone } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -49,6 +49,7 @@ export default function FocusScreen() {
     pauseTimer,
     resetTimer,
     selectPreset,
+    setCustomMinutes,
     setTaskName,
     finishTimerNow,
     getCatVitality,
@@ -66,10 +67,11 @@ export default function FocusScreen() {
   const vitality = getCatVitality(activeCat);
   const catName = activeCat.nickname || breed.name;
 
-  const currentPreset = useMemo(
-    () => TIMER_PRESETS.find((p) => p.id === activeTimer.presetId) ?? TIMER_PRESETS[0],
-    [activeTimer.presetId],
-  );
+  const totalMinutes = Math.max(1, Math.round(activeTimer.totalSeconds / 60));
+  const fishPreview =
+    activeTimer.mode === 'break'
+      ? Math.min(2, Math.floor(totalMinutes / 2))
+      : totalMinutes;
 
   const recentSessions = state.sessions.slice(0, 3);
 
@@ -158,7 +160,7 @@ export default function FocusScreen() {
               <View style={styles.rewardHint}>
                 <FishIcon size={15} color={colors.sky} accent="#CBE8FB" />
                 <Text style={[styles.rewardHintText, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
-                  +{currentPreset.fishHint} fish
+                  +{fishPreview} {fishPreview === 1 ? 'fish' : 'fish'}
                 </Text>
               </View>
             </ProgressRing>
@@ -319,7 +321,7 @@ export default function FocusScreen() {
               <Pressable
                 onPress={() => {
                   haptics.select();
-                  router.push('/(tabs)/cats');
+                  router.push('/(tabs)/garden');
                 }}
                 style={[
                   styles.careBanner,
@@ -372,7 +374,7 @@ export default function FocusScreen() {
                 <View style={styles.rewardHint}>
                   <FishIcon size={15} color={colors.sky} accent="#CBE8FB" />
                   <Text style={[styles.rewardHintText, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
-                    +{currentPreset.fishHint} fish
+                    +{fishPreview} fish
                   </Text>
                 </View>
               </ProgressRing>
@@ -421,6 +423,35 @@ export default function FocusScreen() {
                   </Pressable>
                 );
               })}
+            </View>
+
+            {/* Custom Minute Stepper (set any exact duration like 23m!) */}
+            <View style={styles.stepperRow}>
+              <Pressable
+                onPress={() => {
+                  haptics.select();
+                  setCustomMinutes(Math.max(1, totalMinutes - 1));
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Decrease minutes by 1"
+                style={[styles.stepBtn, { backgroundColor: colors.creamCard, borderColor: colors.border }]}
+              >
+                <Minus size={15} color={colors.inkSoft} strokeWidth={2.8} />
+              </Pressable>
+              <Text style={[styles.stepLabel, { color: colors.inkSoft }]}>
+                Custom: <Text style={{ color: colors.ink, fontFamily: fonts.black }}>{totalMinutes} min</Text> ({fishPreview} fish)
+              </Text>
+              <Pressable
+                onPress={() => {
+                  haptics.select();
+                  setCustomMinutes(Math.min(120, totalMinutes + 1));
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Increase minutes by 1"
+                style={[styles.stepBtn, { backgroundColor: colors.creamCard, borderColor: colors.border }]}
+              >
+                <Plus size={15} color={colors.inkSoft} strokeWidth={2.8} />
+              </Pressable>
             </View>
 
             {isIdle ? (
@@ -563,6 +594,9 @@ const styles = StyleSheet.create({
   rewardHint: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
   rewardHintText: { fontFamily: fonts.extraBold, fontSize: 13 },
   presetsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
+  stepBtn: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  stepLabel: { fontFamily: fonts.bold, fontSize: 12 },
   presetChip: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radii.md, borderWidth: 1.5 },
   presetLabel: { fontFamily: fonts.extraBold, fontSize: 14 },
   presetSub: { fontFamily: fonts.semiBold, fontSize: 10, marginTop: -1 },

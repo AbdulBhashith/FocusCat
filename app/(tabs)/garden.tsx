@@ -248,10 +248,56 @@ export default function GardenScreen() {
                   </Text>
                 </View>
 
+                {/* Health / Energy Meter lives right here in Garden */}
+                <View style={[styles.healthTrack, { backgroundColor: colors.creamMuted }]}>
+                  <View
+                    style={[
+                      styles.healthFill,
+                      {
+                        width: `${vit.energy}%`,
+                        backgroundColor:
+                          vit.wellness === 'weak'
+                            ? colors.blush
+                            : vit.wellness === 'tired'
+                              ? colors.honey
+                              : vit.wellness === 'hungry'
+                                ? colors.peach
+                                : colors.sage,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text
+                  style={[
+                    styles.healthStatus,
+                    {
+                      color:
+                        vit.wellness === 'weak'
+                          ? colors.blushDark
+                          : vit.wellness === 'tired'
+                            ? colors.honeyDark
+                            : vit.wellness === 'hungry'
+                              ? colors.peachDark
+                              : isNight
+                                ? colors.sage
+                                : colors.sageDark,
+                    },
+                  ]}
+                >
+                  {vit.wellness === 'weak'
+                    ? 'Weak'
+                    : vit.wellness === 'tired'
+                      ? 'Tired'
+                      : vit.wellness === 'hungry'
+                        ? 'Hungry'
+                        : 'Healthy'}
+                </Text>
+
                 <View style={styles.visitorBtns}>
                   {cat.inGarden ? (
                     <Pressable
                       onPress={() => handlePet(cat)}
+                      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                       style={[styles.petChip, { backgroundColor: colors.blushSoft }]}
                     >
                       <Text style={[styles.petChipText, { color: isNight ? colors.blush : colors.blushDark }]}>
@@ -265,6 +311,7 @@ export default function GardenScreen() {
                         sendCatToGarden(cat.id);
                         showToast(`${cat.nickname || breed.name} trotted into the garden!`);
                       }}
+                      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                       style={[styles.petChip, { backgroundColor: colors.sageSoft }]}
                     >
                       <Text style={[styles.petChipText, { color: isNight ? colors.sage : colors.sageDark }]}>
@@ -275,6 +322,7 @@ export default function GardenScreen() {
 
                   <Pressable
                     onPress={() => handleFeedInGarden(cat)}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                     style={[
                       styles.petChip,
                       {
@@ -444,14 +492,17 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
   sectionTitle: { fontFamily: fonts.black, fontSize: 18 },
   catStrip: { gap: 10, paddingVertical: 2 },
-  visitorCard: { width: 130 },
-  visitorContent: { alignItems: 'center', paddingVertical: 10, paddingHorizontal: 8, gap: 3 },
+  visitorCard: { width: 146 },
+  visitorContent: { alignItems: 'center', paddingVertical: 11, paddingHorizontal: 10, gap: 4 },
   visitorName: { fontFamily: fonts.extraBold, fontSize: 13 },
   affectionRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   affectionText: { fontFamily: fonts.bold, fontSize: 11 },
-  visitorBtns: { flexDirection: 'row', gap: 5, marginTop: 5 },
-  petChip: { paddingHorizontal: 11, paddingVertical: 4, borderRadius: radii.pill },
-  petChipText: { fontFamily: fonts.extraBold, fontSize: 11 },
+  healthTrack: { width: '100%', height: 7, borderRadius: 4, overflow: 'hidden', marginTop: 2 },
+  healthFill: { height: '100%', borderRadius: 4 },
+  healthStatus: { fontFamily: fonts.extraBold, fontSize: 10 },
+  visitorBtns: { flexDirection: 'row', gap: 6, marginTop: 4, width: '100%' },
+  petChip: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: radii.pill },
+  petChipText: { fontFamily: fonts.extraBold, fontSize: 12 },
   addCatCard: { width: 96, borderRadius: radii.lg, borderWidth: 2, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 14 },
   addIconCircle: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   addCatText: { fontFamily: fonts.extraBold, fontSize: 12 },

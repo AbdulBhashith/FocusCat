@@ -6,18 +6,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccessoryPreview } from '@/components/cat/AccessoryLayer';
 import { CatIllustration } from '@/components/cat/CatIllustration';
-import { FoodSvg } from '@/components/ui/FoodIcons';
 import { FishIcon, HeartIcon } from '@/components/ui/Icons';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { BadgePill, FishPill } from '@/components/ui/StatusPills';
 import { TactileButton } from '@/components/ui/TactileButton';
 import { CAT_CATALOG, CAT_MAP, COLLAR_COLORS, SHOP_CATALOG } from '@/domain/catalog';
-import type { AccessoryId, CatId, FoodId } from '@/domain/types';
+import type { AccessoryId, CatId } from '@/domain/types';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
-
-const FOOD_IDS: readonly FoodId[] = ['food-milk', 'food-salmon', 'food-meat'];
 
 export default function CatsScreen() {
   const router = useRouter();
@@ -28,8 +25,6 @@ export default function CatsScreen() {
     unlockCat,
     selectActiveCat,
     customizeCat,
-    feedCat,
-    getCatVitality,
   } = useFocusCat();
 
   const [selectedId, setSelectedId] = useState<CatId>(state.activeCatId);
@@ -40,11 +35,9 @@ export default function CatsScreen() {
   const breed = CAT_MAP[selectedId];
   const owned = state.cats[selectedId];
   const isActive = state.activeCatId === selectedId;
-  const vitality = owned ? getCatVitality(owned) : null;
   const ownedAccessories = SHOP_CATALOG.filter(
     (item) => item.category === 'accessory' && state.ownedItems.includes(item.id),
   );
-  const foodItems = SHOP_CATALOG.filter((item) => item.category === 'food');
 
   const flashNotice = (msg: string) => {
     setNotice(msg);
@@ -66,32 +59,13 @@ export default function CatsScreen() {
 
   const handleSaveRename = () => {
     if (!owned) return;
-    const trimmed = draftName.trim();
-    const res = customizeCat(selectedId, { nickname: trimmed });
+    const res = customizeCat(selectedId, { nickname: draftName.trim() });
     if (res.ok) {
       haptics.success();
       const nextName = res.state.cats[selectedId]?.nickname || breed.name;
       flashNotice(`Named your ${breed.breedLabel} “${nextName}”!`);
     }
     setEditingName(false);
-  };
-
-  const handleFeed = (foodId: FoodId) => {
-    if (!owned || !vitality) return;
-    if (vitality.energy >= 100) {
-      haptics.warning();
-      flashNotice(`${owned.nickname || breed.name} is already full (100%) — no food used!`);
-      return;
-    }
-    const res = feedCat(selectedId, foodId);
-    if (!res.ok) {
-      haptics.warning();
-      if (res.error) flashNotice(res.error);
-      return;
-    }
-    haptics.success();
-    const foodName = SHOP_CATALOG.find((i) => i.id === foodId)?.name ?? 'treat';
-    flashNotice(`${owned.nickname || breed.name} loved the ${foodName}!`);
   };
 
   const handleUnlock = (catId: CatId) => {
@@ -118,23 +92,6 @@ export default function CatsScreen() {
     haptics.select();
     customizeCat(selectedId, { collarColorId: collarId });
   };
-
-  const heroMood = !owned
-    ? 'curious'
-    : vitality?.wellness === 'weak'
-      ? 'weak'
-      : vitality?.wellness === 'tired'
-        ? 'tired'
-        : 'happy';
-
-  const energyColor =
-    vitality?.wellness === 'weak'
-      ? colors.blush
-      : vitality?.wellness === 'tired'
-        ? colors.honey
-        : vitality?.wellness === 'hungry'
-          ? colors.peach
-          : colors.sage;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
@@ -187,8 +144,8 @@ export default function CatsScreen() {
                 catId={breed.id}
                 accessoryId={owned?.accessoryId ?? null}
                 collarColorId={owned?.collarColorId ?? 'peach'}
-                mood={heroMood}
-                size={132}
+                mood={owned ? 'happy' : 'curious'}
+                size={134}
               />
             </View>
 
@@ -267,132 +224,38 @@ export default function CatsScreen() {
                 Loves: {breed.favoriteThing}
               </Text>
 
-              {owned && vitality ? (
-                <>
-                  <View style={styles.heroStats}>
-                    <View
-                      style={[
-                        styles.miniStat,
-                        { backgroundColor: isNight ? colors.creamMuted : 'rgba(255,255,255,0.82)' },
-                      ]}
-                    >
-                      <HeartIcon size={13} color={colors.blush} />
-                      <Text style={[styles.miniStatText, { color: colors.inkSoft }]}>
-                        {owned.affection}
-                      </Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.miniStat,
-                        { backgroundColor: isNight ? colors.creamMuted : 'rgba(255,255,255,0.82)' },
-                      ]}
-                    >
-                      <Text style={[styles.miniStatText, { color: colors.inkSoft }]}>
-                        {owned.sessionsCompleted}{' '}
-                        {owned.sessionsCompleted === 1 ? 'session' : 'sessions'}
-                      </Text>
-                    </View>
+              {owned ? (
+                <View style={styles.heroStats}>
+                  <View
+                    style={[
+                      styles.miniStat,
+                      { backgroundColor: isNight ? colors.creamMuted : 'rgba(255,255,255,0.82)' },
+                    ]}
+                  >
+                    <HeartIcon size={13} color={colors.blush} />
+                    <Text style={[styles.miniStatText, { color: colors.inkSoft }]}>
+                      {owned.affection}
+                    </Text>
                   </View>
-
-                  <View style={styles.energyBox}>
-                    <View style={styles.energyLabelRow}>
-                      <Text style={[styles.energyLabel, { color: colors.inkSoft }]}>
-                        {vitality.statusLabel}
-                      </Text>
-                      <Text style={[styles.energyPct, { color: colors.ink }]}>
-                        {vitality.energy}%
-                      </Text>
-                    </View>
-                    <View style={[styles.energyTrack, { backgroundColor: colors.creamMuted }]}>
-                      <View
-                        style={[
-                          styles.energyFill,
-                          { width: `${vitality.energy}%`, backgroundColor: energyColor },
-                        ]}
-                      />
-                    </View>
+                  <View
+                    style={[
+                      styles.miniStat,
+                      { backgroundColor: isNight ? colors.creamMuted : 'rgba(255,255,255,0.82)' },
+                    ]}
+                  >
+                    <Text style={[styles.miniStatText, { color: colors.inkSoft }]}>
+                      {owned.sessionsCompleted}{' '}
+                      {owned.sessionsCompleted === 1 ? 'session' : 'sessions'}
+                    </Text>
                   </View>
-                </>
+                </View>
               ) : null}
             </View>
           </View>
 
           {owned ? (
             <View style={[styles.customBox, { borderTopColor: colors.border }]}>
-              {/* Feed Pantry Strip */}
-              <View style={styles.accHeader}>
-                <Text style={[styles.customLabel, { color: colors.inkSoft }]}>Feed Your Cat</Text>
-                <Pressable
-                  onPress={() => {
-                    haptics.select();
-                    router.push('/(tabs)/shop');
-                  }}
-                  style={[styles.getMoreBtn, { backgroundColor: colors.skySoft }]}
-                >
-                  <Store size={12} color={isNight ? '#A9D6FA' : colors.skyDark} />
-                  <Text style={[styles.getMoreText, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
-                    Buy Food
-                  </Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.foodRow}>
-                {FOOD_IDS.map((foodId) => {
-                  const item = foodItems.find((i) => i.id === foodId)!;
-                  const qty = state.pantry[foodId] ?? 0;
-                  const isFull = (vitality?.energy ?? 100) >= 100;
-                  return (
-                    <Pressable
-                      key={foodId}
-                      onPress={() => handleFeed(foodId)}
-                      accessibilityRole="button"
-                      accessibilityState={{ disabled: isFull || qty <= 0 }}
-                      accessibilityLabel={`Feed ${item.name}, ${qty} left${isFull ? ', cat is full' : ''}`}
-                      style={[
-                        styles.foodTile,
-                        {
-                          backgroundColor: isNight ? colors.creamMuted : 'rgba(255,255,255,0.88)',
-                          borderColor: !isFull && qty > 0 ? colors.sage : colors.border,
-                          opacity: !isFull && qty > 0 ? 1 : 0.52,
-                        },
-                      ]}
-                    >
-                      <FoodSvg foodId={foodId} size={34} />
-                      <Text style={[styles.foodName, { color: colors.ink }]} numberOfLines={1}>
-                        {foodId === 'food-salmon'
-                          ? 'Salmon'
-                          : foodId === 'food-milk'
-                            ? 'Milk'
-                            : 'Meat'}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.foodQty,
-                          {
-                            color: isFull
-                              ? colors.inkMuted
-                              : qty > 0
-                                ? isNight
-                                  ? colors.sage
-                                  : colors.sageDark
-                                : colors.inkMuted,
-                          },
-                        ]}
-                      >
-                        {isFull ? 'Full' : `×${qty}`}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Text style={[styles.needMoreText, { color: colors.inkMuted, textAlign: 'left', fontSize: 11 }]}>
-                Day 2 unfed: -26% energy • Day 3+: Tired • Day 5+: Weak • Full cats won’t waste food.
-              </Text>
-
-              {/* Collar Color Swatches */}
-              <Text style={[styles.customLabel, { color: colors.inkSoft, marginTop: 4 }]}>
-                Collar Color
-              </Text>
+              <Text style={[styles.customLabel, { color: colors.inkSoft }]}>Collar Color</Text>
               <View style={styles.swatchRow}>
                 {COLLAR_COLORS.map((collar) => {
                   const chosen = owned.collarColorId === collar.id;
@@ -414,7 +277,6 @@ export default function CatsScreen() {
                 })}
               </View>
 
-              {/* Accessories */}
               <View style={styles.accHeader}>
                 <Text style={[styles.customLabel, { color: colors.inkSoft }]}>Accessory</Text>
                 <Pressable
@@ -508,7 +370,6 @@ export default function CatsScreen() {
         <View style={styles.grid}>
           {CAT_CATALOG.map((cat) => {
             const catOwned = state.cats[cat.id];
-            const catVit = catOwned ? getCatVitality(catOwned) : null;
             const selected = selectedId === cat.id;
             const active = state.activeCatId === cat.id;
             return (
@@ -543,15 +404,7 @@ export default function CatsScreen() {
                       catId={cat.id}
                       accessoryId={catOwned?.accessoryId ?? null}
                       collarColorId={catOwned?.collarColorId ?? 'peach'}
-                      mood={
-                        !catOwned
-                          ? 'resting'
-                          : catVit?.wellness === 'weak'
-                            ? 'weak'
-                            : catVit?.wellness === 'tired'
-                              ? 'tired'
-                              : 'curious'
-                      }
+                      mood={catOwned ? 'curious' : 'resting'}
                       size={82}
                       showShadow={false}
                     />
@@ -566,29 +419,10 @@ export default function CatsScreen() {
                     <Text
                       style={[
                         styles.ownedTag,
-                        {
-                          backgroundColor:
-                            catVit?.wellness === 'weak'
-                              ? colors.blushSoft
-                              : catVit?.wellness === 'tired'
-                                ? colors.honeySoft
-                                : colors.sageSoft,
-                          color:
-                            catVit?.wellness === 'weak'
-                              ? colors.blushDark
-                              : catVit?.wellness === 'tired'
-                                ? colors.honeyDark
-                                : isNight
-                                  ? colors.sage
-                                  : colors.sageDark,
-                        },
+                        { backgroundColor: colors.sageSoft, color: isNight ? colors.sage : colors.sageDark },
                       ]}
                     >
-                      {catVit?.wellness === 'weak'
-                        ? 'Weak'
-                        : catVit?.wellness === 'tired'
-                          ? 'Tired'
-                          : 'Unlocked'}
+                      Unlocked
                     </Text>
                   ) : (
                     <View style={[styles.costPill, { backgroundColor: colors.skySoft }]}>
@@ -617,8 +451,8 @@ const styles = StyleSheet.create({
   noticeBanner: { borderWidth: 1.5, borderRadius: radii.md, paddingVertical: 9, paddingHorizontal: 14 },
   noticeText: { fontFamily: fonts.extraBold, fontSize: 13, textAlign: 'center' },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  heroStage: { width: 132, height: 132, alignItems: 'center', justifyContent: 'center' },
-  heroGlow: { position: 'absolute', width: 120, height: 120, borderRadius: 60 },
+  heroStage: { width: 134, height: 134, alignItems: 'center', justifyContent: 'center' },
+  heroGlow: { position: 'absolute', width: 122, height: 122, borderRadius: 61 },
   heroMeta: { flex: 1, gap: 3 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   heroName: { fontFamily: fonts.black, fontSize: 22 },
@@ -637,31 +471,11 @@ const styles = StyleSheet.create({
   heroBreed: { fontFamily: fonts.bold, fontSize: 12 },
   heroPersonality: { fontFamily: fonts.extraBold, fontSize: 12, marginTop: 1 },
   heroFav: { fontFamily: fonts.semiBold, fontSize: 11 },
-  heroStats: { flexDirection: 'row', gap: 6, marginTop: 4 },
+  heroStats: { flexDirection: 'row', gap: 6, marginTop: 6 },
   miniStat: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radii.pill },
   miniStatText: { fontFamily: fonts.extraBold, fontSize: 11 },
-  energyBox: { marginTop: 6, gap: 3 },
-  energyLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  energyLabel: { fontFamily: fonts.bold, fontSize: 10 },
-  energyPct: { fontFamily: fonts.extraBold, fontSize: 10, fontVariant: ['tabular-nums'] },
-  energyTrack: { height: 7, borderRadius: 4, overflow: 'hidden' },
-  energyFill: { height: '100%', borderRadius: 4 },
   customBox: { marginTop: 12, paddingTop: 12, borderTopWidth: 1.5, gap: 8 },
   customLabel: { fontFamily: fonts.extraBold, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6 },
-  foodRow: { flexDirection: 'row', gap: 8 },
-  foodTile: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 7,
-    paddingHorizontal: 6,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-  },
-  foodName: { fontFamily: fonts.extraBold, fontSize: 12 },
-  foodQty: { fontFamily: fonts.black, fontSize: 12, fontVariant: ['tabular-nums'] },
   swatchRow: { flexDirection: 'row', gap: 10 },
   swatch: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.8)' },
   accHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },

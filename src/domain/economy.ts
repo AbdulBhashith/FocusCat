@@ -440,11 +440,14 @@ export function completeSession(
   const catId = params.catId ?? state.activeCatId;
   const activeOwned = state.cats[catId] ?? state.cats[state.activeCatId] ?? createOwnedCat('mochi', nowIso, true);
 
+  const completedMinutes = Math.floor(Math.max(0, params.durationSeconds) / 60);
+  const qualifiesForFocus = params.mode === 'focus' && completedMinutes >= 1;
+
   let nextStreak = state.streak;
   let nextLastFocusDayKey = state.lastFocusDayKey;
   let isFirstFocusToday = false;
 
-  if (params.mode === 'focus') {
+  if (qualifiesForFocus) {
     const vitality = computeCatVitality(activeOwned, nowIso);
     const hasFedShield = vitality.wellness === 'thriving';
     const twoDaysAgoKey = getPreviousDayKey(getPreviousDayKey(dayKey));
@@ -474,11 +477,12 @@ export function completeSession(
 
   const bonusFish = reward.streakBonus + reward.firstTodayBonus;
   const cleanTask = params.taskName.trim() || (params.mode === 'break' ? 'Cozy stretch break' : 'Focused session');
+  const shouldLogSession = completedMinutes >= 1;
 
   const session: FocusSessionRecord = {
     id: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     taskName: cleanTask,
-    durationSeconds: Math.max(1, params.durationSeconds),
+    durationSeconds: Math.max(0, Math.floor(params.durationSeconds)),
     mode: params.mode,
     catId: activeOwned.id,
     fishEarned: reward.baseFish,
@@ -493,11 +497,13 @@ export function completeSession(
     sentToGarden: false,
   };
 
-  const updatedCat: OwnedCatState = {
-    ...activeOwned,
-    sessionsCompleted: activeOwned.sessionsCompleted + (params.mode === 'focus' ? 1 : 0),
-    affection: activeOwned.affection + (params.mode === 'focus' ? 2 : 1),
-  };
+  const updatedCat: OwnedCatState = shouldLogSession
+    ? {
+        ...activeOwned,
+        sessionsCompleted: activeOwned.sessionsCompleted + (qualifiesForFocus ? 1 : 0),
+        affection: activeOwned.affection + (qualifiesForFocus ? 2 : 1),
+      }
+    : activeOwned;
 
   const nextState: FocusCatState = {
     ...state,
@@ -507,13 +513,13 @@ export function completeSession(
     bestStreak: Math.max(state.bestStreak, nextStreak),
     lastFocusDayKey: nextLastFocusDayKey,
     totalFocusSeconds:
-      state.totalFocusSeconds + (params.mode === 'focus' ? params.durationSeconds : 0),
-    totalSessions: state.totalSessions + (params.mode === 'focus' ? 1 : 0),
+      state.totalFocusSeconds + (qualifiesForFocus ? completedMinutes * 60 : 0),
+    totalSessions: state.totalSessions + (qualifiesForFocus ? 1 : 0),
     cats: {
       ...state.cats,
       [activeOwned.id]: updatedCat,
     },
-    sessions: [session, ...state.sessions].slice(0, 100),
+    sessions: shouldLogSession ? [session, ...state.sessions].slice(0, 100) : state.sessions,
     activeTimer: {
       ...state.activeTimer,
       status: 'idle',

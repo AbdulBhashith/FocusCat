@@ -119,6 +119,8 @@ export default function SuccessScreen() {
   };
   const taskName = celebration?.session.taskName ?? 'Focused sprint';
   const isBreak = celebration?.session.mode === 'break';
+  const earnedZero = reward.totalFish <= 0;
+  const elapsedMinutes = Math.floor((celebration?.session.durationSeconds ?? 0) / 60);
 
   const handleSendToGarden = () => {
     haptics.success();
@@ -137,15 +139,17 @@ export default function SuccessScreen() {
   return (
     <LinearGradient colors={[...colors.successGrad]} style={styles.gradient}>
       <SafeAreaView style={styles.safe}>
-        <View style={styles.confettiWrap} pointerEvents="none">
-          <LottieView
-            source={require('../assets/lottie/confetti.json')}
-            autoPlay
-            loop={false}
-            style={styles.confetti}
-            resizeMode="cover"
-          />
-        </View>
+        {!earnedZero ? (
+          <View style={styles.confettiWrap} pointerEvents="none">
+            <LottieView
+              source={require('../assets/lottie/confetti.json')}
+              autoPlay
+              loop={false}
+              style={styles.confetti}
+              resizeMode="cover"
+            />
+          </View>
+        ) : null}
 
         <View style={styles.content}>
           <Animated.View
@@ -157,44 +161,60 @@ export default function SuccessScreen() {
           >
             <Sparkles size={14} color={isNight ? colors.honey : colors.honeyDark} />
             <Text style={[styles.topBadgeText, { color: isNight ? colors.honey : colors.honeyDark }]}>
-              {isBreak ? 'BREAK COMPLETE' : 'SESSION COMPLETE'}
+              {earnedZero
+                ? 'ENDED EARLY'
+                : isBreak
+                  ? 'BREAK COMPLETE'
+                  : 'SESSION COMPLETE'}
             </Text>
           </Animated.View>
 
           <Animated.View entering={FadeInDown.delay(140).duration(450)} style={styles.headingWrap}>
             <Text style={[styles.title, { color: colors.ink }]}>
-              {isBreak ? 'Refreshed & Cozy!' : 'Purr-fect Focus!'}
+              {earnedZero
+                ? 'Almost There!'
+                : isBreak
+                  ? 'Refreshed & Cozy!'
+                  : 'Purr-fect Focus!'}
             </Text>
             <Text style={[styles.subtitle, { color: colors.inkSoft }]}>
-              {catState.nickname || breed.name} loved finishing “{taskName}”!
+              {earnedZero
+                ? `Focus at least 1 full minute with ${catState.nickname || breed.name} to earn fish.`
+                : `${catState.nickname || breed.name} loved ${elapsedMinutes}m on “${taskName}”!`}
             </Text>
           </Animated.View>
 
           <Animated.View style={[styles.catHero, heroStyle]}>
-            <View style={styles.sparklesWrap} pointerEvents="none">
-              <LottieView
-                source={require('../assets/lottie/sparkles.json')}
-                autoPlay
-                loop
-                style={styles.sparkles}
-              />
-            </View>
+            {!earnedZero ? (
+              <View style={styles.sparklesWrap} pointerEvents="none">
+                <LottieView
+                  source={require('../assets/lottie/sparkles.json')}
+                  autoPlay
+                  loop
+                  style={styles.sparkles}
+                />
+              </View>
+            ) : null}
             <View
               style={[
                 styles.catGlow,
                 { backgroundColor: isNight ? colors.creamCard : '#FFFDF6' },
               ]}
             />
-            <FloatingFish delay={0} xOffset={-88} size={28} fishColor={colors.sky} />
-            <FloatingFish delay={520} xOffset={84} size={24} fishColor={colors.sky} />
-            <FloatingFish delay={1040} xOffset={-56} size={22} fishColor={colors.sky} />
-            <FloatingFish delay={1450} xOffset={58} size={30} fishColor={colors.sky} />
+            {!earnedZero ? (
+              <>
+                <FloatingFish delay={0} xOffset={-88} size={28} fishColor={colors.sky} />
+                <FloatingFish delay={520} xOffset={84} size={24} fishColor={colors.sky} />
+                <FloatingFish delay={1040} xOffset={-56} size={22} fishColor={colors.sky} />
+                <FloatingFish delay={1450} xOffset={58} size={30} fishColor={colors.sky} />
+              </>
+            ) : null}
 
             <CatIllustration
               catId={catState.id}
               accessoryId={catState.accessoryId}
               collarColorId={catState.collarColorId}
-              mood="happy"
+              mood={earnedZero ? 'sleepy' : 'happy'}
               size={188}
               showShadow
             />
@@ -212,9 +232,11 @@ export default function SuccessScreen() {
                   <FishIcon size={28} color={colors.sky} accent="#D2ECFC" />
                 </View>
                 <View style={styles.totalTextWrap}>
-                  <Text style={[styles.totalLabel, { color: colors.inkMuted }]}>Fish Earned</Text>
+                  <Text style={[styles.totalLabel, { color: colors.inkMuted }]}>
+                    {earnedZero ? 'Ended Before 1 Minute' : 'Fish Earned'}
+                  </Text>
                   <Text style={[styles.totalValue, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
-                    +{reward.totalFish} fish
+                    {earnedZero ? '0 fish' : `+${reward.totalFish} fish`}
                   </Text>
                 </View>
                 <View

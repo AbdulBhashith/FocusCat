@@ -19,6 +19,7 @@ import {
 import { deserializeState, serializeState } from '../src/domain/storage';
 import {
   calculateSessionReward,
+  computeElapsedSeconds,
   computeProgress,
   computeRemainingSeconds,
   formatClock,
@@ -68,6 +69,31 @@ describe('timer helpers', () => {
     const breakReward = calculateSessionReward(5 * 60, 'break', 3, false);
     assert.equal(breakReward.minutesAdded, 0);
     assert.equal(breakReward.baseFish, 2);
+
+    // Early finish cases explicitly reported by users:
+    // 1. 15m timer completed at 10m -> 10 fish only (no bonuses!)
+    const tenMinElapsed = computeElapsedSeconds(15 * 60, null, 5 * 60, 0, 'paused');
+    assert.equal(tenMinElapsed, 10 * 60);
+    const early15 = calculateSessionReward(tenMinElapsed, 'focus', 1, false);
+    assert.equal(early15.baseFish, 10);
+    assert.equal(early15.totalFish, 10);
+
+    // 2. 1m timer completed at 30s -> 0 fish reward!
+    const thirtySecElapsed = computeElapsedSeconds(60, null, 30, 0, 'paused');
+    assert.equal(thirtySecElapsed, 30);
+    const early1m = calculateSessionReward(thirtySecElapsed, 'focus', 3, true);
+    assert.equal(early1m.baseFish, 0);
+    assert.equal(early1m.streakBonus, 0);
+    assert.equal(early1m.firstTodayBonus, 0);
+    assert.equal(early1m.totalFish, 0);
+    assert.equal(early1m.minutesAdded, 0);
+
+    // 3. 23m timer completed at 10m -> 10 fish only!
+    const early23Elapsed = computeElapsedSeconds(23 * 60, null, 13 * 60, 0, 'paused');
+    assert.equal(early23Elapsed, 10 * 60);
+    const early23 = calculateSessionReward(early23Elapsed, 'focus', 1, false);
+    assert.equal(early23.baseFish, 10);
+    assert.equal(early23.totalFish, 10);
   });
 });
 
@@ -200,6 +226,18 @@ describe('economy, naming & long-term progression', () => {
     assert.equal(summary.sessionsToday, 1);
     assert.equal(summary.minutesToday, 25);
     assert.equal(selectActiveCat(shielded.state, 'taro').ok, false);
+
+    // Completing after 30s does NOT add a session, fish, or streak bump
+    const subMin = completeSession(shielded.state, {
+      taskName: 'Too short sprint',
+      durationSeconds: 30,
+      mode: 'focus',
+      nowIso: '2026-12-31T19:00:00.000Z',
+    });
+    assert.equal(subMin.celebration.reward.totalFish, 0);
+    assert.equal(subMin.state.fish, shielded.state.fish);
+    assert.equal(subMin.state.totalSessions, shielded.state.totalSessions);
+    assert.equal(subMin.state.sessions.length, shielded.state.sessions.length);
   });
 });
 
