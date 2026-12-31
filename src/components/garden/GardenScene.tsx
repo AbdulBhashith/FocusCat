@@ -27,15 +27,15 @@ import { fonts, radii } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 import { GardenDecorSvg } from './GardenDecor';
 
-const GARDEN_HEIGHT = 310;
+const GARDEN_HEIGHT = 440;
 
 const HOME_SPOTS = [
-  { xPct: 30, yPct: 58 },
-  { xPct: 62, yPct: 54 },
-  { xPct: 46, yPct: 72 },
-  { xPct: 22, yPct: 74 },
-  { xPct: 74, yPct: 68 },
-  { xPct: 48, yPct: 52 },
+  { xPct: 24, yPct: 54 },
+  { xPct: 60, yPct: 50 },
+  { xPct: 44, yPct: 70 },
+  { xPct: 18, yPct: 74 },
+  { xPct: 76, yPct: 74 },
+  { xPct: 48, yPct: 46 },
 ];
 
 interface GardenCatActorProps {
@@ -281,14 +281,14 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
       <Svg
         width="100%"
         height={GARDEN_HEIGHT}
-        viewBox="0 0 360 310"
+        viewBox="0 0 360 440"
         preserveAspectRatio="xMidYMid slice"
         style={StyleSheet.absoluteFill}
       >
         <Defs>
           <LinearGradient id="gardenSky" x1="0%" y1="0%" x2="0%" y2="100%">
             <Stop offset="0%" stopColor={colors.skyTop} />
-            <Stop offset="68%" stopColor={colors.skyMid} />
+            <Stop offset="66%" stopColor={colors.skyMid} />
             <Stop offset="100%" stopColor={colors.skyBottom} />
           </LinearGradient>
           <LinearGradient id="meadowGrad" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -298,46 +298,46 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
         </Defs>
 
         {/* Sky */}
-        <Rect x="0" y="0" width="360" height="310" fill="url(#gardenSky)" />
+        <Rect x="0" y="0" width="360" height="440" fill="url(#gardenSky)" />
 
         {/* Sun (Day) or Crescent Moon + Stars (Night) */}
         {isNight ? (
           <G>
-            <Circle cx="298" cy="48" r="34" fill="#FFEAA7" opacity={0.14} />
-            <Path
-              d="M306 27 A21 21 0 1 0 321 63 A17 17 0 1 1 306 27 Z"
-              fill="#FFF2C2"
-            />
+            <Circle cx="298" cy="58" r="42" fill="#FFEAA7" opacity={0.14} />
+            <Path d="M306 36 A22 22 0 1 0 322 74 A18 18 0 1 1 306 36 Z" fill="#FFF2C2" />
             {[
-              [42, 74, 2.1],
-              [122, 26, 1.8],
-              [162, 68, 1.5],
-              [216, 22, 2.2],
-              [248, 80, 1.6],
-              [334, 90, 1.4],
-              [78, 98, 1.3],
+              [42, 74, 2.2],
+              [92, 34, 1.5],
+              [128, 86, 1.7],
+              [162, 48, 2.0],
+              [216, 28, 2.3],
+              [248, 92, 1.6],
+              [334, 108, 1.4],
+              [66, 118, 1.4],
+              [194, 112, 1.5],
             ].map(([x, y, r], i) => (
               <Circle key={i} cx={x} cy={y} r={r} fill="#FFF7D6" opacity={0.9} />
             ))}
           </G>
         ) : (
           <G>
-            <Circle cx="302" cy="48" r="34" fill="#FFE8A3" opacity={0.45} />
-            <Circle cx="302" cy="48" r="22" fill="#FFD977" />
+            <Circle cx="300" cy="58" r="46" fill="#FFE8A3" opacity={0.28} />
+            <Circle cx="300" cy="58" r="34" fill="#FFE8A3" opacity={0.45} />
+            <Circle cx="300" cy="58" r="22" fill="#FFD977" />
           </G>
         )}
 
-        {/* Distant rolling hill */}
-        <Path d="M0 142 Q90 100 185 130 T360 120 V310 H0 Z" fill={colors.hillFar} />
+        {/* Distant rolling hills */}
+        <Path d="M0 176 Q90 124 185 162 T360 150 V440 H0 Z" fill={colors.hillFar} />
 
         {/* Wooden pastel fence */}
         <G>
-          <Rect x="0" y="132" width="360" height="6" rx="3" fill={colors.fenceDark} opacity={0.65} />
-          <Rect x="0" y="148" width="360" height="6" rx="3" fill={colors.fenceDark} opacity={0.65} />
+          <Rect x="0" y="168" width="360" height="6" rx="3" fill={colors.fenceDark} opacity={0.65} />
+          <Rect x="0" y="186" width="360" height="6" rx="3" fill={colors.fenceDark} opacity={0.65} />
           {Array.from({ length: 14 }).map((_, i) => (
             <Path
               key={i}
-              d={`M${i * 27 + 6} 123 L${i * 27 + 12} 118 L${i * 27 + 18} 123 V166 H${i * 27 + 6} Z`}
+              d={`M${i * 27 + 6} 158 L${i * 27 + 12} 152 L${i * 27 + 18} 158 V206 H${i * 27 + 6} Z`}
               fill={colors.fence}
               stroke={colors.fenceDark}
               strokeWidth={1.2}
@@ -346,31 +346,37 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
         </G>
 
         {/* Foreground Meadow */}
-        <Path d="M0 162 Q120 144 220 162 T360 156 V310 H0 Z" fill="url(#meadowGrad)" />
+        <Path d="M0 202 Q120 182 220 202 T360 194 V440 H0 Z" fill="url(#meadowGrad)" />
 
         {/* Stepping Stone Path */}
-        <Ellipse cx="152" cy="212" rx="22" ry="9" fill={colors.path} />
-        <Ellipse cx="176" cy="240" rx="24" ry="10" fill={colors.path} />
-        <Ellipse cx="150" cy="272" rx="26" ry="11" fill={colors.path} />
+        <Ellipse cx="152" cy="252" rx="22" ry="9" fill={colors.path} />
+        <Ellipse cx="176" cy="292" rx="26" ry="10.5" fill={colors.path} />
+        <Ellipse cx="148" cy="336" rx="28" ry="11.5" fill={colors.path} />
+        <Ellipse cx="178" cy="382" rx="26" ry="10.5" fill={colors.path} />
 
-        {/* Sparkling Pond */}
+        {/* Larger Sparkling Koi Pond */}
         <G>
-          <Ellipse cx="288" cy="238" rx="54" ry="25" fill={colors.pond} opacity={0.5} />
-          <Ellipse cx="288" cy="236" rx="48" ry="21" fill={colors.pond} />
-          <Ellipse cx="274" cy="232" rx="18" ry="6" fill={colors.pondLight} opacity={0.8} />
-          <Circle cx="305" cy="242" r="8" fill={isNight ? '#3B6F4B' : '#7BB87D'} />
-          <Circle cx="309" cy="238" r="3" fill="#F8A8B8" />
+          <Ellipse cx="282" cy="336" rx="64" ry="30" fill={colors.pond} opacity={0.5} />
+          <Ellipse cx="282" cy="334" rx="56" ry="25" fill={colors.pond} />
+          <Ellipse cx="264" cy="328" rx="22" ry="7" fill={colors.pondLight} opacity={0.8} />
+          <Path d="M292 337 Q299 331 306 337 Q299 343 292 337 Z" fill="#FF986B" />
+          <Circle cx="308" cy="342" r="9.5" fill={isNight ? '#3B6F4B' : '#7BB87D'} />
+          <Circle cx="313" cy="337" r="3.4" fill="#F8A8B8" />
+          <Circle cx="252" cy="344" r="6" fill={isNight ? '#3B6F4B' : '#7BB87D'} />
         </G>
 
-        {/* Wildflowers */}
+        {/* Wildflowers scattered widely across meadow */}
         {[
-          [34, 198, '#FFF9EB', '#F8C957'],
-          [56, 250, '#FAD2DF', '#F8C957'],
-          [110, 186, '#FFF9EB', '#FF9B6A'],
-          [222, 190, '#E9E0FB', '#F8C957'],
-          [242, 276, '#FFF9EB', '#F8C957'],
-          [326, 188, '#FAD2DF', '#FFF9EB'],
-          [82, 286, '#FFF9EB', '#FF9B6A'],
+          [32, 240, '#FFF9EB', '#F8C957'],
+          [58, 308, '#FAD2DF', '#F8C957'],
+          [110, 228, '#FFF9EB', '#FF9B6A'],
+          [222, 236, '#E9E0FB', '#F8C957'],
+          [242, 386, '#FFF9EB', '#F8C957'],
+          [326, 232, '#FAD2DF', '#FFF9EB'],
+          [82, 376, '#FFF9EB', '#FF9B6A'],
+          [44, 404, '#E9E0FB', '#F8C957'],
+          [314, 396, '#FAD2DF', '#FFF9EB'],
+          [206, 362, '#FFF9EB', '#F8C957'],
         ].map(([x, y, petal, center], idx) => (
           <G key={idx} transform={`translate(${x}, ${y})`}>
             <Circle cx="-3.5" cy="0" r="3" fill={petal as string} opacity={isNight ? 0.8 : 1} />
@@ -383,10 +389,10 @@ export function GardenScene({ cats, placedItems, onPetCat }: GardenSceneProps) {
 
         {/* Bushes along fence corners */}
         <G>
-          <Circle cx="24" cy="164" r="20" fill={isNight ? '#2C5C3D' : '#7DBD88'} />
-          <Circle cx="46" cy="170" r="14" fill={isNight ? '#356E49' : '#8ECA97'} />
-          <Circle cx="342" cy="162" r="22" fill={isNight ? '#2C5C3D' : '#7DBD88'} />
-          <Circle cx="318" cy="168" r="15" fill={isNight ? '#356E49' : '#8ECA97'} />
+          <Circle cx="24" cy="204" r="24" fill={isNight ? '#2C5C3D' : '#7DBD88'} />
+          <Circle cx="52" cy="212" r="16" fill={isNight ? '#356E49' : '#8ECA97'} />
+          <Circle cx="342" cy="202" r="26" fill={isNight ? '#2C5C3D' : '#7DBD88'} />
+          <Circle cx="312" cy="210" r="17" fill={isNight ? '#356E49' : '#8ECA97'} />
         </G>
       </Svg>
 

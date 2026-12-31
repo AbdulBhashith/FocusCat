@@ -22,6 +22,18 @@ export function GardenDecorSvg({ itemId, size = 64 }: GardenDecorProps) {
         </Svg>
       );
 
+    case 'toy-feather':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+          <Ellipse cx="30" cy="56" rx="16" ry="3.5" fill="#89B182" opacity={0.3} />
+          <Path d="M16 54 L42 16" stroke="#C59C72" strokeWidth={4} strokeLinecap="round" />
+          <Path d="M42 16 Q50 22 44 36" stroke="#F499AA" strokeWidth={2.2} fill="none" />
+          <Path d="M44 34 Q36 28 38 44 Q48 44 44 34 Z" fill="#F499AA" stroke="#C66478" strokeWidth={1.6} />
+          <Path d="M44 34 Q54 30 56 44 Q46 47 44 34 Z" fill="#A8D1F2" stroke="#5A91BE" strokeWidth={1.6} />
+          <Circle cx="44" cy="34" r="3" fill="#F8C957" />
+        </Svg>
+      );
+
     case 'toy-mouse':
       return (
         <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
@@ -35,6 +47,30 @@ export function GardenDecorSvg({ itemId, size = 64 }: GardenDecorProps) {
         </Svg>
       );
 
+    case 'toy-bellball':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+          <Ellipse cx="32" cy="52" rx="15" ry="4" fill="#89B182" opacity={0.3} />
+          <Circle cx="32" cy="34" r="17" fill="#F8C957" stroke="#C9921B" strokeWidth={2.4} />
+          <Path d="M15 34 H49" stroke="#C9921B" strokeWidth={2.4} />
+          <Circle cx="32" cy="34" r="5" fill="#FFFFFF" opacity={0.85} />
+          <Circle cx="32" cy="42" r="2.8" fill="#8F6314" />
+          <Path d="M32 42 V49" stroke="#8F6314" strokeWidth={2.4} strokeLinecap="round" />
+        </Svg>
+      );
+
+    case 'toy-box':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 76 68" fill="none">
+          <Ellipse cx="38" cy="60" rx="28" ry="5" fill="#7DA678" opacity={0.32} />
+          <Rect x="14" y="26" width="48" height="33" rx="4" fill="#DFBE98" stroke="#A67D52" strokeWidth={2.2} />
+          <Path d="M14 26 L8 18 H68 L62 26 Z" fill="#EAD0B0" stroke="#A67D52" strokeWidth={2} strokeLinejoin="round" />
+          <Path d="M26 59 V41 A12 12 0 0 1 50 41 V59 Z" fill="#6F5138" />
+          <Rect x="22" y="16" width="8" height="10" rx="1.5" fill="#D4AC82" stroke="#A67D52" strokeWidth={1.6} />
+          <Rect x="46" y="16" width="8" height="10" rx="1.5" fill="#D4AC82" stroke="#A67D52" strokeWidth={1.6} />
+        </Svg>
+      );
+
     case 'toy-tunnel':
       return (
         <Svg width={size} height={size} viewBox="0 0 80 56" fill="none">
@@ -45,6 +81,39 @@ export function GardenDecorSvg({ itemId, size = 64 }: GardenDecorProps) {
           <Ellipse cx="18" cy="31" rx="8" ry="12" fill="#3B6947" />
           <Path d="M56 16 Q66 10 68 18" stroke="#F499AA" strokeWidth={2.6} strokeLinecap="round" fill="none" />
           <Circle cx="68" cy="20" r="3.5" fill="#F8C957" />
+        </Svg>
+      );
+
+    case 'toy-scratcher':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 68 78" fill="none">
+          <Ellipse cx="34" cy="70" rx="20" ry="5" fill="#7DA678" opacity={0.32} />
+          <Rect x="16" y="61" width="36" height="9" rx="4.5" fill="#D9B48F" stroke="#9C734B" strokeWidth={2} />
+          <Rect x="26" y="20" width="16" height="43" rx="8" fill="#7DC490" stroke="#478558" strokeWidth={2.2} />
+          <Path d="M26 42 H18 A6 6 0 0 1 12 36 V29" stroke="#7DC490" strokeWidth={9} strokeLinecap="round" fill="none" />
+          <Path d="M42 48 H50 A6 6 0 0 0 56 42 V36" stroke="#7DC490" strokeWidth={9} strokeLinecap="round" fill="none" />
+          <Circle cx="34" cy="17" r="5" fill="#F499AA" stroke="#C66478" strokeWidth={1.6} />
+          <Circle cx="34" cy="17" r="2" fill="#F8C957" />
+        </Svg>
+      );
+
+    case 'toy-butterflies':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 68 68" fill="none">
+          <Ellipse cx="34" cy="60" rx="18" ry="4" fill="#7DA678" opacity={0.32} />
+          <Ellipse cx="34" cy="56" rx="16" ry="6" fill="#C9BBE6" stroke="#7D69AD" strokeWidth={2} />
+          <Path d="M30 53 Q24 36 22 24" stroke="#9A89C4" strokeWidth={2} fill="none" />
+          <Path d="M38 53 Q44 36 48 20" stroke="#9A89C4" strokeWidth={2} fill="none" />
+          <G transform="translate(22, 22)">
+            <Ellipse cx="-5" cy="-2" rx="5.5" ry="4" fill="#F7A1B3" />
+            <Ellipse cx="5" cy="-2" rx="5.5" ry="4" fill="#F7A1B3" />
+            <Circle cx="0" cy="-2" r="2" fill="#3A2B24" />
+          </G>
+          <G transform="translate(48, 18)">
+            <Ellipse cx="-5" cy="-2" rx="5.5" ry="4" fill="#F8C957" />
+            <Ellipse cx="5" cy="-2" rx="5.5" ry="4" fill="#F8C957" />
+            <Circle cx="0" cy="-2" r="2" fill="#3A2B24" />
+          </G>
         </Svg>
       );
 
@@ -65,6 +134,17 @@ export function GardenDecorSvg({ itemId, size = 64 }: GardenDecorProps) {
         </Svg>
       );
 
+    case 'dec-bowl':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 68 52" fill="none">
+          <Ellipse cx="34" cy="44" rx="22" ry="5" fill="#7DA678" opacity={0.32} />
+          <Path d="M12 24 L16 40 Q34 48 52 40 L56 24 Z" fill="#FFFFFF" stroke="#6E99C0" strokeWidth={2.2} strokeLinejoin="round" />
+          <Ellipse cx="34" cy="24" rx="22" ry="8" fill="#8CC5EB" stroke="#6E99C0" strokeWidth={2} />
+          <Ellipse cx="28" cy="23" rx="7" ry="2.5" fill="#DCEFFC" opacity={0.85} />
+          <Circle cx="34" cy="34" r="3" fill="#FF986B" />
+        </Svg>
+      );
+
     case 'dec-lantern':
       return (
         <Svg width={size} height={size} viewBox="0 0 60 76" fill="none">
@@ -76,6 +156,30 @@ export function GardenDecorSvg({ itemId, size = 64 }: GardenDecorProps) {
           <Rect x="21" y="14" width="18" height="5" rx="2.5" fill="#8A6A4A" />
           <Rect x="22" y="44" width="16" height="5" rx="2.5" fill="#8A6A4A" />
           <Path d="M26 14 Q30 6 34 14" stroke="#8A6A4A" strokeWidth={2} fill="none" />
+        </Svg>
+      );
+
+    case 'dec-flowers':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 76 66" fill="none">
+          <Ellipse cx="38" cy="58" rx="26" ry="5" fill="#7DA678" opacity={0.32} />
+          <Rect x="14" y="34" width="48" height="22" rx="4" fill="#D9B38C" stroke="#9C734B" strokeWidth={2} />
+          <Path d="M24 34 V20 M38 34 V16 M52 34 V22" stroke="#5FA06F" strokeWidth={3} strokeLinecap="round" />
+          <Circle cx="24" cy="18" r="7" fill="#F499AA" />
+          <Circle cx="38" cy="14" r="8" fill="#F8C957" />
+          <Circle cx="52" cy="20" r="7" fill="#B8A4E3" />
+          <Circle cx="24" cy="18" r="2.5" fill="#FFF6DE" />
+          <Circle cx="38" cy="14" r="2.8" fill="#FFFDF8" />
+          <Circle cx="52" cy="20" r="2.5" fill="#FFFDF8" />
+        </Svg>
+      );
+
+    case 'dec-picnic':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 84 54" fill="none">
+          <Path d="M18 14 H66 L76 46 H8 Z" fill="#FFF3E4" stroke="#E0B89E" strokeWidth={2} strokeLinejoin="round" />
+          <Path d="M22 24 H70 M15 36 H73" stroke="#FFB394" strokeWidth={5} opacity={0.65} />
+          <Path d="M32 14 L26 46 M52 14 L58 46" stroke="#FFB394" strokeWidth={5} opacity={0.65} />
         </Svg>
       );
 
@@ -95,6 +199,18 @@ export function GardenDecorSvg({ itemId, size = 64 }: GardenDecorProps) {
         </Svg>
       );
 
+    case 'dec-bench':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 84 62" fill="none">
+          <Ellipse cx="42" cy="54" rx="30" ry="5" fill="#7DA678" opacity={0.32} />
+          <Rect x="18" y="38" width="6" height="16" rx="2" fill="#8C6746" />
+          <Rect x="60" y="38" width="6" height="16" rx="2" fill="#8C6746" />
+          <Rect x="12" y="16" width="60" height="9" rx="3" fill="#D9AE84" stroke="#966A43" strokeWidth={1.8} />
+          <Rect x="12" y="27" width="60" height="7" rx="3" fill="#CFA174" stroke="#966A43" strokeWidth={1.8} />
+          <Rect x="10" y="36" width="64" height="8" rx="3" fill="#E3BA91" stroke="#966A43" strokeWidth={2} />
+        </Svg>
+      );
+
     case 'dec-bonsai':
       return (
         <Svg width={size} height={size} viewBox="0 0 80 86" fill="none">
@@ -111,6 +227,17 @@ export function GardenDecorSvg({ itemId, size = 64 }: GardenDecorProps) {
           <Circle cx="38" cy="18" r="2.8" fill="#FFFFFF" />
           <Circle cx="20" cy="73" r="2.4" fill="#F7A1B3" />
           <Circle cx="61" cy="75" r="2.2" fill="#F7A1B3" />
+        </Svg>
+      );
+
+    case 'dec-gazebo':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 84 82" fill="none">
+          <Ellipse cx="42" cy="73" rx="28" ry="6" fill="#7DA678" opacity={0.32} />
+          <Path d="M42 12 L16 69 H68 Z" fill="#F2EEFB" stroke="#8A72BF" strokeWidth={2.2} strokeLinejoin="round" />
+          <Path d="M42 12 L28 69 M42 12 L56 69" stroke="#C7B6E8" strokeWidth={3} />
+          <Path d="M32 69 L42 39 L52 69 Z" fill="#5D4B7A" />
+          <Circle cx="42" cy="10" r="4" fill="#F8C957" />
         </Svg>
       );
 

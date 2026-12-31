@@ -178,7 +178,7 @@ export function WalkingTrack({
         <Svg width={640} height={expanded ? 74 : 56} viewBox="0 0 640 56" fill="none">
           <Path
             d="M0 24 Q80 10 160 24 T320 24 T480 24 T640 24 V56 H0 Z"
-            fill={isNight ? colors.hillMid : mode === 'focus' ? '#B9E2BD' : '#A8DFC6'}
+            fill={isNight ? colors.hillMid : '#B9E2BD'}
           />
           <Path d="M0 35 H640 V56 H0 Z" fill={colors.path} />
           {[0, 160, 320, 480].map((x) => (

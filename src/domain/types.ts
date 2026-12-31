@@ -8,17 +8,36 @@ export type AccessoryId =
   | 'acc-bowtie'
   | 'acc-scarf'
   | 'acc-glasses'
+  | 'acc-bandana'
   | 'acc-crown'
+  | 'acc-leaf'
+  | 'acc-beret'
   | 'acc-beanie'
-  | 'acc-chef';
+  | 'acc-headphones'
+  | 'acc-sunglasses'
+  | 'acc-chef'
+  | 'acc-wizard';
 
-export type ToyId = 'toy-yarn' | 'toy-mouse' | 'toy-tunnel';
+export type ToyId =
+  | 'toy-yarn'
+  | 'toy-feather'
+  | 'toy-mouse'
+  | 'toy-bellball'
+  | 'toy-box'
+  | 'toy-tunnel'
+  | 'toy-scratcher'
+  | 'toy-butterflies';
 
 export type DecorId =
   | 'dec-cushion'
+  | 'dec-bowl'
   | 'dec-lantern'
+  | 'dec-flowers'
+  | 'dec-picnic'
   | 'dec-cattree'
+  | 'dec-bench'
   | 'dec-bonsai'
+  | 'dec-gazebo'
   | 'dec-fountain';
 
 export type FoodId = 'food-milk' | 'food-salmon' | 'food-meat';
@@ -163,6 +182,7 @@ export interface FocusCatState {
   themeId: ThemeId;
   appearance: AppearanceMode;
   soundEnabled: boolean;
+  keepScreenAwake: boolean;
 }
 
 export interface ActionResult<T = FocusCatState> {

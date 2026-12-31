@@ -148,6 +148,11 @@ describe('economy, naming & long-term progression', () => {
     const revived = computeCatVitality(fed.state.cats.mochi!, '2026-12-31T11:06:00.000Z');
     assert.equal(revived.wellness, 'thriving');
     assert.equal(revived.energy, 100);
+
+    // Guard: feeding when already at 100% energy refuses & never wastes food!
+    const wasted = feedCat(fed.state, 'mochi', 'food-milk', '2026-12-31T11:07:00.000Z');
+    assert.equal(wasted.ok, false);
+    assert.equal(wasted.state.pantry['food-milk'], fed.state.pantry['food-milk']);
   });
 
   it('auto-places purchased toys/decor and refuses food/accessories placement', () => {
@@ -216,5 +221,12 @@ describe('storage serialization', () => {
     assert.equal(corrupt.activeCatId, 'mochi');
     assert.equal(corrupt.fish, STARTER_FISH);
     assert.equal(corrupt.pantry['food-milk'], 1);
+    assert.equal(corrupt.keepScreenAwake, true);
+
+    const noAwake = deserializeState(
+      serializeState({ ...state, keepScreenAwake: false }),
+      '2026-12-30T11:00:00.000Z',
+    );
+    assert.equal(noAwake.keepScreenAwake, false);
   });
 });

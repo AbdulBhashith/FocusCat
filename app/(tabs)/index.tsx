@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { AlertCircle, Check, ChevronRight, History, Pause, Play, RotateCcw, Settings } from 'lucide-react-native';
+import { AlertCircle, Check, ChevronRight, History, Pause, Play, RotateCcw, Settings, Smartphone } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -52,6 +52,7 @@ export default function FocusScreen() {
     setTaskName,
     finishTimerNow,
     getCatVitality,
+    toggleKeepScreenAwake,
   } = useFocusCat();
 
   const { activeTimer } = state;
@@ -136,25 +137,13 @@ export default function FocusScreen() {
               <View
                 style={[
                   styles.modePill,
-                  {
-                    backgroundColor:
-                      activeTimer.mode === 'focus' ? colors.peachSoft : colors.sageSoft,
-                  },
+                  { backgroundColor: colors.peachSoft },
                 ]}
               >
                 <Text
                   style={[
                     styles.modeText,
-                    {
-                      color:
-                        activeTimer.mode === 'focus'
-                          ? isNight
-                            ? colors.peach
-                            : colors.peachDark
-                          : isNight
-                            ? colors.sage
-                            : colors.sageDark,
-                    },
+                    { color: isNight ? colors.peach : colors.peachDark },
                   ]}
                 >
                   {isPaused ? 'PAUSED' : activeTimer.mode === 'focus' ? 'STAY FOCUSED' : 'COZY BREAK'}
@@ -186,6 +175,36 @@ export default function FocusScreen() {
                 expanded
               />
             </View>
+
+            <Pressable
+              onPress={() => {
+                haptics.select();
+                toggleKeepScreenAwake();
+              }}
+              style={[
+                styles.awakeChip,
+                {
+                  backgroundColor: state.keepScreenAwake ? colors.peachSoft : colors.creamCard,
+                  borderColor: state.keepScreenAwake ? colors.peach : colors.border,
+                },
+              ]}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: state.keepScreenAwake }}
+            >
+              <Smartphone
+                size={13}
+                color={state.keepScreenAwake ? (isNight ? colors.peach : colors.peachDark) : colors.inkMuted}
+                strokeWidth={2.5}
+              />
+              <Text
+                style={[
+                  styles.awakeText,
+                  { color: state.keepScreenAwake ? (isNight ? colors.peach : colors.peachDark) : colors.inkMuted },
+                ]}
+              >
+                Screen Awake: {state.keepScreenAwake ? 'On' : 'Off'}
+              </Text>
+            </Pressable>
 
             <View style={styles.activeControlsRow}>
               <Pressable
@@ -221,7 +240,7 @@ export default function FocusScreen() {
                   <TactileButton
                     label="Resume"
                     onPress={startTimer}
-                    variant={activeTimer.mode === 'focus' ? 'peach' : 'sage'}
+                    variant="peach"
                     size="lg"
                     fullWidth
                     icon={<Play size={20} color={colors.inkInverse} fill={colors.inkInverse} />}
@@ -334,28 +353,11 @@ export default function FocusScreen() {
                 progress={progress}
                 mode={activeTimer.mode}
               >
-                <View
-                  style={[
-                    styles.modePill,
-                    {
-                      backgroundColor:
-                        activeTimer.mode === 'focus' ? colors.peachSoft : colors.sageSoft,
-                    },
-                  ]}
-                >
+                <View style={[styles.modePill, { backgroundColor: colors.peachSoft }]}>
                   <Text
                     style={[
                       styles.modeText,
-                      {
-                        color:
-                          activeTimer.mode === 'focus'
-                            ? isNight
-                              ? colors.peach
-                              : colors.peachDark
-                            : isNight
-                              ? colors.sage
-                              : colors.sageDark,
-                      },
+                      { color: isNight ? colors.peach : colors.peachDark },
                     ]}
                   >
                     {activeTimer.mode === 'focus' ? 'FOCUS TIME' : 'COZY BREAK'}
@@ -390,13 +392,7 @@ export default function FocusScreen() {
               {TIMER_PRESETS.map((preset) => {
                 const selected = preset.id === activeTimer.presetId;
                 const isBreak = preset.mode === 'break';
-                const activeTextColor = isBreak
-                  ? isNight
-                    ? colors.sage
-                    : colors.sageDark
-                  : isNight
-                    ? colors.peach
-                    : colors.peachDark;
+                const activeTextColor = isNight ? colors.peach : colors.peachDark;
                 return (
                   <Pressable
                     key={preset.id}
@@ -411,8 +407,8 @@ export default function FocusScreen() {
                       styles.presetChip,
                       { backgroundColor: colors.creamCard, borderColor: colors.border },
                       selected && {
-                        backgroundColor: isBreak ? colors.sageSoft : colors.peachSoft,
-                        borderColor: isBreak ? colors.sage : colors.peach,
+                        backgroundColor: colors.peachSoft,
+                        borderColor: colors.peach,
                       },
                     ]}
                   >
@@ -431,7 +427,7 @@ export default function FocusScreen() {
               <TactileButton
                 label={activeTimer.mode === 'focus' ? 'Start Focus' : 'Start Break'}
                 onPress={startTimer}
-                variant={activeTimer.mode === 'focus' ? 'peach' : 'sage'}
+                variant="peach"
                 size="lg"
                 fullWidth
                 icon={<Play size={20} color={colors.inkInverse} fill={colors.inkInverse} />}
@@ -549,6 +545,8 @@ const styles = StyleSheet.create({
   sanctuarySub: { fontFamily: fonts.bold, fontSize: 13 },
   sanctuaryClock: { fontFamily: fonts.black, fontSize: 58, lineHeight: 64, fontVariant: ['tabular-nums'], letterSpacing: -1.5 },
   sanctuaryMeadowWrap: { width: '100%' },
+  awakeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 6, borderRadius: radii.pill, borderWidth: 1.5 },
+  awakeText: { fontFamily: fonts.extraBold, fontSize: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   brandIcon: { width: 40, height: 40, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Eye, EyeOff, Plus, Sparkles, Store } from 'lucide-react-native';
+import { Eye, EyeOff, HelpCircle, Plus, Sparkles, Store } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,15 +7,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CatIllustration } from '@/components/cat/CatIllustration';
 import { GardenDecorSvg } from '@/components/garden/GardenDecor';
 import { GardenScene } from '@/components/garden/GardenScene';
+import { FoodSvg } from '@/components/ui/FoodIcons';
 import { HeartIcon } from '@/components/ui/Icons';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { BadgePill, FishPill } from '@/components/ui/StatusPills';
 import { TactileButton } from '@/components/ui/TactileButton';
-import { CAT_MAP, SHOP_MAP } from '@/domain/catalog';
-import type { OwnedCatState } from '@/domain/types';
+import { CAT_MAP, SHOP_CATALOG, SHOP_MAP } from '@/domain/catalog';
+import type { FoodId, OwnedCatState } from '@/domain/types';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
+
+const FOOD_IDS: readonly FoodId[] = ['food-milk', 'food-salmon', 'food-meat'];
 
 const PURR_LINES = [
   'purred happily and curled near the pond!',
@@ -32,17 +35,21 @@ export default function GardenScreen() {
     unlockedCats,
     gardenCats,
     petCat,
+    feedCat,
     sendCatToGarden,
     toggleGardenItem,
     getCatVitality,
   } = useFocusCat();
+
   const [toast, setToast] = useState<string | null>(null);
+  const [selectedFood, setSelectedFood] = useState<FoodId>('food-milk');
+  const [showHealthInfo, setShowHealthInfo] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
-    }, 2400);
+    }, 2500);
   };
 
   const handlePet = (cat: OwnedCatState) => {
@@ -51,6 +58,26 @@ export default function GardenScreen() {
     showToast(`${cat.nickname || CAT_MAP[cat.id].name} ${line}`);
   };
 
+  const handleFeedInGarden = (cat: OwnedCatState) => {
+    const vit = getCatVitality(cat);
+    const name = cat.nickname || CAT_MAP[cat.id].name;
+    if (vit.energy >= 100) {
+      haptics.warning();
+      showToast(`${name} is already full (100%) — no food used!`);
+      return;
+    }
+    const res = feedCat(cat.id, selectedFood);
+    if (!res.ok) {
+      haptics.warning();
+      showToast(res.error ?? 'Buy food in the Fish Shop first!');
+      return;
+    }
+    haptics.success();
+    const foodName = SHOP_MAP[selectedFood].name;
+    showToast(`Fed ${name} ${foodName}! Energy restored.`);
+  };
+
+  const foodItems = SHOP_CATALOG.filter((item) => item.category === 'food');
   const ownedGardenItems = state.ownedItems
     .map((id) => SHOP_MAP[id])
     .filter((item) => item && (item.category === 'toy' || item.category === 'decor'));
@@ -62,7 +89,7 @@ export default function GardenScreen() {
           <View>
             <Text style={[styles.title, { color: colors.ink }]}>Cat Garden</Text>
             <Text style={[styles.subtitle, { color: colors.inkMuted }]}>
-              {isNight ? 'Fireflies & sleepy purrs under the moon' : 'Tap any cat for cozy pats & hearts'}
+              {isNight ? 'Fireflies & sleepy purrs under the moon' : 'Tap cats to pet or feed them right here'}
             </Text>
           </View>
           <FishPill
@@ -74,6 +101,7 @@ export default function GardenScreen() {
           />
         </View>
 
+        {/* Big Panoramic Garden Meadow */}
         <GardenScene
           cats={gardenCats}
           placedItems={state.placedGardenItems}
@@ -92,20 +120,85 @@ export default function GardenScreen() {
               {toast}
             </Text>
           </View>
-        ) : (
-          <View
-            style={[
-              styles.tipBanner,
-              { backgroundColor: colors.sageSoft, borderColor: colors.border },
-            ]}
-          >
-            <Sparkles size={15} color={isNight ? colors.sage : colors.sageDark} />
-            <Text style={[styles.tipText, { color: isNight ? colors.sage : colors.sageDark }]}>
-              Complete focus sessions to invite more happy cats & decorate your meadow!
-            </Text>
-          </View>
-        )}
+        ) : null}
 
+        {/* Pantry & Feed Bar right in the Garden */}
+        <SoftCard contentStyle={styles.pantryCard} lipHeight={3}>
+          <View style={styles.pantryTop}>
+            <View style={styles.pantryTitleRow}>
+              <Text style={[styles.pantryTitle, { color: colors.ink }]}>Your Food Pantry</Text>
+              <Pressable
+                onPress={() => {
+                  haptics.select();
+                  setShowHealthInfo((prev) => !prev);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="How cat energy is calculated"
+                style={[styles.helpBtn, { backgroundColor: colors.creamMuted }]}
+              >
+                <HelpCircle size={14} color={colors.inkSoft} />
+              </Pressable>
+            </View>
+            <Pressable
+              onPress={() => {
+                haptics.select();
+                router.push('/(tabs)/shop');
+              }}
+              style={[styles.shopLink, { backgroundColor: colors.skySoft }]}
+            >
+              <Store size={13} color={isNight ? '#A9D6FA' : colors.skyDark} />
+              <Text style={[styles.shopLinkText, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
+                Buy Food
+              </Text>
+            </Pressable>
+          </View>
+
+          {showHealthInfo ? (
+            <View style={[styles.infoBox, { backgroundColor: colors.creamMuted, borderColor: colors.border }]}>
+              <Text style={[styles.infoText, { color: colors.inkSoft }]}>
+                Energy starts at 100%. After 1 unfed day, cats lose 26% per day (Day 3+: Tired, Day 5+: Weak). You cannot waste food on a 100% full cat! A thriving cat also protects your streak for 1 missed day.
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.foodRow}>
+            {FOOD_IDS.map((foodId) => {
+              const item = foodItems.find((i) => i.id === foodId)!;
+              const qty = state.pantry[foodId] ?? 0;
+              const chosen = selectedFood === foodId;
+              const shortLabel =
+                foodId === 'food-milk' ? 'Milk' : foodId === 'food-salmon' ? 'Salmon' : 'Meat';
+              return (
+                <Pressable
+                  key={foodId}
+                  onPress={() => {
+                    haptics.select();
+                    setSelectedFood(foodId);
+                  }}
+                  style={[
+                    styles.foodChip,
+                    {
+                      backgroundColor: chosen ? colors.peachSoft : colors.creamMuted,
+                      borderColor: chosen ? colors.peach : colors.border,
+                    },
+                  ]}
+                >
+                  <FoodSvg foodId={foodId} size={32} />
+                  <View>
+                    <Text style={[styles.foodLabel, { color: colors.ink }]}>
+                      {shortLabel} <Text style={{ color: qty > 0 ? colors.sageDark : colors.inkMuted }}>×{qty}</Text>
+                    </Text>
+                    <Text style={[styles.foodHint, { color: colors.inkMuted }]}>
+                      +{item.energyRestore}%
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </SoftCard>
+
+        {/* Garden Visitors with direct Pat + Feed buttons */}
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.ink }]}>Garden Visitors</Text>
           <BadgePill
@@ -119,6 +212,8 @@ export default function GardenScreen() {
           {unlockedCats.map((cat) => {
             const breed = CAT_MAP[cat.id];
             const vit = getCatVitality(cat);
+            const isFull = vit.energy >= 100;
+            const feedQty = state.pantry[selectedFood] ?? 0;
             return (
               <SoftCard
                 key={cat.id}
@@ -140,7 +235,7 @@ export default function GardenScreen() {
                           ? 'happy'
                           : 'curious'
                   }
-                  size={64}
+                  size={66}
                   showShadow={false}
                 />
                 <Text style={[styles.visitorName, { color: colors.ink }]} numberOfLines={1}>
@@ -152,31 +247,63 @@ export default function GardenScreen() {
                     {cat.affection} • {vit.energy}%
                   </Text>
                 </View>
-                {cat.inGarden ? (
+
+                <View style={styles.visitorBtns}>
+                  {cat.inGarden ? (
+                    <Pressable
+                      onPress={() => handlePet(cat)}
+                      style={[styles.petChip, { backgroundColor: colors.blushSoft }]}
+                    >
+                      <Text style={[styles.petChipText, { color: isNight ? colors.blush : colors.blushDark }]}>
+                        Pat
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      onPress={() => {
+                        haptics.press();
+                        sendCatToGarden(cat.id);
+                        showToast(`${cat.nickname || breed.name} trotted into the garden!`);
+                      }}
+                      style={[styles.petChip, { backgroundColor: colors.sageSoft }]}
+                    >
+                      <Text style={[styles.petChipText, { color: isNight ? colors.sage : colors.sageDark }]}>
+                        Invite
+                      </Text>
+                    </Pressable>
+                  )}
+
                   <Pressable
-                    onPress={() => handlePet(cat)}
-                    style={[styles.petChip, { backgroundColor: colors.blushSoft }]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Pet ${cat.nickname || breed.name}`}
+                    onPress={() => handleFeedInGarden(cat)}
+                    style={[
+                      styles.petChip,
+                      {
+                        backgroundColor: isFull
+                          ? colors.creamMuted
+                          : feedQty > 0
+                            ? colors.peachSoft
+                            : colors.creamMuted,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.petChipText, { color: isNight ? colors.blush : colors.blushDark }]}>
-                      Pat
+                    <Text
+                      style={[
+                        styles.petChipText,
+                        {
+                          color: isFull
+                            ? colors.inkMuted
+                            : feedQty > 0
+                              ? isNight
+                                ? colors.peach
+                                : colors.peachDark
+                              : colors.inkMuted,
+                        },
+                      ]}
+                    >
+                      {isFull ? 'Full' : 'Feed'}
                     </Text>
                   </Pressable>
-                ) : (
-                  <Pressable
-                    onPress={() => {
-                      haptics.press();
-                      sendCatToGarden(cat.id);
-                      showToast(`${cat.nickname || breed.name} trotted into the garden!`);
-                    }}
-                    style={[styles.petChip, { backgroundColor: colors.sageSoft }]}
-                  >
-                    <Text style={[styles.petChipText, { color: isNight ? colors.sage : colors.sageDark }]}>
-                      Invite
-                    </Text>
-                  </Pressable>
-                )}
+                </View>
               </SoftCard>
             );
           })}
@@ -190,8 +317,6 @@ export default function GardenScreen() {
               styles.addCatCard,
               { backgroundColor: colors.lavenderSoft, borderColor: colors.lavender },
             ]}
-            accessibilityRole="button"
-            accessibilityLabel="Adopt another cat"
           >
             <View style={[styles.addIconCircle, { backgroundColor: colors.creamCard }]}>
               <Plus size={22} color={isNight ? colors.lavender : colors.lavenderDark} strokeWidth={2.8} />
@@ -202,6 +327,7 @@ export default function GardenScreen() {
           </Pressable>
         </ScrollView>
 
+        {/* Toys & Decorations */}
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.ink }]}>Garden Toys & Decor</Text>
           <Pressable
@@ -224,7 +350,7 @@ export default function GardenScreen() {
             <View style={styles.emptyCopy}>
               <Text style={[styles.emptyTitle, { color: colors.ink }]}>Make your meadow extra cozy</Text>
               <Text style={[styles.emptySub, { color: colors.inkMuted }]}>
-                Buy a Yarn Ball, Cloud Cushion, or Sakura Bonsai in the Fish Shop.
+                Shop 18+ toys & garden landmarks like Sakura Bonsai, Sun Tent & Cactus Scratcher.
               </Text>
             </View>
             <TactileButton
@@ -284,6 +410,13 @@ export default function GardenScreen() {
             })}
           </View>
         )}
+
+        <View style={[styles.tipFooter, { backgroundColor: colors.sageSoft, borderColor: colors.border }]}>
+          <Sparkles size={14} color={isNight ? colors.sage : colors.sageDark} />
+          <Text style={[styles.tipFooterText, { color: isNight ? colors.sage : colors.sageDark }]}>
+            Complete focus sessions to earn fish (1 min = 1 fish) and grow your cat sanctuary.
+          </Text>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -291,29 +424,39 @@ export default function GardenScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: 14 },
+  scroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: 13 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   title: { fontFamily: fonts.black, fontSize: 26, lineHeight: 30 },
   subtitle: { fontFamily: fonts.semiBold, fontSize: 12 },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: radii.lg, paddingVertical: 10, paddingHorizontal: 14 },
   toastText: { flex: 1, fontFamily: fonts.bold, fontSize: 13 },
-  tipBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: radii.lg, paddingVertical: 10, paddingHorizontal: 14 },
-  tipText: { flex: 1, fontFamily: fonts.bold, fontSize: 12 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  pantryCard: { padding: 12, gap: 10 },
+  pantryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pantryTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pantryTitle: { fontFamily: fonts.black, fontSize: 15 },
+  helpBtn: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  infoBox: { borderRadius: radii.md, borderWidth: 1, padding: 10 },
+  infoText: { fontFamily: fonts.semiBold, fontSize: 11, lineHeight: 16 },
+  foodRow: { flexDirection: 'row', gap: 8 },
+  foodChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 7, paddingHorizontal: 6, borderRadius: radii.md, borderWidth: 1.5 },
+  foodLabel: { fontFamily: fonts.extraBold, fontSize: 12 },
+  foodHint: { fontFamily: fonts.bold, fontSize: 10, marginTop: -1 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
   sectionTitle: { fontFamily: fonts.black, fontSize: 18 },
   catStrip: { gap: 10, paddingVertical: 2 },
-  visitorCard: { width: 112 },
+  visitorCard: { width: 130 },
   visitorContent: { alignItems: 'center', paddingVertical: 10, paddingHorizontal: 8, gap: 3 },
   visitorName: { fontFamily: fonts.extraBold, fontSize: 13 },
   affectionRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   affectionText: { fontFamily: fonts.bold, fontSize: 11 },
-  petChip: { marginTop: 4, paddingHorizontal: 14, paddingVertical: 4, borderRadius: radii.pill },
+  visitorBtns: { flexDirection: 'row', gap: 5, marginTop: 5 },
+  petChip: { paddingHorizontal: 11, paddingVertical: 4, borderRadius: radii.pill },
   petChipText: { fontFamily: fonts.extraBold, fontSize: 11 },
   addCatCard: { width: 96, borderRadius: radii.lg, borderWidth: 2, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 14 },
   addIconCircle: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   addCatText: { fontFamily: fonts.extraBold, fontSize: 12 },
   shopLink: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radii.pill },
-  shopLinkText: { fontFamily: fonts.extraBold, fontSize: 12 },
+  shopLinkText: { fontFamily: fonts.extraBold, fontSize: 11 },
   emptyContent: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   emptyCopy: { flex: 1, gap: 2 },
   emptyTitle: { fontFamily: fonts.extraBold, fontSize: 14 },
@@ -324,4 +467,6 @@ const styles = StyleSheet.create({
   decorName: { fontFamily: fonts.extraBold, fontSize: 13 },
   placeBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radii.pill, marginTop: 2 },
   placeText: { fontFamily: fonts.extraBold, fontSize: 11 },
+  tipFooter: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: radii.lg, paddingVertical: 10, paddingHorizontal: 12 },
+  tipFooterText: { flex: 1, fontFamily: fonts.bold, fontSize: 12 },
 });

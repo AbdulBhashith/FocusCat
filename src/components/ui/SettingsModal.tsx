@@ -1,4 +1,4 @@
-import { Check, ChevronRight, History, Moon, Sun, Volume2, VolumeX, X } from 'lucide-react-native';
+import { Check, ChevronRight, History, Moon, Smartphone, Sun, Volume2, VolumeX, X } from 'lucide-react-native';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -15,7 +15,7 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModalProps) {
-  const { state, toggleSound } = useFocusCat();
+  const { state, toggleSound, toggleKeepScreenAwake } = useFocusCat();
   const { colors, isNight, themeId, setTheme, setAppearance } = useTheme();
 
   return (
@@ -297,6 +297,57 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
                 </Pressable>
               </View>
             </View>
+
+            {/* Keep Screen On toggle */}
+            <Pressable
+              onPress={() => {
+                haptics.select();
+                toggleKeepScreenAwake();
+              }}
+              style={[
+                styles.rowCard,
+                { backgroundColor: colors.creamCard, borderColor: colors.border },
+              ]}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: state.keepScreenAwake }}
+              accessibilityLabel="Keep screen on during focus session"
+            >
+              <View style={styles.rowLeft}>
+                <View
+                  style={[
+                    styles.rowIcon,
+                    { backgroundColor: state.keepScreenAwake ? colors.peachSoft : colors.creamMuted },
+                  ]}
+                >
+                  <Smartphone
+                    size={18}
+                    color={state.keepScreenAwake ? (isNight ? colors.peach : colors.peachDark) : colors.inkMuted}
+                    strokeWidth={2.4}
+                  />
+                </View>
+                <View style={styles.rowCopy}>
+                  <Text style={[styles.rowTitle, { color: colors.ink }]}>Keep Screen On</Text>
+                  <Text style={[styles.rowSub, { color: colors.inkMuted }]}>
+                    {state.keepScreenAwake ? 'Screen stays awake while timer runs' : 'Screen can sleep normally'}
+                  </Text>
+                </View>
+              </View>
+              <View
+                style={[
+                  styles.miniBtn,
+                  { backgroundColor: state.keepScreenAwake ? colors.peachSoft : colors.creamMuted },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.miniBtnText,
+                    { color: state.keepScreenAwake ? (isNight ? colors.peach : colors.peachDark) : colors.inkMuted },
+                  ]}
+                >
+                  {state.keepScreenAwake ? 'On' : 'Off'}
+                </Text>
+              </View>
+            </Pressable>
 
             {/* Session Log shortcut */}
             <Pressable

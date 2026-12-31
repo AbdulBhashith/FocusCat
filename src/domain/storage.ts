@@ -132,6 +132,7 @@ export function deserializeState(
           ? parsed.appearance
           : 'day',
       soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
+      keepScreenAwake: typeof parsed.keepScreenAwake === 'boolean' ? parsed.keepScreenAwake : true,
     };
   } catch {
     return fallback;

@@ -152,6 +152,7 @@ export function createInitialState(nowIso = new Date().toISOString()): FocusCatS
     themeId: 'warm-oat',
     appearance: 'day',
     soundEnabled: true,
+    keepScreenAwake: true,
   };
 }
 
@@ -319,6 +320,13 @@ export function feedCat(
   }
 
   const currentVitality = computeCatVitality(owned, nowIso);
+  if (currentVitality.energy >= 100) {
+    return {
+      ok: false,
+      state,
+      error: `${owned.nickname || CAT_MAP[catId].name} is already full (100% energy)!`,
+    };
+  }
   const nextEnergy = Math.min(100, currentVitality.energy + (item.energyRestore ?? 40));
 
   return {

@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import React, {
   createContext,
   useCallback,
@@ -81,6 +82,8 @@ interface FocusCatContextValue {
   toggleAppearance: () => void;
   setSoundEnabled: (enabled: boolean) => void;
   toggleSound: () => void;
+  setKeepScreenAwake: (enabled: boolean) => void;
+  toggleKeepScreenAwake: () => void;
 }
 
 const FocusCatContext = createContext<FocusCatContextValue | null>(null);
@@ -147,6 +150,19 @@ export function FocusCatProvider({
     haptics.success();
     return celebration;
   }, []);
+
+  // Keep screen awake during active running sessions when enabled
+  useEffect(() => {
+    const tag = 'focuscat-timer';
+    if (state.activeTimer.status === 'running' && state.keepScreenAwake) {
+      void activateKeepAwakeAsync(tag).catch(() => {});
+    } else {
+      void deactivateKeepAwake(tag).catch(() => {});
+    }
+    return () => {
+      void deactivateKeepAwake(tag).catch(() => {});
+    };
+  }, [state.activeTimer.status, state.keepScreenAwake]);
 
   // Countdown tick anchored to endTimeMs
   useEffect(() => {
@@ -357,6 +373,22 @@ export function FocusCatProvider({
     });
   }, []);
 
+  const setKeepScreenAwake = useCallback((enabled: boolean) => {
+    setState((prev) => {
+      const next = { ...prev, keepScreenAwake: enabled };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const toggleKeepScreenAwake = useCallback(() => {
+    setState((prev) => {
+      const next = { ...prev, keepScreenAwake: !prev.keepScreenAwake };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
   const value = useMemo<FocusCatContextValue>(() => {
     const unlockedCats = getUnlockedCats(state);
     const gardenCats = getGardenCats(state);
@@ -395,6 +427,8 @@ export function FocusCatProvider({
       toggleAppearance,
       setSoundEnabled,
       toggleSound,
+      setKeepScreenAwake,
+      toggleKeepScreenAwake,
     };
   }, [
     hydrated,
@@ -421,6 +455,8 @@ export function FocusCatProvider({
     toggleAppearance,
     setSoundEnabled,
     toggleSound,
+    setKeepScreenAwake,
+    toggleKeepScreenAwake,
   ]);
 
   return <FocusCatContext.Provider value={value}>{children}</FocusCatContext.Provider>;

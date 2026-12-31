@@ -7,10 +7,6 @@ interface AccessoryLayerProps {
   accessoryId: AccessoryId | null | undefined;
 }
 
-/**
- * Renders wearable accessory inside CatIllustration's 160x160 coordinate space.
- * Head center ~ (80, 74), ears ~ (49, 44) & (111, 44), neck/collar ~ (80, 108).
- */
 export function AccessoryLayer({ accessoryId }: AccessoryLayerProps) {
   if (!accessoryId) return null;
 
@@ -36,14 +32,25 @@ export function AccessoryLayer({ accessoryId }: AccessoryLayerProps) {
             strokeLinejoin="round"
           />
           <Path d="M58 109 Q80 120 102 109" stroke="#B6E2C2" strokeWidth={2.6} strokeLinecap="round" fill="none" />
+          <Path d="M91 114 L103 114 L106 135 Q98 139 90 135 Z" fill="#7CC491" stroke="#4E8F60" strokeWidth={1.7} strokeLinejoin="round" />
+          <Path d="M92 122 H104 M91.5 129 H104.5" stroke="#EAF6EC" strokeWidth={2.2} strokeLinecap="round" />
+        </G>
+      );
+
+    case 'acc-bandana':
+      return (
+        <G>
           <Path
-            d="M91 114 L103 114 L106 135 Q98 139 90 135 Z"
-            fill="#7CC491"
-            stroke="#4E8F60"
-            strokeWidth={1.7}
+            d="M53 103 Q80 115 107 103 L80 131 Z"
+            fill="#FF986B"
+            stroke="#CC5E35"
+            strokeWidth={1.9}
             strokeLinejoin="round"
           />
-          <Path d="M92 122 H104 M91.5 129 H104.5" stroke="#EAF6EC" strokeWidth={2.2} strokeLinecap="round" />
+          <Circle cx="74" cy="115" r="2.2" fill="#FFF3DC" />
+          <Circle cx="86" cy="115" r="2.2" fill="#FFF3DC" />
+          <Circle cx="80" cy="122" r="2.2" fill="#FFF3DC" />
+          <Path d="M58 107 Q80 117 102 107" stroke="#FFD7C4" strokeWidth={2} strokeLinecap="round" fill="none" />
         </G>
       );
 
@@ -60,11 +67,21 @@ export function AccessoryLayer({ accessoryId }: AccessoryLayerProps) {
         </G>
       );
 
+    case 'acc-sunglasses':
+      return (
+        <G>
+          <Path d="M50 69 H74 C74 82 70 86 62 86 C54 86 50 82 50 69 Z" fill="#3A2B24" stroke="#241914" strokeWidth={2} />
+          <Path d="M86 69 H110 C110 82 106 86 98 86 C90 86 86 82 86 69 Z" fill="#3A2B24" stroke="#241914" strokeWidth={2} />
+          <Path d="M74 72 Q80 69 86 72" stroke="#F8C957" strokeWidth={3} strokeLinecap="round" fill="none" />
+          <Path d="M44 71 L50 70 M110 70 L116 71" stroke="#3A2B24" strokeWidth={2.6} strokeLinecap="round" />
+          <Path d="M55 72 L60 72 M55 76 L58 76 M91 72 L96 72" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" opacity={0.45} />
+        </G>
+      );
+
     case 'acc-crown':
       return (
         <G>
           <Path d="M52 46 Q80 39 108 46" stroke="#7CC491" strokeWidth={5} strokeLinecap="round" fill="none" />
-          {/* Left daisy */}
           <G transform="translate(61, 43)">
             <Circle cx="-4.5" cy="0" r="3.4" fill="#FFFFFF" />
             <Circle cx="4.5" cy="0" r="3.4" fill="#FFFFFF" />
@@ -72,7 +89,6 @@ export function AccessoryLayer({ accessoryId }: AccessoryLayerProps) {
             <Circle cx="0" cy="4.5" r="3.4" fill="#FFFFFF" />
             <Circle cx="0" cy="0" r="3.5" fill="#F8C957" />
           </G>
-          {/* Center daisy */}
           <G transform="translate(80, 39)">
             <Circle cx="-5.5" cy="0" r="4" fill="#FFFDF8" />
             <Circle cx="5.5" cy="0" r="4" fill="#FFFDF8" />
@@ -82,7 +98,6 @@ export function AccessoryLayer({ accessoryId }: AccessoryLayerProps) {
             <Circle cx="3.8" cy="-3.8" r="3.2" fill="#FFFDF8" />
             <Circle cx="0" cy="0" r="4.2" fill="#FF9E5B" />
           </G>
-          {/* Right daisy */}
           <G transform="translate(99, 43)">
             <Circle cx="-4.5" cy="0" r="3.4" fill="#FFFFFF" />
             <Circle cx="4.5" cy="0" r="3.4" fill="#FFFFFF" />
@@ -93,20 +108,65 @@ export function AccessoryLayer({ accessoryId }: AccessoryLayerProps) {
         </G>
       );
 
+    case 'acc-leaf':
+      return (
+        <G transform="translate(80, 42)">
+          <Path d="M0 4 Q0 -13 15 -16 Q14 2 0 4 Z" fill="#6FB886" stroke="#3F7850" strokeWidth={2} />
+          <Path d="M0 4 Q-2 -12 -15 -14 Q-13 2 0 4 Z" fill="#90D4A3" stroke="#3F7850" strokeWidth={2} />
+          <Circle cx="0" cy="4" r="3.2" fill="#4E8F60" />
+        </G>
+      );
+
+    case 'acc-beret':
+      return (
+        <G>
+          <Path d="M77 25 L82 17" stroke="#6E58A3" strokeWidth={4} strokeLinecap="round" />
+          <Ellipse
+            cx="77"
+            cy="37"
+            rx="31"
+            ry="13"
+            fill="#A992DB"
+            stroke="#6E58A3"
+            strokeWidth={2.2}
+            transform="rotate(-8 77 37)"
+          />
+          <Ellipse cx="68" cy="33" rx="14" ry="4" fill="#D4C6F2" opacity={0.6} transform="rotate(-8 68 33)" />
+        </G>
+      );
+
     case 'acc-beanie':
       return (
         <G>
           <Circle cx="80" cy="18" r="8" fill="#FFF2E6" stroke="#D1643F" strokeWidth={1.8} />
-          <Path
-            d="M50 47 Q52 21 80 21 Q108 21 110 47 Z"
-            fill="#FF8A5B"
-            stroke="#CC5D33"
-            strokeWidth={2}
-            strokeLinejoin="round"
-          />
+          <Path d="M50 47 Q52 21 80 21 Q108 21 110 47 Z" fill="#FF8A5B" stroke="#CC5D33" strokeWidth={2} strokeLinejoin="round" />
           <Path d="M63 26 Q62 36 60 44 M80 22 V43 M97 26 Q98 36 100 44" stroke="#F8B091" strokeWidth={2} strokeLinecap="round" fill="none" />
           <Rect x="46" y="42" width="68" height="12" rx="6" fill="#F27649" stroke="#C5542B" strokeWidth={2} />
           <Path d="M56 44 V52 M68 44 V52 M80 44 V52 M92 44 V52 M104 44 V52" stroke="#F8AE90" strokeWidth={1.8} strokeLinecap="round" />
+        </G>
+      );
+
+    case 'acc-headphones':
+      return (
+        <G>
+          <Path
+            d="M36 74 C36 42 56 32 80 32 C104 32 124 42 124 74"
+            stroke="#5D92BE"
+            strokeWidth={6}
+            strokeLinecap="round"
+            fill="none"
+          />
+          <Path
+            d="M62 34 Q80 28 98 34"
+            stroke="#9AD0EE"
+            strokeWidth={5.5}
+            strokeLinecap="round"
+            fill="none"
+          />
+          <Rect x="28" y="64" width="14" height="26" rx="7" fill="#7EB8E8" stroke="#477EAE" strokeWidth={2.2} />
+          <Rect x="118" y="64" width="14" height="26" rx="7" fill="#7EB8E8" stroke="#477EAE" strokeWidth={2.2} />
+          <Rect x="32" y="70" width="4" height="14" rx="2" fill="#D4ECFD" />
+          <Rect x="124" y="70" width="4" height="14" rx="2" fill="#D4ECFD" />
         </G>
       );
 
@@ -122,6 +182,24 @@ export function AccessoryLayer({ accessoryId }: AccessoryLayerProps) {
         </G>
       );
 
+    case 'acc-wizard':
+      return (
+        <G>
+          <Ellipse cx="80" cy="48" rx="37" ry="10" fill="#6F59A8" stroke="#4B397A" strokeWidth={2.2} />
+          <Path
+            d="M52 46 L82 6 L108 46 Z"
+            fill="#8770C2"
+            stroke="#4B397A"
+            strokeWidth={2.2}
+            strokeLinejoin="round"
+          />
+          <Path d="M60 40 Q80 46 100 40" stroke="#F8C957" strokeWidth={5} fill="none" strokeLinecap="round" />
+          <Circle cx="81" cy="25" r="3.4" fill="#F8C957" />
+          <Circle cx="72" cy="35" r="2.2" fill="#FFF2B8" />
+          <Circle cx="91" cy="34" r="2" fill="#FFF2B8" />
+        </G>
+      );
+
     default:
       return null;
   }
@@ -133,18 +211,27 @@ export function AccessoryPreview({ accessoryId, size = 56 }: { accessoryId: Acce
       ? '52 94 56 32'
       : accessoryId === 'acc-scarf'
         ? '42 96 76 48'
-        : accessoryId === 'acc-glasses'
-          ? '42 58 76 38'
-          : accessoryId === 'acc-crown'
-            ? '44 26 72 30'
-            : accessoryId === 'acc-beanie'
-              ? '38 6 84 54'
-              : '44 2 72 58';
+        : accessoryId === 'acc-bandana'
+          ? '46 96 68 42'
+          : accessoryId === 'acc-glasses' || accessoryId === 'acc-sunglasses'
+            ? '38 56 84 42'
+            : accessoryId === 'acc-headphones'
+              ? '20 20 120 82'
+              : accessoryId === 'acc-crown'
+                ? '44 26 72 30'
+                : accessoryId === 'acc-leaf'
+                  ? '56 18 48 36'
+                  : accessoryId === 'acc-beret'
+                    ? '38 10 84 48'
+                    : accessoryId === 'acc-beanie'
+                      ? '38 6 84 54'
+                      : accessoryId === 'acc-wizard'
+                        ? '36 0 88 64'
+                        : '44 2 72 58';
 
   return (
     <Svg width={size} height={size} viewBox={viewBox} fill="none">
       <AccessoryLayer accessoryId={accessoryId} />
-      {/* Keep Ellipse import valid for future items */}
       <Ellipse cx="0" cy="0" rx="0" ry="0" opacity={0} />
     </Svg>
   );

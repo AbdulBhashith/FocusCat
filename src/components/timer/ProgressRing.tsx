@@ -43,8 +43,8 @@ export function ProgressRing({
     strokeDashoffset: circumference * (1 - Math.min(1, Math.max(0, animatedProgress.value))),
   }));
 
-  const gradId = mode === 'focus' ? 'focusRingGrad' : 'breakRingGrad';
-  const trackColor = mode === 'focus' ? colors.ringTrackFocus : colors.ringTrackBreak;
+  const gradId = 'focusRingGrad';
+  const trackColor = colors.ringTrackFocus;
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>
@@ -53,10 +53,6 @@ export function ProgressRing({
           <LinearGradient id="focusRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <Stop offset="0%" stopColor={colors.peach} />
             <Stop offset="100%" stopColor={colors.peachDark} />
-          </LinearGradient>
-          <LinearGradient id="breakRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <Stop offset="0%" stopColor={colors.sage} />
-            <Stop offset="100%" stopColor={colors.sageDark} />
           </LinearGradient>
         </Defs>
 

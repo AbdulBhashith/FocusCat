@@ -77,7 +77,12 @@ export default function CatsScreen() {
   };
 
   const handleFeed = (foodId: FoodId) => {
-    if (!owned) return;
+    if (!owned || !vitality) return;
+    if (vitality.energy >= 100) {
+      haptics.warning();
+      flashNotice(`${owned.nickname || breed.name} is already full (100%) — no food used!`);
+      return;
+    }
     const res = feedCat(selectedId, foodId);
     if (!res.ok) {
       haptics.warning();
@@ -335,26 +340,28 @@ export default function CatsScreen() {
                 {FOOD_IDS.map((foodId) => {
                   const item = foodItems.find((i) => i.id === foodId)!;
                   const qty = state.pantry[foodId] ?? 0;
+                  const isFull = (vitality?.energy ?? 100) >= 100;
                   return (
                     <Pressable
                       key={foodId}
                       onPress={() => handleFeed(foodId)}
                       accessibilityRole="button"
-                      accessibilityLabel={`Feed ${item.name}, ${qty} left`}
+                      accessibilityState={{ disabled: isFull || qty <= 0 }}
+                      accessibilityLabel={`Feed ${item.name}, ${qty} left${isFull ? ', cat is full' : ''}`}
                       style={[
                         styles.foodTile,
                         {
                           backgroundColor: isNight ? colors.creamMuted : 'rgba(255,255,255,0.88)',
-                          borderColor: qty > 0 ? colors.sage : colors.border,
-                          opacity: qty > 0 ? 1 : 0.65,
+                          borderColor: !isFull && qty > 0 ? colors.sage : colors.border,
+                          opacity: !isFull && qty > 0 ? 1 : 0.52,
                         },
                       ]}
                     >
                       <FoodSvg foodId={foodId} size={34} />
                       <Text style={[styles.foodName, { color: colors.ink }]} numberOfLines={1}>
-                        {item.name.split(' ')[item.name.split(' ').length - 1] === 'Treat'
+                        {foodId === 'food-salmon'
                           ? 'Salmon'
-                          : item.name.split(' ')[0] === 'Warm'
+                          : foodId === 'food-milk'
                             ? 'Milk'
                             : 'Meat'}
                       </Text>
@@ -362,16 +369,25 @@ export default function CatsScreen() {
                         style={[
                           styles.foodQty,
                           {
-                            color: qty > 0 ? (isNight ? colors.sage : colors.sageDark) : colors.inkMuted,
+                            color: isFull
+                              ? colors.inkMuted
+                              : qty > 0
+                                ? isNight
+                                  ? colors.sage
+                                  : colors.sageDark
+                                : colors.inkMuted,
                           },
                         ]}
                       >
-                        ×{qty}
+                        {isFull ? 'Full' : `×${qty}`}
                       </Text>
                     </Pressable>
                   );
                 })}
               </View>
+              <Text style={[styles.needMoreText, { color: colors.inkMuted, textAlign: 'left', fontSize: 11 }]}>
+                Day 2 unfed: -26% energy • Day 3+: Tired • Day 5+: Weak • Full cats won’t waste food.
+              </Text>
 
               {/* Collar Color Swatches */}
               <Text style={[styles.customLabel, { color: colors.inkSoft, marginTop: 4 }]}>
