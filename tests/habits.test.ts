@@ -10,19 +10,23 @@ import {
 import {
   HABIT_CATEGORIES,
   HABIT_DAILY_REWARD,
+  HABIT_DAY_MAX_REWARD,
+  HABIT_DAY_MIN_REWARD,
   HABIT_STARTER_SUGGESTIONS,
   HABIT_STREAK_MILESTONES,
   SALAH_ALL_FIVE_BONUS,
   SALAH_PRAYER_REWARD,
+  computeDayHabitRewardEstimate,
   computeHabitBestStreak,
-  computeHabitReward,
   computeHabitStreak,
   computeSalahReward,
   computeTodayHabitsSummary,
+  countCompletedHabitsOnDay,
   createHabit,
   deleteHabit,
   getHabitLast7Days,
   isHabitScheduledForDay,
+  settlePendingHabitRewards,
   toggleHabitForDay,
   updateHabit,
 } from '../src/domain/habits';
@@ -43,6 +47,8 @@ describe('habits metadata & CRUD', () => {
         'No Social Media',
       ],
     );
+    assert.equal(HABIT_DAY_MIN_REWARD, 3);
+    assert.equal(HABIT_DAY_MAX_REWARD, 10);
     assert.equal(HABIT_DAILY_REWARD, 3);
     assert.equal(SALAH_PRAYER_REWARD, 2);
     assert.equal(SALAH_ALL_FIVE_BONUS, 5);
@@ -237,53 +243,136 @@ describe('habit streaks & summaries', () => {
   });
 });
 
-describe('idempotent habit rewards', () => {
-  it('awards +3 once per habit/day and does not re-award on toggle off/on', () => {
-    let habits = [createHabit({ id: 'h1', title: 'Journal', frequency: 'daily' })];
-    let rewarded: Record<string, true> = {};
-
-    // First completion grants +3
-    const first = toggleHabitForDay(habits, 'h1', '2026-06-10');
-    habits = first.habits;
-    const r1 = computeHabitReward(
-      first.habit!,
-      '2026-06-10',
-      first.completed,
-      '2026-06-10',
-      rewarded,
-    );
-    rewarded = r1.updatedRewardedKeys;
-    assert.equal(r1.fishAwarded, 3);
-    assert.equal(r1.milestone, undefined);
-
-    // Toggle off grants 0
-    const off = toggleHabitForDay(habits, 'h1', '2026-06-10');
-    habits = off.habits;
-    const rOff = computeHabitReward(
-      off.habit!,
-      '2026-06-10',
-      off.completed,
-      '2026-06-10',
-      rewarded,
-    );
-    rewarded = rOff.updatedRewardedKeys;
-    assert.equal(rOff.fishAwarded, 0);
-
-    // Toggle back on grants 0 (idempotent!)
-    const onAgain = toggleHabitForDay(habits, 'h1', '2026-06-10');
-    habits = onAgain.habits;
-    const r2 = computeHabitReward(
-      onAgain.habit!,
-      '2026-06-10',
-      onAgain.completed,
-      '2026-06-10',
-      rewarded,
-    );
-    assert.equal(r2.fishAwarded, 0);
-    assert.equal(r2.milestone, undefined);
+describe('next-day capped habit reward settlement', () => {
+  it('estimates daily fish strictly within min 3 and max 10', () => {
+    assert.equal(computeDayHabitRewardEstimate(0), 0);
+    assert.equal(computeDayHabitRewardEstimate(-2), 0);
+    assert.equal(computeDayHabitRewardEstimate(1), 3);
+    assert.equal(computeDayHabitRewardEstimate(2), 4);
+    assert.equal(computeDayHabitRewardEstimate(3), 5);
+    assert.equal(computeDayHabitRewardEstimate(5), 7);
+    assert.equal(computeDayHabitRewardEstimate(8), 10);
+    assert.equal(computeDayHabitRewardEstimate(25), 10);
+    assert.equal(computeDayHabitRewardEstimate(50), 10);
   });
 
-  it('awards 7-day streak milestone (+10) exactly once', () => {
+  it('counts distinct habits completed on a dayKey', () => {
+    const h1 = {
+      ...createHabit({ id: 'h1', title: 'Read', frequency: 'daily' }),
+      completedDayKeys: ['2026-06-09', '2026-06-10'],
+    };
+    const h2 = {
+      ...createHabit({ id: 'h2', title: 'Walk', frequency: 'daily' }),
+      completedDayKeys: ['2026-06-10'],
+    };
+    const h3 = {
+      ...createHabit({ id: 'h3', title: 'Journal', frequency: 'daily' }),
+      completedDayKeys: [],
+    };
+    const dupH1 = { ...h1 };
+
+    assert.equal(countCompletedHabitsOnDay([h1, h2, h3, dupH1], '2026-06-10'), 2);
+    assert.equal(countCompletedHabitsOnDay([h1, h2, h3], '2026-06-09'), 1);
+    assert.equal(countCompletedHabitsOnDay([h1, h2, h3], '2026-06-08'), 0);
+  });
+
+  it('awards 0 for same-day completions until the next day', () => {
+    const today = '2026-06-10';
+    const habits = [
+      {
+        ...createHabit({ id: 'h1', title: 'Journal', frequency: 'daily' }),
+        completedDayKeys: [today],
+      },
+      {
+        ...createHabit({ id: 'h2', title: 'Stretch', frequency: 'daily' }),
+        completedDayKeys: [today],
+      },
+    ];
+
+    const sameDay = settlePendingHabitRewards(habits, today, {});
+    assert.equal(sameDay.fishAwarded, 0);
+    assert.equal(sameDay.dayFish, 0);
+    assert.equal(sameDay.milestoneFish, 0);
+    assert.deepEqual(sameDay.settledDays, []);
+    assert.deepEqual(sameDay.updatedRewardedKeys, {});
+  });
+
+  it('settles past days once with min 3 and max 10 cap and is strictly idempotent', () => {
+    const day1 = '2026-06-08'; // 1 habit -> 3 fish
+    const day2 = '2026-06-09'; // 12 habits -> 10 fish max cap
+    const settleDay = '2026-06-10';
+
+    const habits = Array.from({ length: 12 }, (_, idx) => ({
+      ...createHabit({ id: `h-${idx}`, title: `Habit ${idx}`, frequency: 'daily' }),
+      completedDayKeys: idx === 0 ? [day1, day2] : [day2],
+    }));
+
+    const first = settlePendingHabitRewards(habits, settleDay, {});
+    assert.equal(first.dayFish, 13);
+    assert.equal(first.milestoneFish, 0);
+    assert.equal(first.fishAwarded, 13);
+    assert.deepEqual(first.settledDays, [day1, day2]);
+    assert.equal(first.updatedRewardedKeys[`habit-day:${day1}`], true);
+    assert.equal(first.updatedRewardedKeys[`habit-day:${day2}`], true);
+
+    // Calling again returns 0 (strictly idempotent)
+    const second = settlePendingHabitRewards(
+      habits,
+      settleDay,
+      first.updatedRewardedKeys,
+    );
+    assert.equal(second.fishAwarded, 0);
+    assert.equal(second.dayFish, 0);
+    assert.equal(second.milestoneFish, 0);
+    assert.deepEqual(second.settledDays, []);
+  });
+
+  it('toggling off/on today only changes estimatedDayFish with zero settled fish drift', () => {
+    const today = '2026-06-10';
+    let habits = [
+      createHabit({ id: 'h1', title: 'Water', frequency: 'daily' }),
+      createHabit({ id: 'h2', title: 'Walk', frequency: 'daily' }),
+    ];
+    let rewarded: Record<string, true> = {};
+
+    const on1 = toggleHabitForDay(habits, 'h1', today);
+    habits = on1.habits;
+    assert.equal(
+      computeDayHabitRewardEstimate(countCompletedHabitsOnDay(habits, today)),
+      3,
+    );
+    const s1 = settlePendingHabitRewards(habits, today, rewarded);
+    rewarded = s1.updatedRewardedKeys;
+    assert.equal(s1.fishAwarded, 0);
+
+    const on2 = toggleHabitForDay(habits, 'h2', today);
+    habits = on2.habits;
+    assert.equal(
+      computeDayHabitRewardEstimate(countCompletedHabitsOnDay(habits, today)),
+      4,
+    );
+    const s2 = settlePendingHabitRewards(habits, today, rewarded);
+    rewarded = s2.updatedRewardedKeys;
+    assert.equal(s2.fishAwarded, 0);
+
+    const off1 = toggleHabitForDay(habits, 'h1', today);
+    habits = off1.habits;
+    assert.equal(
+      computeDayHabitRewardEstimate(countCompletedHabitsOnDay(habits, today)),
+      3,
+    );
+    const off2 = toggleHabitForDay(habits, 'h2', today);
+    habits = off2.habits;
+    assert.equal(
+      computeDayHabitRewardEstimate(countCompletedHabitsOnDay(habits, today)),
+      0,
+    );
+    const s3 = settlePendingHabitRewards(habits, today, rewarded);
+    assert.equal(s3.fishAwarded, 0);
+    assert.deepEqual(s3.updatedRewardedKeys, {});
+  });
+
+  it('awards 7-day streak milestone (+10) strictly once on next-day settlement', () => {
     const today = '2026-06-10';
     const prior6 = Array.from({ length: 6 }, (_, i) =>
       shiftDayKey(today, -(6 - i)),
@@ -293,20 +382,35 @@ describe('idempotent habit rewards', () => {
       completedDayKeys: [...prior6, today],
     };
 
-    const first = computeHabitReward(habit, today, true, today, {});
-    assert.equal(first.fishAwarded, HABIT_DAILY_REWARD + 10);
-    assert.equal(first.milestone, 7);
+    // On day 7 itself, only the 6 prior days settle (streak as of yesterday is 6 -> no milestone yet)
+    const onDay7 = settlePendingHabitRewards([habit], today, {});
+    assert.equal(onDay7.dayFish, 6 * 3);
+    assert.equal(onDay7.milestoneFish, 0);
+    assert.equal(onDay7.fishAwarded, 18);
+    assert.equal(onDay7.updatedRewardedKeys['h7:streak:7'], undefined);
 
-    // Re-checking after toggle off/on gives 0 and no duplicate milestone
-    const second = computeHabitReward(
-      habit,
-      today,
-      true,
-      today,
-      first.updatedRewardedKeys,
+    // Next day (2026-06-11): day 7 settles (+3) and 7-day streak milestone settles (+10)
+    const nextDay = shiftDayKey(today, 1);
+    const onNextDay = settlePendingHabitRewards(
+      [habit],
+      nextDay,
+      onDay7.updatedRewardedKeys,
     );
-    assert.equal(second.fishAwarded, 0);
-    assert.equal(second.milestone, undefined);
+    assert.equal(onNextDay.dayFish, 3);
+    assert.equal(onNextDay.milestoneFish, 10);
+    assert.equal(onNextDay.fishAwarded, 13);
+    assert.deepEqual(onNextDay.settledDays, [today]);
+    assert.equal(onNextDay.updatedRewardedKeys['h7:streak:7'], true);
+
+    // Re-running on next day or later pays 0 (no duplicate milestone)
+    const replay = settlePendingHabitRewards(
+      [habit],
+      nextDay,
+      onNextDay.updatedRewardedKeys,
+    );
+    assert.equal(replay.fishAwarded, 0);
+    assert.equal(replay.milestoneFish, 0);
+    assert.deepEqual(replay.settledDays, []);
   });
 });
 

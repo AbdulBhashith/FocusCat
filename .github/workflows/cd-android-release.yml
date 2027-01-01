@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   verify:
-    name: Verify Source (Types & Tests)
+    name: Verify Source (Version, Types & Tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -40,8 +40,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify version alignment
+        run: |
+          APP_VER="$(node -p "require('./app.json').expo.version")"
+          PKG_VER="$(node -p "require('./package.json').version")"
+          LOCK_VER="$(node -p "require('./package-lock.json').version")"
+          if [ "$APP_VER" != "$PKG_VER" ] || [ "$APP_VER" != "$LOCK_VER" ]; then
+            echo "::error::Version mismatch: app.json=${APP_VER}, package.json=${PKG_VER}, lockfile=${LOCK_VER}"
+            exit 1
+          fi
+
       - name: Verify TypeScript types
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Run unit test suite
         run: npm test
@@ -157,8 +167,16 @@ jobs:
           echo "file=${APK_FILE}" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
           echo "size=${FILE_SIZE}" >> "$GITHUB_OUTPUT"
-          echo "Artifact: ${APK_FILE} (${FILE_SIZE})"
-          echo "SHA-256:  ${SHA256}"
+          {
+            echo "### Android Release Artifact"
+            echo ""
+            echo "| Property | Value |"
+            echo "| --- | --- |"
+            echo "| Tag | \`${TAG}\` |"
+            echo "| Artifact | \`${APK_FILE}\` (${FILE_SIZE}) |"
+            echo "| Signing | \`${{ steps.build.outputs.signing }}\` |"
+            echo "| SHA-256 | \`${SHA256}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

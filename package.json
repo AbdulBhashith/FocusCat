@@ -1,6 +1,6 @@
 {
   "name": "focuscat",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/nunito": "^0.4.2",
@@ -48,7 +48,10 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:coverage": "node --import tsx --test --experimental-test-coverage tests/*.test.ts",
+    "check": "tsc --noEmit && node --import tsx --test tests/*.test.ts"
   },
   "private": true
 }

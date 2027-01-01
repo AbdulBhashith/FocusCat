@@ -36,7 +36,8 @@ import { SoftCard } from '@/components/ui/SoftCard';
 import { TactileButton } from '@/components/ui/TactileButton';
 import {
   HABIT_CATEGORIES,
-  HABIT_DAILY_REWARD,
+  HABIT_DAY_MAX_REWARD,
+  HABIT_DAY_MIN_REWARD,
   HABIT_STARTER_SUGGESTIONS,
   HABIT_STREAK_MILESTONES,
   computeHabitBestStreak,
@@ -150,21 +151,25 @@ export default function HabitsScreen() {
   const { awardBonusFish } = useFocusCat();
   const { colors, isNight } = useTheme();
   const {
+    hydrated,
     habits,
     todayDayKey,
+    pendingTodayHabitFish,
     addHabit,
     updateHabit,
     deleteHabit,
     toggleHabitCompletion,
+    claimPendingHabitRewards,
   } = useLife();
 
   const [viewMode, setViewMode] = useState<HabitViewMode>('daily');
 
-  // Reward toast state
+  // Reward / status toast state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastIsMilestone, setToastIsMilestone] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastProgress = useSharedValue(0);
+  const claimedDayRef = useRef<string | null>(null);
 
   // Create / Edit modal state
   const [modalVisible, setModalVisible] = useState(false);
@@ -190,15 +195,12 @@ export default function HabitsScreen() {
     transform: [{ translateY: (1 - toastProgress.value) * -14 }],
   }));
 
-  const showRewardToast = useCallback(
-    (fishAwarded: number, milestone?: number) => {
+  const showToast = useCallback(
+    (message: string, isMilestone = false, durationMs = 2600) => {
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current);
       }
-      const message = milestone
-        ? `+${fishAwarded} fish (${milestone}-day streak bonus!)`
-        : `+${fishAwarded} fish earned!`;
-      setToastIsMilestone(Boolean(milestone));
+      setToastIsMilestone(isMilestone);
       setToastMessage(message);
       toastProgress.value = withSpring(1, { damping: 16, stiffness: 300 });
 
@@ -207,10 +209,32 @@ export default function HabitsScreen() {
         toastTimerRef.current = setTimeout(() => {
           setToastMessage(null);
         }, 250);
-      }, 2800);
+      }, durationMs);
     },
     [toastProgress],
   );
+
+  // Settle completed habit days from prior days on mount (after hydration)
+  useEffect(() => {
+    if (!hydrated || claimedDayRef.current === todayDayKey) return;
+    claimedDayRef.current = todayDayKey;
+    const res = claimPendingHabitRewards();
+    if (res.fishAwarded > 0) {
+      awardBonusFish(res.fishAwarded);
+      haptics.success();
+      const sourceLabel =
+        res.settledDays.length > 1
+          ? `${res.settledDays.length} days`
+          : "yesterday's habits";
+      const message =
+        res.milestoneFish > 0
+          ? res.dayFish > 0
+            ? `+${res.fishAwarded} fish earned from ${sourceLabel} (+${res.milestoneFish} streak bonus!)`
+            : `+${res.fishAwarded} fish streak milestone bonus!`
+          : `+${res.fishAwarded} fish earned from ${sourceLabel}!`;
+      showToast(message, res.milestoneFish > 0, 3400);
+    }
+  }, [awardBonusFish, claimPendingHabitRewards, hydrated, showToast, todayDayKey]);
 
   const summary = useMemo(
     () => computeTodayHabitsSummary(habits, todayDayKey),
@@ -383,20 +407,27 @@ export default function HabitsScreen() {
 
   const handleToggleHabitDay = useCallback(
     (habit: HabitItem, dayKey: string) => {
-      const result = toggleHabitCompletion(habit.id, dayKey);
-      if (result.completed) {
-        if (result.fishAwarded > 0) {
-          awardBonusFish(result.fishAwarded);
-          haptics.success();
-          showRewardToast(result.fishAwarded, result.milestone);
-        } else {
-          haptics.tap();
-        }
+      const { completed, estimatedDayFish } = toggleHabitCompletion(habit.id, dayKey);
+      if (dayKey !== todayDayKey) {
+        haptics.select();
+        showToast('Updated habit log', false, 2200);
+        return;
+      }
+      if (completed) {
+        haptics.tap();
+        showToast(`Saved! +${estimatedDayFish} fish pending tomorrow`, false, 2400);
       } else {
         haptics.select();
+        showToast(
+          estimatedDayFish > 0
+            ? `Updated • +${estimatedDayFish} fish pending tomorrow`
+            : 'Unchecked • no fish deducted',
+          false,
+          2400,
+        );
       }
     },
-    [awardBonusFish, showRewardToast, toggleHabitCompletion],
+    [showToast, todayDayKey, toggleHabitCompletion],
   );
 
   const renderDailyHabitCard = (habit: HabitItem, isRestDay: boolean) => {
@@ -754,7 +785,7 @@ export default function HabitsScreen() {
                       : colors.skyDark,
                 },
               ]}
-              numberOfLines={1}
+              numberOfLines={2}
             >
               {toastMessage}
             </Text>
@@ -881,10 +912,33 @@ export default function HabitsScreen() {
             />
           </View>
 
+          {pendingTodayHabitFish > 0 ? (
+            <View
+              style={[
+                styles.pendingPill,
+                {
+                  backgroundColor: colors.skySoft,
+                  borderColor: isNight ? 'rgba(130, 198, 240, 0.4)' : colors.sky,
+                },
+              ]}
+            >
+              <FishIcon size={15} color={colors.sky} accent={colors.skySoft} />
+              <Text
+                style={[
+                  styles.pendingPillText,
+                  { color: isNight ? colors.sky : colors.skyDark },
+                ]}
+              >
+                Pending tomorrow: +{pendingTodayHabitFish} fish
+              </Text>
+            </View>
+          ) : null}
+
           <View style={styles.heroFooterRow}>
             <FishIcon size={16} color={colors.sky} accent={colors.skySoft} />
             <Text style={[styles.heroFooterText, { color: colors.inkMuted }]}>
-              +{HABIT_DAILY_REWARD} fish per habit • Milestones: {MILESTONE_CAPTION}
+              Settled next day • {HABIT_DAY_MIN_REWARD}–{HABIT_DAY_MAX_REWARD} fish/day (max{' '}
+              {HABIT_DAY_MAX_REWARD}) • Milestones: {MILESTONE_CAPTION}
             </Text>
           </View>
         </SoftCard>
@@ -1330,6 +1384,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     fontSize: 13.5,
     letterSpacing: 0.1,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   header: {
     flexDirection: 'row',
@@ -1420,6 +1476,21 @@ const styles = StyleSheet.create({
   progressFill: {
     height: '100%',
     borderRadius: radii.pill,
+  },
+  pendingPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    borderWidth: 1.2,
+  },
+  pendingPillText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+    letterSpacing: 0.1,
   },
   heroFooterRow: {
     flexDirection: 'row',

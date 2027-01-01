@@ -105,13 +105,9 @@ import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
 type ScreenMode = 'finance' | 'split';
-type FinanceTab =
-  | 'transactions'
-  | 'savings'
-  | 'debts'
-  | 'categories'
-  | 'budgets'
-  | 'bills';
+type FinanceTab = 'transactions' | 'savings' | 'debts' | 'plan';
+type PlanSubTab = 'categories' | 'budgets' | 'bills';
+type FinanceTabParam = FinanceTab | PlanSubTab;
 type DebtFilter = 'open' | 'owed_to_me' | 'i_owe' | 'settled';
 type TxFilter = 'all' | 'income' | 'expense';
 type SubTab = 'expenses' | 'balances' | 'members';
@@ -141,14 +137,17 @@ function getDebtRemaining(debt: DebtRecord): number {
   return Math.max(0, roundMoney(debt.amount - debt.paidAmount));
 }
 
-function isFinanceTabParam(value: string | undefined): value is FinanceTab {
+function isPlanSubTab(value: string | undefined): value is PlanSubTab {
+  return value === 'categories' || value === 'budgets' || value === 'bills';
+}
+
+function isFinanceTabParam(value: string | undefined): value is FinanceTabParam {
   return (
     value === 'transactions' ||
     value === 'savings' ||
     value === 'debts' ||
-    value === 'categories' ||
-    value === 'budgets' ||
-    value === 'bills'
+    value === 'plan' ||
+    isPlanSubTab(value)
   );
 }
 
@@ -459,15 +458,31 @@ export default function FinanceAndSplitScreen() {
   // PERSONAL FINANCE STATE & HANDLERS
   // =========================================================================
   const [activeMonth, setActiveMonth] = useState<string>(() => todayDayKey.slice(0, 7));
-  const [financeTab, setFinanceTab] = useState<FinanceTab>(() =>
-    isFinanceTabParam(params.financeTab) ? params.financeTab : 'transactions',
+  const [financeTab, setFinanceTab] = useState<FinanceTab>(() => {
+    if (isPlanSubTab(params.financeTab) || params.financeTab === 'plan') return 'plan';
+    if (
+      params.financeTab === 'transactions' ||
+      params.financeTab === 'savings' ||
+      params.financeTab === 'debts'
+    ) {
+      return params.financeTab;
+    }
+    return 'transactions';
+  });
+  const [planSubTab, setPlanSubTab] = useState<PlanSubTab>(() =>
+    isPlanSubTab(params.financeTab) ? params.financeTab : 'categories',
   );
   const [debtFilter, setDebtFilter] = useState<DebtFilter>('open');
   const [txSearch, setTxSearch] = useState('');
+  const [showTxSearch, setShowTxSearch] = useState(false);
   const [txFilter, setTxFilter] = useState<TxFilter>('all');
 
   useEffect(() => {
-    if (isFinanceTabParam(params.financeTab)) {
+    if (!isFinanceTabParam(params.financeTab)) return;
+    if (isPlanSubTab(params.financeTab)) {
+      setFinanceTab('plan');
+      setPlanSubTab(params.financeTab);
+    } else {
       setFinanceTab(params.financeTab);
     }
   }, [params.financeTab]);
@@ -567,6 +582,15 @@ export default function FinanceAndSplitScreen() {
     () => computeMonthFinanceSummary(finance, activeMonth),
     [finance, activeMonth],
   );
+
+  const availableAfterSavings = roundMoney(
+    financeSummary.allTimeBalance - savingsSummary.totalSaved,
+  );
+  const savingsMoveParsedAmount = roundMoney(parseAmountInput(savingsMoveAmount));
+  const depositExceedsAvailable =
+    savingsMoveKind === 'deposit' &&
+    savingsMoveParsedAmount > 0 &&
+    savingsMoveParsedAmount > availableAfterSavings + 0.005;
 
   const debtSummary = useMemo(
     () => computeDebtSummary(finance.debts ?? []),
@@ -1880,7 +1904,9 @@ export default function FinanceAndSplitScreen() {
                 ? 'IOU'
                 : financeTab === 'savings'
                   ? 'Goal'
-                  : 'Entry'
+                  : financeTab === 'plan' && planSubTab === 'bills'
+                    ? 'Bill'
+                    : 'Entry'
               : 'Trip'
           }
           size="sm"
@@ -1890,6 +1916,7 @@ export default function FinanceAndSplitScreen() {
             if (mode === 'finance') {
               if (financeTab === 'debts') openAddDebtModal('owed_to_me');
               else if (financeTab === 'savings') openAddSavingsGoalModal();
+              else if (financeTab === 'plan' && planSubTab === 'bills') openAddBillModal();
               else openAddTxModal('expense');
             } else {
               openCreateTripModal();
@@ -2109,213 +2136,7 @@ export default function FinanceAndSplitScreen() {
               </Pressable>
             </View>
 
-            {/* Calm, Theme-Harmonious Hero Cashflow Card */}
-            <SoftCard
-              tint={colors.creamCard}
-              borderColor={colors.border}
-              lipColor={colors.lipNeutral}
-              lipHeight={4}
-              contentStyle={styles.heroCard}
-            >
-              <View style={styles.heroTopRow}>
-                <View style={styles.flex}>
-                  <Text style={[styles.heroEyebrow, { color: colors.inkMuted }]}>
-                    BALANCE • {formatShortMonthFromYM(activeMonth).toUpperCase()}
-                  </Text>
-                  <Text
-                    style={[styles.heroBigValue, { color: colors.ink }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    {formatSignedMoney(finance.currencySymbol, financeSummary.net)}
-                  </Text>
-                  <Pressable
-                    onPress={() => {
-                      haptics.select();
-                      setFinanceTab('categories');
-                    }}
-                    hitSlop={6}
-                    accessibilityRole="button"
-                    accessibilityLabel="View account balances in Stats"
-                    style={styles.heroWalletLink}
-                  >
-                    <Wallet size={12} color={colors.inkMuted} strokeWidth={2.3} />
-                    {Math.abs(financeSummary.allTimeBalance - financeSummary.net) > 0.005 ? (
-                      <Text style={[styles.heroWalletText, { color: colors.inkMuted }]}>
-                        All-time balance:{' '}
-                        <Text style={{ fontFamily: fonts.extraBold, color: colors.inkSoft }}>
-                          {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
-                          {formatMoney(
-                            finance.currencySymbol,
-                            Math.abs(financeSummary.allTimeBalance),
-                          )}
-                        </Text>{' '}
-                        (includes past months)
-                      </Text>
-                    ) : (
-                      <Text style={[styles.heroWalletText, { color: colors.inkMuted }]}>
-                        View accounts
-                      </Text>
-                    )}
-                    <ChevronRight size={12} color={colors.inkMuted} strokeWidth={2.4} />
-                  </Pressable>
-                </View>
-
-                {financeSummary.savingsRate !== null ? (
-                  <View
-                    style={[
-                      styles.savingsPill,
-                      {
-                        backgroundColor:
-                          financeSummary.net >= 0 ? colors.sageSoft : colors.dangerSoft,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
-                    {financeSummary.net >= 0 ? (
-                      <TrendingUp size={12} color={sageInk} strokeWidth={2.5} />
-                    ) : (
-                      <TrendingDown size={12} color={dangerInk} strokeWidth={2.5} />
-                    )}
-                    <Text
-                      style={[
-                        styles.savingsPillText,
-                        { color: financeSummary.net >= 0 ? sageInk : dangerInk },
-                      ]}
-                    >
-                      {financeSummary.savingsRate}% saved
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-
-              {/* Spacious 2-Column Income | Expense Row */}
-              <View style={styles.heroStatsRow}>
-                <View
-                  style={[
-                    styles.heroStatBox,
-                    { backgroundColor: colors.creamDeep, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={styles.heroStatLabelRow}>
-                    <View style={[styles.heroStatDot, { backgroundColor: sageInk }]} />
-                    <Text style={[styles.heroStatLabel, { color: colors.inkMuted }]}>
-                      INCOME
-                    </Text>
-                  </View>
-                  <Text
-                    style={[styles.heroStatValue, { color: sageInk }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    +{formatMoney(finance.currencySymbol, financeSummary.income)}
-                  </Text>
-                </View>
-
-                <View
-                  style={[
-                    styles.heroStatBox,
-                    { backgroundColor: colors.creamDeep, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={styles.heroStatLabelRow}>
-                    <View style={[styles.heroStatDot, { backgroundColor: blushInk }]} />
-                    <Text style={[styles.heroStatLabel, { color: colors.inkMuted }]}>
-                      EXPENSE
-                    </Text>
-                  </View>
-                  <Text
-                    style={[styles.heroStatValue, { color: blushInk }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    -{formatMoney(finance.currencySymbol, financeSummary.expense)}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Slim Tappable Monthly Budget Progress Bar */}
-              {financeSummary.budgetStatus && overallBudgetTone ? (
-                <Pressable
-                  onPress={openOverallBudgetModal}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit monthly budget"
-                  style={[
-                    styles.budgetBarCard,
-                    {
-                      backgroundColor: colors.creamDeep,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.labelRowBetween}>
-                    <Text style={[styles.budgetBarTitle, { color: colors.ink }]}>
-                      Monthly Budget{' '}
-                      <Text style={{ color: overallBudgetTone.ink }}>
-                        • {financeSummary.budgetStatus.pct}%
-                      </Text>
-                    </Text>
-                    <Text
-                      style={[
-                        styles.budgetBarMeta,
-                        { color: overallBudgetTone.ink },
-                      ]}
-                    >
-                      {financeSummary.budgetStatus.isOver
-                        ? `Over ${formatMoney(
-                            finance.currencySymbol,
-                            financeSummary.budgetStatus.spent -
-                              financeSummary.budgetStatus.budget,
-                          )}`
-                        : `${formatMoney(
-                            finance.currencySymbol,
-                            financeSummary.budgetStatus.remaining,
-                          )} left`}
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.progressTrack,
-                      { backgroundColor: colors.creamMuted },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.progressFill,
-                        {
-                          width: `${Math.min(100, Math.max(0, financeSummary.budgetStatus.pct))}%`,
-                          backgroundColor: overallBudgetTone.bar,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <Text style={[styles.budgetBarSub, { color: colors.inkMuted }]}>
-                    {formatMoney(finance.currencySymbol, financeSummary.budgetStatus.spent)} of{' '}
-                    {formatMoney(finance.currencySymbol, financeSummary.budgetStatus.budget)} • Tap to edit
-                  </Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={openOverallBudgetModal}
-                  accessibilityRole="button"
-                  accessibilityLabel="Set monthly budget"
-                  style={[
-                    styles.setBudgetBtn,
-                    {
-                      backgroundColor: colors.creamDeep,
-                      borderColor: colors.borderStrong,
-                    },
-                  ]}
-                >
-                  <SlidersHorizontal size={13} color={peachInk} strokeWidth={2.4} />
-                  <Text style={[styles.setBudgetBtnText, { color: peachInk }]}>
-                    Set monthly budget
-                  </Text>
-                </Pressable>
-              )}
-            </SoftCard>
-
-            {/* Clean 6-Item Equal Icon Tab Bar (All 6 fit cleanly on 360dp!) */}
+            {/* Spacious 4-Tab Top-Level Finance Bar */}
             <View
               style={[
                 styles.financeTabBar,
@@ -2330,9 +2151,7 @@ export default function FinanceAndSplitScreen() {
                   { id: 'transactions', label: 'Entries', Icon: Receipt },
                   { id: 'savings', label: 'Savings', Icon: PiggyBank },
                   { id: 'debts', label: 'Debts', Icon: HandCoins, count: openDebtCount },
-                  { id: 'categories', label: 'Stats', Icon: PieChart },
-                  { id: 'budgets', label: 'Budget', Icon: SlidersHorizontal },
-                  { id: 'bills', label: 'Bills', Icon: Repeat },
+                  { id: 'plan', label: 'Plan', Icon: SlidersHorizontal },
                 ] as {
                   id: FinanceTab;
                   label: string;
@@ -2362,7 +2181,7 @@ export default function FinanceAndSplitScreen() {
                   >
                     <View style={styles.financeTabIconWrap}>
                       <Icon
-                        size={16}
+                        size={18}
                         color={active ? peachInk : colors.inkMuted}
                         strokeWidth={active ? 2.4 : 2}
                       />
@@ -2392,83 +2211,262 @@ export default function FinanceAndSplitScreen() {
               })}
             </View>
 
-            {/* SUB-TAB 1: TRANSACTIONS */}
+            {/* SUB-TAB 1: ENTRIES */}
             {financeTab === 'transactions' ? (
               <View style={styles.section}>
-                {/* Sleek Owed to you | You owe Quick Row */}
-                <View style={styles.heroDebtStrip}>
-                  <Pressable
-                    onPress={() => jumpToDebtsFilter('owed_to_me')}
-                    accessibilityRole="button"
-                    accessibilityLabel="View money owed to you"
-                    style={[
-                      styles.heroDebtPill,
-                      {
-                        backgroundColor: colors.creamCard,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.debtPillIconWrap,
-                        { backgroundColor: colors.sageSoft },
-                      ]}
-                    >
-                      <ArrowDownLeft size={12} color={sageInk} strokeWidth={2.7} />
-                    </View>
-                    <View style={styles.debtPillTextCol}>
-                      <Text style={[styles.debtPillLabel, { color: colors.inkMuted }]}>
-                        Owed to you
+                {/* Calm, Theme-Harmonious Hero Cashflow Card */}
+                <SoftCard
+                  tint={colors.creamCard}
+                  borderColor={colors.border}
+                  lipColor={colors.lipNeutral}
+                  lipHeight={4}
+                  contentStyle={styles.heroCard}
+                >
+                  <View style={styles.heroTopRow}>
+                    <View style={styles.flex}>
+                      <Text style={[styles.heroEyebrow, { color: colors.inkMuted }]}>
+                        BALANCE • {formatShortMonthFromYM(activeMonth).toUpperCase()}
                       </Text>
                       <Text
-                        style={[styles.debtPillValue, { color: sageInk }]}
+                        style={[styles.heroBigValue, { color: colors.ink }]}
                         numberOfLines={1}
                         adjustsFontSizeToFit
-                        minimumFontScale={0.8}
                       >
-                        {formatMoney(finance.currencySymbol, debtSummary.totalOwedToMe)}
+                        {formatSignedMoney(finance.currencySymbol, financeSummary.net)}
                       </Text>
+                      {savingsSummary.totalSaved > 0 ? (
+                        <Pressable
+                          onPress={() => {
+                            haptics.select();
+                            setFinanceTab('savings');
+                          }}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel="View Savings goals"
+                          style={styles.heroWalletLink}
+                        >
+                          <PiggyBank
+                            size={12}
+                            color={availableAfterSavings >= 0 ? sageInk : honeyInk}
+                            strokeWidth={2.3}
+                          />
+                          <View style={styles.heroAvailableTextCol}>
+                            <Text style={[styles.heroWalletText, { color: colors.inkMuted }]}>
+                              Available (after Savings):{' '}
+                              <Text
+                                style={{
+                                  fontFamily: fonts.extraBold,
+                                  color: availableAfterSavings >= 0 ? sageInk : honeyInk,
+                                }}
+                              >
+                                {availableAfterSavings < -0.005 ? '-' : ''}
+                                {formatMoney(
+                                  finance.currencySymbol,
+                                  Math.abs(availableAfterSavings),
+                                )}
+                              </Text>
+                            </Text>
+                            <Text style={[styles.heroAvailableSub, { color: colors.inkMuted }]}>
+                              Net {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
+                              {formatMoney(
+                                finance.currencySymbol,
+                                Math.abs(financeSummary.allTimeBalance),
+                              )}{' '}
+                              − Saved {formatMoney(finance.currencySymbol, savingsSummary.totalSaved)}
+                            </Text>
+                          </View>
+                          <ChevronRight size={12} color={colors.inkMuted} strokeWidth={2.4} />
+                        </Pressable>
+                      ) : (
+                        <Pressable
+                          onPress={() => {
+                            haptics.select();
+                            setFinanceTab('plan');
+                            setPlanSubTab('categories');
+                          }}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel="View account balances in Stats"
+                          style={styles.heroWalletLink}
+                        >
+                          <Wallet size={12} color={colors.inkMuted} strokeWidth={2.3} />
+                          {Math.abs(financeSummary.allTimeBalance - financeSummary.net) > 0.005 ? (
+                            <Text style={[styles.heroWalletText, { color: colors.inkMuted }]}>
+                              All-time balance:{' '}
+                              <Text style={{ fontFamily: fonts.extraBold, color: colors.inkSoft }}>
+                                {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
+                                {formatMoney(
+                                  finance.currencySymbol,
+                                  Math.abs(financeSummary.allTimeBalance),
+                                )}
+                              </Text>{' '}
+                              (includes past months)
+                            </Text>
+                          ) : (
+                            <Text style={[styles.heroWalletText, { color: colors.inkMuted }]}>
+                              View accounts
+                            </Text>
+                          )}
+                          <ChevronRight size={12} color={colors.inkMuted} strokeWidth={2.4} />
+                        </Pressable>
+                      )}
                     </View>
-                  </Pressable>
 
-                  <Pressable
-                    onPress={() => jumpToDebtsFilter('i_owe')}
-                    accessibilityRole="button"
-                    accessibilityLabel="View money you owe"
-                    style={[
-                      styles.heroDebtPill,
-                      {
-                        backgroundColor: colors.creamCard,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
+                    {financeSummary.savingsRate !== null ? (
+                      <View
+                        style={[
+                          styles.savingsPill,
+                          {
+                            backgroundColor:
+                              financeSummary.net >= 0 ? colors.sageSoft : colors.dangerSoft,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        {financeSummary.net >= 0 ? (
+                          <TrendingUp size={12} color={sageInk} strokeWidth={2.5} />
+                        ) : (
+                          <TrendingDown size={12} color={dangerInk} strokeWidth={2.5} />
+                        )}
+                        <Text
+                          style={[
+                            styles.savingsPillText,
+                            { color: financeSummary.net >= 0 ? sageInk : dangerInk },
+                          ]}
+                        >
+                          {financeSummary.savingsRate}% saved
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {/* Spacious 2-Column Income | Expense Row */}
+                  <View style={styles.heroStatsRow}>
                     <View
                       style={[
-                        styles.debtPillIconWrap,
-                        { backgroundColor: colors.blushSoft },
+                        styles.heroStatBox,
+                        { backgroundColor: colors.creamDeep, borderColor: colors.border },
                       ]}
                     >
-                      <ArrowUpRight size={12} color={blushInk} strokeWidth={2.7} />
-                    </View>
-                    <View style={styles.debtPillTextCol}>
-                      <Text style={[styles.debtPillLabel, { color: colors.inkMuted }]}>
-                        You owe
-                      </Text>
+                      <View style={styles.heroStatLabelRow}>
+                        <View style={[styles.heroStatDot, { backgroundColor: sageInk }]} />
+                        <Text style={[styles.heroStatLabel, { color: colors.inkMuted }]}>
+                          INCOME
+                        </Text>
+                      </View>
                       <Text
-                        style={[styles.debtPillValue, { color: blushInk }]}
+                        style={[styles.heroStatValue, { color: sageInk }]}
                         numberOfLines={1}
                         adjustsFontSizeToFit
-                        minimumFontScale={0.8}
                       >
-                        {formatMoney(finance.currencySymbol, debtSummary.totalIOwe)}
+                        +{formatMoney(finance.currencySymbol, financeSummary.income)}
                       </Text>
                     </View>
-                  </Pressable>
-                </View>
 
-                {/* Calm Quick Add Expense / Income Pair */}
+                    <View
+                      style={[
+                        styles.heroStatBox,
+                        { backgroundColor: colors.creamDeep, borderColor: colors.border },
+                      ]}
+                    >
+                      <View style={styles.heroStatLabelRow}>
+                        <View style={[styles.heroStatDot, { backgroundColor: blushInk }]} />
+                        <Text style={[styles.heroStatLabel, { color: colors.inkMuted }]}>
+                          EXPENSE
+                        </Text>
+                      </View>
+                      <Text
+                        style={[styles.heroStatValue, { color: blushInk }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        -{formatMoney(finance.currencySymbol, financeSummary.expense)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Slim Tappable Monthly Budget Progress Bar */}
+                  {financeSummary.budgetStatus && overallBudgetTone ? (
+                    <Pressable
+                      onPress={openOverallBudgetModal}
+                      accessibilityRole="button"
+                      accessibilityLabel="Edit monthly budget"
+                      style={[
+                        styles.budgetBarCard,
+                        {
+                          backgroundColor: colors.creamDeep,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.labelRowBetween}>
+                        <Text style={[styles.budgetBarTitle, { color: colors.ink }]}>
+                          Monthly Budget{' '}
+                          <Text style={{ color: overallBudgetTone.ink }}>
+                            • {financeSummary.budgetStatus.pct}%
+                          </Text>
+                        </Text>
+                        <Text
+                          style={[
+                            styles.budgetBarMeta,
+                            { color: overallBudgetTone.ink },
+                          ]}
+                        >
+                          {financeSummary.budgetStatus.isOver
+                            ? `Over ${formatMoney(
+                                finance.currencySymbol,
+                                financeSummary.budgetStatus.spent -
+                                  financeSummary.budgetStatus.budget,
+                              )}`
+                            : `${formatMoney(
+                                finance.currencySymbol,
+                                financeSummary.budgetStatus.remaining,
+                              )} left`}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.progressTrack,
+                          { backgroundColor: colors.creamMuted },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.progressFill,
+                            {
+                              width: `${Math.min(100, Math.max(0, financeSummary.budgetStatus.pct))}%`,
+                              backgroundColor: overallBudgetTone.bar,
+                            },
+                          ]}
+                        />
+                      </View>
+                      <Text style={[styles.budgetBarSub, { color: colors.inkMuted }]}>
+                        {formatMoney(finance.currencySymbol, financeSummary.budgetStatus.spent)} of{' '}
+                        {formatMoney(finance.currencySymbol, financeSummary.budgetStatus.budget)} • Tap to edit
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      onPress={openOverallBudgetModal}
+                      accessibilityRole="button"
+                      accessibilityLabel="Set monthly budget"
+                      style={[
+                        styles.setBudgetBtn,
+                        {
+                          backgroundColor: colors.creamDeep,
+                          borderColor: colors.borderStrong,
+                        },
+                      ]}
+                    >
+                      <SlidersHorizontal size={13} color={peachInk} strokeWidth={2.4} />
+                      <Text style={[styles.setBudgetBtnText, { color: peachInk }]}>
+                        Set monthly budget
+                      </Text>
+                    </Pressable>
+                  )}
+                </SoftCard>
+
+                {/* Compact + Expense | + Income Row */}
                 <View style={styles.quickActionRow}>
                   <Pressable
                     onPress={() => openAddTxModal('expense')}
@@ -2491,7 +2489,7 @@ export default function FinanceAndSplitScreen() {
                       <ArrowUpRight size={14} color={blushInk} strokeWidth={2.7} />
                     </View>
                     <Text style={[styles.quickAddLabel, { color: colors.ink }]}>
-                      Add Expense
+                      + Expense
                     </Text>
                   </Pressable>
 
@@ -2516,36 +2514,12 @@ export default function FinanceAndSplitScreen() {
                       <ArrowDownLeft size={14} color={sageInk} strokeWidth={2.7} />
                     </View>
                     <Text style={[styles.quickAddLabel, { color: colors.ink }]}>
-                      Add Income
+                      + Income
                     </Text>
                   </Pressable>
                 </View>
 
-                {/* Search + Filter Pills */}
-                <View
-                  style={[
-                    styles.searchWrap,
-                    {
-                      backgroundColor: colors.creamCard,
-                      borderColor: colors.borderStrong,
-                    },
-                  ]}
-                >
-                  <Search size={16} color={colors.inkMuted} strokeWidth={2.3} />
-                  <TextInput
-                    value={txSearch}
-                    onChangeText={setTxSearch}
-                    placeholder="Search title, note, category..."
-                    placeholderTextColor={colors.inkMuted}
-                    style={[styles.searchInput, { color: colors.ink }]}
-                  />
-                  {txSearch.length > 0 ? (
-                    <Pressable onPress={() => setTxSearch('')} hitSlop={8}>
-                      <X size={15} color={colors.inkMuted} strokeWidth={2.5} />
-                    </Pressable>
-                  ) : null}
-                </View>
-
+                {/* Compact Filter Row + Search Toggle Icon */}
                 <View style={styles.filterRow}>
                   {(['all', 'income', 'expense'] as const).map((f) => {
                     const active = txFilter === f;
@@ -2591,10 +2565,74 @@ export default function FinanceAndSplitScreen() {
                   })}
                   <View style={styles.flex} />
                   <Text style={[styles.countHint, { color: colors.inkMuted }]}>
-                    {filteredTransactions.length}{' '}
-                    {filteredTransactions.length === 1 ? 'entry' : 'entries'}
+                    {filteredTransactions.length}
                   </Text>
+                  <Pressable
+                    onPress={() => {
+                      haptics.select();
+                      if (showTxSearch) {
+                        setShowTxSearch(false);
+                        setTxSearch('');
+                      } else {
+                        setShowTxSearch(true);
+                      }
+                    }}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={showTxSearch ? 'Close search' : 'Search entries'}
+                    style={[
+                      styles.searchToggleBtn,
+                      {
+                        backgroundColor:
+                          showTxSearch || txSearch.length > 0
+                            ? colors.peachSoft
+                            : colors.creamCard,
+                        borderColor:
+                          showTxSearch || txSearch.length > 0
+                            ? colors.peach
+                            : colors.border,
+                      },
+                    ]}
+                  >
+                    {showTxSearch ? (
+                      <X size={14} color={peachInk} strokeWidth={2.5} />
+                    ) : (
+                      <Search
+                        size={14}
+                        color={txSearch.length > 0 ? peachInk : colors.inkMuted}
+                        strokeWidth={2.4}
+                      />
+                    )}
+                  </Pressable>
                 </View>
+
+                {/* Expandable Search Bar (shown only when toggled open) */}
+                {showTxSearch ? (
+                  <View
+                    style={[
+                      styles.searchWrap,
+                      {
+                        backgroundColor: colors.creamCard,
+                        borderColor: colors.borderStrong,
+                      },
+                    ]}
+                  >
+                    <Search size={16} color={colors.inkMuted} strokeWidth={2.3} />
+                    <TextInput
+                      value={txSearch}
+                      onChangeText={setTxSearch}
+                      placeholder="Search title, note, category..."
+                      placeholderTextColor={colors.inkMuted}
+                      autoFocus
+                      style={[styles.searchInput, { color: colors.ink }]}
+                    />
+                    {txSearch.length > 0 ? (
+                      <Pressable onPress={() => setTxSearch('')} hitSlop={8}>
+                        <X size={15} color={colors.inkMuted} strokeWidth={2.5} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
 
                 {/* Transaction List or Cozy Empty State */}
                 {monthTransactions.length === 0 ? (
@@ -2761,7 +2799,7 @@ export default function FinanceAndSplitScreen() {
                         {formatMoney(finance.currencySymbol, savingsSummary.totalSaved)}
                       </Text>
                       <Text style={[styles.savingsHeroCaption, { color: colors.inkMuted }]}>
-                        Tracked separately — never counts as expense
+                        Set aside from your net balance — never counts as an expense
                       </Text>
                     </View>
                     <View
@@ -2774,6 +2812,82 @@ export default function FinanceAndSplitScreen() {
                       ]}
                     >
                       <PiggyBank size={20} color={sageInk} strokeWidth={2.2} />
+                    </View>
+                  </View>
+
+                  <View style={styles.heroStatsRow}>
+                    <View
+                      style={[
+                        styles.savingsMiniPill,
+                        {
+                          backgroundColor: colors.creamDeep,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.savingsMiniPillLabel, { color: colors.inkMuted }]}>
+                        Net Balance
+                      </Text>
+                      <Text
+                        style={[
+                          styles.savingsMiniPillValue,
+                          {
+                            color:
+                              financeSummary.allTimeBalance < -0.005
+                                ? blushInk
+                                : colors.ink,
+                          },
+                        ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
+                        {formatMoney(
+                          finance.currencySymbol,
+                          Math.abs(financeSummary.allTimeBalance),
+                        )}
+                      </Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.savingsMiniPill,
+                        {
+                          backgroundColor:
+                            availableAfterSavings >= 0
+                              ? colors.sageSoft
+                              : colors.honeySoft,
+                          borderColor:
+                            availableAfterSavings >= 0 ? colors.sage : colors.honey,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.savingsMiniPillLabel,
+                          {
+                            color: availableAfterSavings >= 0 ? sageInk : honeyInk,
+                          },
+                        ]}
+                      >
+                        Available to Save
+                      </Text>
+                      <Text
+                        style={[
+                          styles.savingsMiniPillValue,
+                          {
+                            color: availableAfterSavings >= 0 ? sageInk : honeyInk,
+                          },
+                        ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {availableAfterSavings < -0.005 ? '-' : ''}
+                        {formatMoney(
+                          finance.currencySymbol,
+                          Math.abs(availableAfterSavings),
+                        )}
+                      </Text>
                     </View>
                   </View>
 
@@ -3816,8 +3930,65 @@ export default function FinanceAndSplitScreen() {
               </View>
             ) : null}
 
-            {/* SUB-TAB 3: STATS (ACCOUNTS + CATEGORIES) */}
-            {financeTab === 'categories' ? (
+            {/* SUB-TAB 4: PLAN (STATS | BUDGET | BILLS) */}
+            {financeTab === 'plan' ? (
+              <View style={styles.section}>
+                <View
+                  style={[
+                    styles.segmentBar,
+                    {
+                      backgroundColor: colors.creamMuted,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  {(
+                    [
+                      { id: 'categories', label: 'Stats', Icon: PieChart },
+                      { id: 'budgets', label: 'Budget', Icon: SlidersHorizontal },
+                      { id: 'bills', label: 'Bills', Icon: Repeat },
+                    ] as { id: PlanSubTab; label: string; Icon: typeof PieChart }[]
+                  ).map(({ id, label, Icon }) => {
+                    const active = planSubTab === id;
+                    return (
+                      <Pressable
+                        key={id}
+                        onPress={() => {
+                          haptics.select();
+                          setPlanSubTab(id);
+                        }}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: active }}
+                        accessibilityLabel={label}
+                        style={[
+                          styles.segmentItem,
+                          active && {
+                            backgroundColor: colors.creamCard,
+                            borderColor: colors.borderStrong,
+                            borderWidth: 1.5,
+                          },
+                        ]}
+                      >
+                        <Icon
+                          size={14}
+                          color={active ? peachInk : colors.inkMuted}
+                          strokeWidth={active ? 2.4 : 2.1}
+                        />
+                        <Text
+                          style={[
+                            styles.segmentLabel,
+                            { color: active ? colors.ink : colors.inkMuted },
+                          ]}
+                        >
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+            {/* PLAN → STATS (ACCOUNTS + CATEGORIES) */}
+            {planSubTab === 'categories' ? (
               <View style={styles.section}>
                 <View style={styles.labelRowBetween}>
                   <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
@@ -4128,8 +4299,8 @@ export default function FinanceAndSplitScreen() {
               </View>
             ) : null}
 
-            {/* SUB-TAB 4: BUDGETS */}
-            {financeTab === 'budgets' ? (
+            {/* PLAN → BUDGETS */}
+            {planSubTab === 'budgets' ? (
               <View style={styles.section}>
                 <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
                   OVERALL MONTHLY BUDGET
@@ -4331,8 +4502,8 @@ export default function FinanceAndSplitScreen() {
               </View>
             ) : null}
 
-            {/* SUB-TAB 5: RECURRING BILLS */}
-            {financeTab === 'bills' ? (
+            {/* PLAN → RECURRING BILLS */}
+            {planSubTab === 'bills' ? (
               <View style={styles.section}>
                 <TactileButton
                   label="Add Recurring Bill"
@@ -4459,6 +4630,8 @@ export default function FinanceAndSplitScreen() {
                     })}
                   </View>
                 )}
+              </View>
+            ) : null}
               </View>
             ) : null}
           </>
@@ -7029,6 +7202,28 @@ export default function FinanceAndSplitScreen() {
                     },
                   ]}
                 />
+                {depositExceedsAvailable ? (
+                  <View
+                    style={[
+                      styles.depositHintBox,
+                      {
+                        backgroundColor: colors.honeySoft,
+                        borderColor: colors.honey,
+                      },
+                    ]}
+                  >
+                    <AlertCircle size={14} color={honeyInk} strokeWidth={2.3} />
+                    <Text style={[styles.depositHintText, { color: honeyInk }]}>
+                      Exceeds net available balance (
+                      {availableAfterSavings < -0.005 ? '-' : ''}
+                      {formatMoney(
+                        finance.currencySymbol,
+                        Math.abs(availableAfterSavings),
+                      )}
+                      ) — still allowed if using external savings
+                    </Text>
+                  </View>
+                ) : null}
               </View>
 
               <View style={styles.fieldGroup}>
@@ -8195,6 +8390,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
+  heroAvailableTextCol: {
+    flexShrink: 1,
+    gap: 1,
+  },
+  heroAvailableSub: {
+    fontFamily: fonts.semiBold,
+    fontSize: 10.5,
+    fontVariant: ['tabular-nums'],
+  },
   savingsPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -8388,23 +8592,24 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
 
-  // --- 6-Item Equal Icon Finance Tab Bar ---
+  // --- Spacious 4-Tab Top-Level Finance Bar ---
   financeTabBar: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: radii.lg,
     borderWidth: 1.5,
     padding: 4,
-    gap: 2,
+    gap: 4,
   },
   financeTabItem: {
     flex: 1,
+    minHeight: 54,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-    paddingVertical: 7,
-    paddingHorizontal: 1,
-    borderRadius: radii.sm + 2,
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: radii.md,
     borderWidth: 1,
     borderColor: 'transparent',
   },
@@ -8412,22 +8617,22 @@ const styles = StyleSheet.create({
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 20,
-    height: 19,
+    width: 24,
+    height: 20,
   },
   financeTabDot: {
     position: 'absolute',
     top: -1,
-    right: -2,
-    width: 7,
-    height: 7,
+    right: -1,
+    width: 8,
+    height: 8,
     borderRadius: 4,
     borderWidth: 1.5,
   },
   financeTabLabel: {
     fontFamily: fonts.extraBold,
-    fontSize: 9.5,
-    letterSpacing: -0.2,
+    fontSize: 12,
+    letterSpacing: -0.1,
   },
 
   // --- Dedicated Savings Goals ---
@@ -8737,6 +8942,31 @@ const styles = StyleSheet.create({
   countHint: {
     fontFamily: fonts.bold,
     fontSize: 11.5,
+    fontVariant: ['tabular-nums'],
+  },
+  searchToggleBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  depositHintBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    marginTop: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderRadius: radii.md,
+    borderWidth: 1,
+  },
+  depositHintText: {
+    flex: 1,
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   emptyIconSmall: {
     width: 60,

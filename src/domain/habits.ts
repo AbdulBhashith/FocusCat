@@ -14,7 +14,10 @@ import { parseDayKey, shiftDayKey } from './notes';
 
 export const SALAH_PRAYER_REWARD = 2;
 export const SALAH_ALL_FIVE_BONUS = 5;
-export const HABIT_DAILY_REWARD = 3;
+export const HABIT_DAY_MIN_REWARD = 3;
+export const HABIT_DAY_MAX_REWARD = 10;
+/** @deprecated Alias for HABIT_DAY_MIN_REWARD; habit rewards now settle next-day only (min 3 / max 10 per day). */
+export const HABIT_DAILY_REWARD = HABIT_DAY_MIN_REWARD;
 export const HABIT_STREAK_MILESTONES: readonly { days: number; fish: number }[] = [
   { days: 7, fish: 10 },
   { days: 30, fish: 25 },
@@ -136,6 +139,14 @@ export interface HabitRewardOutcome {
   completed: boolean;
   fishAwarded: number;
   milestone?: number;
+  updatedRewardedKeys: Record<string, true>;
+}
+
+export interface HabitSettlementResult {
+  fishAwarded: number;
+  dayFish: number;
+  milestoneFish: number;
+  settledDays: string[];
   updatedRewardedKeys: Record<string, true>;
 }
 
@@ -468,6 +479,97 @@ export function computeTodayHabitsSummary(
 // Idempotent Fish Reward Engine
 // ---------------------------------------------------------------------------
 
+/**
+ * Counts distinct habits completed on a given dayKey.
+ */
+export function countCompletedHabitsOnDay(
+  habits: readonly HabitItem[],
+  dayKey: string,
+): number {
+  const seen = new Set<string>();
+  for (const habit of habits) {
+    if (!seen.has(habit.id) && habit.completedDayKeys.includes(dayKey)) {
+      seen.add(habit.id);
+    }
+  }
+  return seen.size;
+}
+
+/**
+ * Estimates the next-day habit fish reward for a given number of completed habits.
+ * Returns 0 when no habits are completed; otherwise strictly clamped to [3, 10].
+ */
+export function computeDayHabitRewardEstimate(completedCount: number): number {
+  if (!Number.isFinite(completedCount) || completedCount <= 0) {
+    return 0;
+  }
+  return Math.min(
+    HABIT_DAY_MAX_REWARD,
+    Math.max(HABIT_DAY_MIN_REWARD, completedCount + 2),
+  );
+}
+
+/**
+ * Settles completed habit days strictly before `todayDayKey` and streak milestones
+ * evaluated as of yesterday (`shiftDayKey(todayDayKey, -1)`).
+ * Fully idempotent via `rewardedKeys`.
+ */
+export function settlePendingHabitRewards(
+  habits: readonly HabitItem[],
+  todayDayKey: string,
+  rewardedKeys: Record<string, true>,
+): HabitSettlementResult {
+  const pendingDaySet = new Set<string>();
+  for (const habit of habits) {
+    for (const dayKey of habit.completedDayKeys) {
+      if (dayKey < todayDayKey && !rewardedKeys[`habit-day:${dayKey}`]) {
+        pendingDaySet.add(dayKey);
+      }
+    }
+  }
+
+  const pendingDays = Array.from(pendingDaySet).sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+
+  const nextKeys: Record<string, true> = { ...rewardedKeys };
+  const settledDays: string[] = [];
+  let dayFish = 0;
+
+  for (const dayKey of pendingDays) {
+    const completedCount = countCompletedHabitsOnDay(habits, dayKey);
+    const reward = computeDayHabitRewardEstimate(completedCount);
+    if (reward > 0) {
+      dayFish += reward;
+      settledDays.push(dayKey);
+      nextKeys[`habit-day:${dayKey}`] = true;
+    }
+  }
+
+  const yesterdayDayKey = shiftDayKey(todayDayKey, -1);
+  let milestoneFish = 0;
+  for (const habit of habits) {
+    const streak = computeHabitStreak(habit, yesterdayDayKey);
+    for (const entry of HABIT_STREAK_MILESTONES) {
+      const milestoneKey = `${habit.id}:streak:${entry.days}`;
+      if (streak >= entry.days && !nextKeys[milestoneKey]) {
+        nextKeys[milestoneKey] = true;
+        milestoneFish += entry.fish;
+      }
+    }
+  }
+
+  const fishAwarded = dayFish + milestoneFish;
+  return {
+    fishAwarded,
+    dayFish,
+    milestoneFish,
+    settledDays,
+    updatedRewardedKeys: fishAwarded > 0 ? nextKeys : rewardedKeys,
+  };
+}
+
+/** @deprecated Use settlePendingHabitRewards for next-day idempotent settlement. */
 export function computeHabitReward(
   habit: HabitItem,
   dayKey: string,

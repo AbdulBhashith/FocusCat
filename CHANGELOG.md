@@ -2,6 +2,13 @@
 
 All notable changes to **FocusCat** are documented in this file.
 
+## [1.11.0] - 2027-01-01
+### Changed & Fixed
+- **Savings Linked to Net Balance:** Finance Hero Card now shows **`Available (after Savings) = Net Balance − Total Saved`** when savings exist (without ever counting savings as a monthly expense or budget spend). Savings Hero Card displays **`Total Saved`**, **`Net Balance`**, and **`Available to Save`**.
+- **Next-Day Capped Habit Fish Rewards (`3–10 fish/day`):** Removed instant same-day fish awarding so reverting/toggling habits today can never exploit or desync fish. Completed habits settle automatically the **next day**, strictly **min `3` to max `10` fish per day** even with many habits (plus one-time streak milestones).
+- **De-cluttered 4-Tab Finance Layout:** Consolidated 6 squeezed icon tabs into 4 spacious, thumb-friendly tabs (`Entries`, `Savings`, `Debts`, `Plan` → `Stats | Budget | Bills`) and made search collapsible in `Entries` to eliminate vertical clutter.
+- **CI/CD Quality Gate Basics:** Added `typecheck`, `test:coverage`, and `check` npm scripts, automated version alignment checks across `app.json` / `package.json` / `package-lock.json`, and Markdown **GitHub Step Summaries** (test output, bundle size, APK artifact & SHA-256).
+
 ## [1.10.0] - 2027-01-01
 ### Added
 - **Dedicated Savings Section (Separate from Expenses):** New **`Savings`** tab inside Finance with **Savings Goals**, progress bars, starter templates (`Emergency Fund`, `New Phone`, `Travel`, `Gold`), deposit/withdraw history, and monthly deposit totals — strictly isolated from monthly Expense & Budget totals.

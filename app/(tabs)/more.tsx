@@ -223,8 +223,8 @@ export default function LifeHubScreen() {
               <Text style={[styles.rowTitle, { color: colors.ink }]}>Habit Tracker</Text>
               <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
                 {habits.length === 0
-                  ? 'Build daily streaks & earn bonus fish'
-                  : `${habitSummary.completedToday}/${habitSummary.scheduledToday} done today • +3 fish each`}
+                  ? 'Build daily streaks • 3–10 fish next day'
+                  : `${habitSummary.completedToday}/${habitSummary.scheduledToday} done today • settled next day`}
               </Text>
             </View>
             <View style={[styles.countChip, { backgroundColor: colors.honeySoft }]}>

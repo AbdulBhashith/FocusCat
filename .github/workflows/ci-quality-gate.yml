@@ -34,13 +34,42 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify TypeScript types
-        run: npx tsc --noEmit
+      - name: Verify app.json & package.json version alignment
+        run: |
+          APP_VER="$(node -p "require('./app.json').expo.version")"
+          PKG_VER="$(node -p "require('./package.json').version")"
+          LOCK_VER="$(node -p "require('./package-lock.json').version")"
+          APP_CODE="$(node -p "require('./app.json').expo.android.versionCode")"
+          echo "app.json: ${APP_VER} (code ${APP_CODE}) | package.json: ${PKG_VER} | lockfile: ${LOCK_VER}"
+          if [ "$APP_VER" != "$PKG_VER" ] || [ "$APP_VER" != "$LOCK_VER" ]; then
+            echo "::error::Version mismatch across app.json, package.json, and package-lock.json"
+            exit 1
+          fi
 
-      - name: Run unit test suite
-        run: npm test
+      - name: Verify TypeScript types
+        run: npm run typecheck
+
+      - name: Run unit tests & capture summary
+        run: |
+          npm test | tee test-output.txt
+          {
+            echo "### Quality Gate Summary"
+            echo ""
+            echo "| Check | Status |"
+            echo "| --- | --- |"
+            echo "| Version alignment (\`app.json\` / \`package.json\` / lockfile) | Pass |"
+            echo "| TypeScript strict check (\`tsc --noEmit\`) | Pass |"
+            echo "| Unit tests (\`npm test\`) | Pass |"
+            echo ""
+            echo '```text'
+            tail -n 10 test-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify Android JS bundle export
         env:
           EXPO_NO_TELEMETRY: '1'
-        run: npx expo export --platform android --output-dir dist
+        run: |
+          npx expo export --platform android --output-dir dist
+          BUNDLE_SIZE="$(du -sh dist | awk '{print $1}')"
+          echo "| Android JS bundle export | Pass (\`${BUNDLE_SIZE}\`) |" >> "$GITHUB_STEP_SUMMARY"

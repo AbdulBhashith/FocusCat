@@ -58,10 +58,12 @@ import {
   type UpdateSavingsGoalPatch,
 } from '@/domain/finance';
 import {
-  computeHabitReward,
+  computeDayHabitRewardEstimate,
   computeSalahReward,
+  countCompletedHabitsOnDay,
   createHabit as createHabitDomain,
   deleteHabit as deleteHabitDomain,
+  settlePendingHabitRewards,
   toggleHabitForDay,
   updateHabit as updateHabitDomain,
   type CreateHabitInput,
@@ -177,13 +179,20 @@ export interface LifeContextValue {
   habits: HabitItem[];
   salahRewardedKeys: Record<string, true>;
   habitRewardedKeys: Record<string, true>;
+  pendingTodayHabitFish: number;
   addHabit: (input: CreateHabitInput) => HabitItem | null;
   updateHabit: (habitId: string, patch: UpdateHabitPatch) => void;
   deleteHabit: (habitId: string) => void;
   toggleHabitCompletion: (
     habitId: string,
     dayKey: string,
-  ) => { completed: boolean; fishAwarded: number; milestone?: number };
+  ) => { completed: boolean; estimatedDayFish: number; dayKey: string };
+  claimPendingHabitRewards: () => {
+    fishAwarded: number;
+    dayFish: number;
+    milestoneFish: number;
+    settledDays: string[];
+  };
 
   // Split: Friends & Trips
   trips: SplitTrip[];
@@ -643,34 +652,62 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     (
       habitId: string,
       dayKey: string,
-    ): { completed: boolean; fishAwarded: number; milestone?: number } => {
+    ): { completed: boolean; estimatedDayFish: number; dayKey: string } => {
       const prev = stateRef.current;
       const toggled = toggleHabitForDay(prev.habits, habitId, dayKey);
       if (!toggled.habit) {
-        return { completed: false, fishAwarded: 0 };
+        return {
+          completed: false,
+          estimatedDayFish: computeDayHabitRewardEstimate(
+            countCompletedHabitsOnDay(prev.habits, dayKey),
+          ),
+          dayKey,
+        };
       }
-      const reward = computeHabitReward(
-        toggled.habit,
-        dayKey,
-        toggled.completed,
-        todayDayKey,
-        prev.habitRewardedKeys,
-      );
       const nextState: LifeState = {
         ...prev,
         habits: toggled.habits,
-        habitRewardedKeys: reward.updatedRewardedKeys,
       };
       stateRef.current = nextState;
       setState(nextState);
       return {
-        completed: reward.completed,
-        fishAwarded: reward.fishAwarded,
-        ...(reward.milestone !== undefined ? { milestone: reward.milestone } : {}),
+        completed: toggled.completed,
+        estimatedDayFish: computeDayHabitRewardEstimate(
+          countCompletedHabitsOnDay(toggled.habits, dayKey),
+        ),
+        dayKey,
       };
     },
-    [todayDayKey],
+    [],
   );
+
+  const claimPendingHabitRewards = useCallback((): {
+    fishAwarded: number;
+    dayFish: number;
+    milestoneFish: number;
+    settledDays: string[];
+  } => {
+    const prev = stateRef.current;
+    const result = settlePendingHabitRewards(
+      prev.habits,
+      todayDayKey,
+      prev.habitRewardedKeys,
+    );
+    if (result.fishAwarded > 0) {
+      const nextState: LifeState = {
+        ...prev,
+        habitRewardedKeys: result.updatedRewardedKeys,
+      };
+      stateRef.current = nextState;
+      setState(nextState);
+    }
+    return {
+      fishAwarded: result.fishAwarded,
+      dayFish: result.dayFish,
+      milestoneFish: result.milestoneFish,
+      settledDays: result.settledDays,
+    };
+  }, [todayDayKey]);
 
   const togglePrayerSunnah = useCallback(
     (dayKey: string, prayer: PrayerName) => {
@@ -1009,6 +1046,9 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     const currentYearMonth = todayDayKey.slice(0, 7);
     const monthlyFastCount = getMonthlyFastCount(state.fastingByDay, currentYearMonth);
     const totalFastCount = getTotalFastCount(state.fastingByDay);
+    const pendingTodayHabitFish = computeDayHabitRewardEstimate(
+      countCompletedHabitsOnDay(state.habits, todayDayKey),
+    );
 
     return {
       hydrated,
@@ -1051,10 +1091,12 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
       habits: state.habits,
       salahRewardedKeys: state.salahRewardedKeys,
       habitRewardedKeys: state.habitRewardedKeys,
+      pendingTodayHabitFish,
       addHabit,
       updateHabit,
       deleteHabit,
       toggleHabitCompletion,
+      claimPendingHabitRewards,
 
       trips: state.trips,
       createTrip,
@@ -1113,6 +1155,7 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     updateHabit,
     deleteHabit,
     toggleHabitCompletion,
+    claimPendingHabitRewards,
     createTrip,
     deleteTrip,
     addTripMember,
