@@ -175,6 +175,16 @@ export interface PendingCelebration {
   sentToGarden: boolean;
 }
 
+export interface LifeModulesConfig {
+  enabled: boolean;
+  notes: boolean;
+  todos: boolean;
+  reminders: boolean;
+  habits: boolean;
+  deen: boolean;
+  finance: boolean;
+}
+
 export interface FocusCatState {
   version: number;
   fish: number;
@@ -199,6 +209,7 @@ export interface FocusCatState {
   userName: string;
   avatarId: AvatarId;
   onboardingCompleted: boolean;
+  lifeModules: LifeModulesConfig;
 }
 
 export interface ActionResult<T = FocusCatState> {

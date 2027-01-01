@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 
-import { useTheme } from '@/store/FocusCatContext';
+import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { fonts, radii } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
@@ -24,9 +24,11 @@ export interface CozyTabBarProps {
 }
 
 export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBarProps) {
+  const { state: appState } = useFocusCat();
   const { colors, isNight } = useTheme();
   const bottomPad = Math.max(insets.bottom, 10);
   const activeRouteName = state.routes[state.index]?.name;
+  const showLifeTab = appState.lifeModules.enabled;
 
   const tabs = [
     {
@@ -88,7 +90,9 @@ export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBar
           },
         ]}
       >
-        {tabs.map((tab) => {
+        {tabs
+          .filter((tab) => tab.name !== 'more' || showLifeTab)
+          .map((tab) => {
           const route = state.routes.find((r) => r.name === tab.name);
           const isFocused = activeRouteName === tab.name;
           const tint = isFocused ? tab.color : colors.inkMuted;

@@ -1,6 +1,6 @@
 import { CAT_MAP, SHOP_MAP, STATE_VERSION } from './catalog';
-import { createInitialState, createOwnedCat } from './economy';
-import type { AppearanceMode, AvatarId, CatId, FocusCatState, FoodId, OwnedCatState, ShopItemId, ThemeId } from './types';
+import { createInitialState, createOwnedCat, DEFAULT_LIFE_MODULES } from './economy';
+import type { AppearanceMode, AvatarId, CatId, FocusCatState, FoodId, LifeModulesConfig, OwnedCatState, ShopItemId, ThemeId } from './types';
 
 const VALID_THEMES: readonly ThemeId[] = ['warm-oat', 'matcha', 'sakura', 'blueberry'];
 const VALID_APPEARANCES: readonly AppearanceMode[] = ['day', 'night'];
@@ -155,6 +155,39 @@ export function deserializeState(
         typeof parsed.onboardingCompleted === 'boolean'
           ? parsed.onboardingCompleted
           : Boolean(typeof parsed.userName === 'string' && parsed.userName.trim().length > 0),
+      lifeModules:
+        parsed.lifeModules && typeof parsed.lifeModules === 'object'
+          ? {
+              enabled:
+                typeof (parsed.lifeModules as Partial<LifeModulesConfig>).enabled === 'boolean'
+                  ? Boolean((parsed.lifeModules as Partial<LifeModulesConfig>).enabled)
+                  : DEFAULT_LIFE_MODULES.enabled,
+              notes:
+                typeof (parsed.lifeModules as Partial<LifeModulesConfig>).notes === 'boolean'
+                  ? Boolean((parsed.lifeModules as Partial<LifeModulesConfig>).notes)
+                  : DEFAULT_LIFE_MODULES.notes,
+              todos:
+                typeof (parsed.lifeModules as Partial<LifeModulesConfig>).todos === 'boolean'
+                  ? Boolean((parsed.lifeModules as Partial<LifeModulesConfig>).todos)
+                  : DEFAULT_LIFE_MODULES.todos,
+              reminders:
+                typeof (parsed.lifeModules as Partial<LifeModulesConfig>).reminders === 'boolean'
+                  ? Boolean((parsed.lifeModules as Partial<LifeModulesConfig>).reminders)
+                  : DEFAULT_LIFE_MODULES.reminders,
+              habits:
+                typeof (parsed.lifeModules as Partial<LifeModulesConfig>).habits === 'boolean'
+                  ? Boolean((parsed.lifeModules as Partial<LifeModulesConfig>).habits)
+                  : DEFAULT_LIFE_MODULES.habits,
+              deen:
+                typeof (parsed.lifeModules as Partial<LifeModulesConfig>).deen === 'boolean'
+                  ? Boolean((parsed.lifeModules as Partial<LifeModulesConfig>).deen)
+                  : DEFAULT_LIFE_MODULES.deen,
+              finance:
+                typeof (parsed.lifeModules as Partial<LifeModulesConfig>).finance === 'boolean'
+                  ? Boolean((parsed.lifeModules as Partial<LifeModulesConfig>).finance)
+                  : DEFAULT_LIFE_MODULES.finance,
+            }
+          : { ...DEFAULT_LIFE_MODULES },
     };
   } catch {
     return fallback;

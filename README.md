@@ -80,7 +80,7 @@
 | **Notes & Plan** | Google Keep–style pastel notes (2-col grid/list, inline checklists, pin, search, labels), prioritized To-Do list with one-tap **Focus** handoff, and recurring birthday/anniversary/event countdowns. |
 | **Habit Tracker** | Dedicated offline habit tracker with `Daily \| Weekly` views, custom frequencies (`Daily`, `Weekdays`, `Weekends`, `Custom`), per-habit streaks & best streaks, starter quick-add chips, and **next-day settled fish rewards** (strictly **`3–10 fish/day`** even with many habits — prevents same-day toggle farming; plus `7d +10 / 30d +25 / 100d +50` milestones). |
 | **Daily Deen** | Collapsible daily Quran verse / Hadith (20 Quran verses + 15 authentic Hadiths, shuffle, bookmark & share), **Salah** tracker with **`Daily \| Weekly \| Monthly`** switcher, zero-scroll 5-prayer card (`On-time \| Late \| Qada \| Sunnah` + automatic **Friday `Jumu'ah`** label + idempotent **`+2 fish/prayer` & `+5` All-5 bonus**), and simplified one-tap **Fasting** tracker with color-coded monthly calendars. |
-| **Finance & Split** | Calm, theme-harmonious **4-tab** personal finance manager (`Entries`, `Savings`, `Debts`, `Plan` → `Stats \| Budget \| Bills`), **Savings calculated from Net Balance** (`Available = Net − Saved`, never clashes with Expenses!), collapsible search, **auto-synced IOUs (`Owed to Me` / `I Owe`)** with confirmation before marking paid, **auto-logged Recurring Bills** (including **Loan / EMI**), shareable reports, and multi-trip **Split with Friends** with a searchable vertical **Trip Picker modal**. |
+| **Finance & Split** | Calm, theme-harmonious **4-tab** personal finance manager (`Entries`, `Savings`, `Debts`, `Plan` → `Stats \| Budget \| Bills`). Main **`NET BALANCE`** subtracts savings deposits directly (`Income − Expense − Saved this month`) while keeping **Expenses & Budgets** completely untouched! Includes collapsible search, **auto-synced IOUs (`Owed to Me` / `I Owe`)** with confirmation before marking paid, **auto-logged Recurring Bills** (including **Loan / EMI**), shareable reports, and multi-trip **Split with Friends**. |
 
 ---
 
@@ -185,6 +185,7 @@ Finance & Trip Split screens include one-tap **Share** buttons for plain-text su
 
 | Version | Highlights |
 | --- | --- |
+| **`v1.12.0`** | **Savings directly deduct from the main `NET BALANCE` headline** (keeping Expenses untouched), **Life Tab & per-module On/Off toggles** in Settings (pure Focus & Cats mode!) |
 | **`v1.11.0`** | **Savings linked to Net Balance** (`Available = Net − Saved`, separate from expenses), **next-day capped Habit fish rewards (`3–10/day`)**, cleaner **4-tab Finance UX**, stricter CI quality gates & Step Summaries |
 | **`v1.10.0`** | Dedicated **Savings Goals** (never clashes with expenses), **`Loan / EMI`** category for Recurring Bills & Entries, **"Are you sure?"** confirmation on `Mark Paid`, live GitHub download badges & traffic tracking guide |
 | **`v1.9.0`** | Compact Cat Garden layout, dedicated **Habit Tracker** with streaks & starter chips, idempotent **fish rewards** for Daily Salah (`+2` each, `+5` for 5/5) & Habits (`+3` each + streak milestones) |

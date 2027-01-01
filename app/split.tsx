@@ -586,6 +586,9 @@ export default function FinanceAndSplitScreen() {
   const availableAfterSavings = roundMoney(
     financeSummary.allTimeBalance - savingsSummary.totalSaved,
   );
+  const monthlyNetAfterSavings = roundMoney(
+    financeSummary.net - savingsSummary.netThisMonth,
+  );
   const savingsMoveParsedAmount = roundMoney(parseAmountInput(savingsMoveAmount));
   const depositExceedsAvailable =
     savingsMoveKind === 'deposit' &&
@@ -2225,16 +2228,22 @@ export default function FinanceAndSplitScreen() {
                   <View style={styles.heroTopRow}>
                     <View style={styles.flex}>
                       <Text style={[styles.heroEyebrow, { color: colors.inkMuted }]}>
-                        BALANCE • {formatShortMonthFromYM(activeMonth).toUpperCase()}
+                        NET BALANCE • {formatShortMonthFromYM(activeMonth).toUpperCase()}
                       </Text>
                       <Text
-                        style={[styles.heroBigValue, { color: colors.ink }]}
+                        style={[
+                          styles.heroBigValue,
+                          {
+                            color:
+                              monthlyNetAfterSavings < -0.005 ? dangerInk : colors.ink,
+                          },
+                        ]}
                         numberOfLines={1}
                         adjustsFontSizeToFit
                       >
-                        {formatSignedMoney(finance.currencySymbol, financeSummary.net)}
+                        {formatSignedMoney(finance.currencySymbol, monthlyNetAfterSavings)}
                       </Text>
-                      {savingsSummary.totalSaved > 0 ? (
+                      {savingsSummary.totalSaved > 0 || Math.abs(savingsSummary.netThisMonth) > 0.005 ? (
                         <Pressable
                           onPress={() => {
                             haptics.select();
@@ -2252,28 +2261,29 @@ export default function FinanceAndSplitScreen() {
                           />
                           <View style={styles.heroAvailableTextCol}>
                             <Text style={[styles.heroWalletText, { color: colors.inkMuted }]}>
-                              Available (after Savings):{' '}
-                              <Text
-                                style={{
-                                  fontFamily: fonts.extraBold,
-                                  color: availableAfterSavings >= 0 ? sageInk : honeyInk,
-                                }}
-                              >
-                                {availableAfterSavings < -0.005 ? '-' : ''}
-                                {formatMoney(
-                                  finance.currencySymbol,
-                                  Math.abs(availableAfterSavings),
-                                )}
+                              {Math.abs(savingsSummary.netThisMonth) > 0.005
+                                ? `Cashflow ${formatSignedMoney(finance.currencySymbol, financeSummary.net)} ${
+                                    savingsSummary.netThisMonth > 0 ? '− Saved' : '+ Withdrawn'
+                                  } ${formatMoney(finance.currencySymbol, Math.abs(savingsSummary.netThisMonth))}`
+                                : `Total saved: ${formatMoney(finance.currencySymbol, savingsSummary.totalSaved)}`}
+                            </Text>
+                            {Math.abs(availableAfterSavings - monthlyNetAfterSavings) > 0.005 ? (
+                              <Text style={[styles.heroAvailableSub, { color: colors.inkMuted }]}>
+                                All-time net (after savings):{' '}
+                                <Text
+                                  style={{
+                                    fontFamily: fonts.extraBold,
+                                    color: availableAfterSavings >= 0 ? sageInk : honeyInk,
+                                  }}
+                                >
+                                  {availableAfterSavings < -0.005 ? '-' : ''}
+                                  {formatMoney(
+                                    finance.currencySymbol,
+                                    Math.abs(availableAfterSavings),
+                                  )}
+                                </Text>
                               </Text>
-                            </Text>
-                            <Text style={[styles.heroAvailableSub, { color: colors.inkMuted }]}>
-                              Net {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
-                              {formatMoney(
-                                finance.currencySymbol,
-                                Math.abs(financeSummary.allTimeBalance),
-                              )}{' '}
-                              − Saved {formatMoney(finance.currencySymbol, savingsSummary.totalSaved)}
-                            </Text>
+                            ) : null}
                           </View>
                           <ChevronRight size={12} color={colors.inkMuted} strokeWidth={2.4} />
                         </Pressable>

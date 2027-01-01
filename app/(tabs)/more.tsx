@@ -7,12 +7,13 @@ import {
   ChevronRight,
   Flame,
   Moon,
+  Settings,
   ShieldCheck,
   StickyNote,
   Users,
   Wallet,
 } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -34,6 +35,16 @@ export default function LifeHubScreen() {
   const { colors, isNight } = useTheme();
   const { state: focusState, setUserName, setAvatarId } = useFocusCat();
   const [profileOpen, setProfileOpen] = useState(false);
+  const lm = focusState.lifeModules;
+
+  useEffect(() => {
+    if (!lm.enabled) {
+      router.replace('/(tabs)');
+    }
+  }, [lm.enabled, router]);
+
+  const anyModuleEnabled =
+    lm.notes || lm.todos || lm.reminders || lm.habits || lm.deen || lm.finance;
   const {
     notes,
     todos,
@@ -132,177 +143,203 @@ export default function LifeHubScreen() {
         </View>
 
         {/* Daily Reflection Preview */}
-        <Pressable onPress={() => navigate('/deen')}>
-          <SoftCard
-            tint={colors.sageSoft}
-            borderColor={colors.sage}
-            lipColor={colors.sageDark}
-            lipHeight={4}
-            contentStyle={styles.reflectionCard}
-          >
-            <View style={styles.reflectionTop}>
-              <View style={[styles.kindPill, { backgroundColor: colors.creamCard }]}>
-                <BookOpen size={12} color={isNight ? colors.sage : colors.sageDark} />
-                <Text style={[styles.kindText, { color: isNight ? colors.sage : colors.sageDark }]}>
-                  {dailyReflection.kind === 'quran' ? 'DAILY QURAN VERSE' : 'DAILY HADITH'}
-                </Text>
+        {lm.deen ? (
+          <Pressable onPress={() => navigate('/deen')}>
+            <SoftCard
+              tint={colors.sageSoft}
+              borderColor={colors.sage}
+              lipColor={colors.sageDark}
+              lipHeight={4}
+              contentStyle={styles.reflectionCard}
+            >
+              <View style={styles.reflectionTop}>
+                <View style={[styles.kindPill, { backgroundColor: colors.creamCard }]}>
+                  <BookOpen size={12} color={isNight ? colors.sage : colors.sageDark} />
+                  <Text style={[styles.kindText, { color: isNight ? colors.sage : colors.sageDark }]}>
+                    {dailyReflection.kind === 'quran' ? 'DAILY QURAN VERSE' : 'DAILY HADITH'}
+                  </Text>
+                </View>
+                <ChevronRight size={17} color={isNight ? colors.sage : colors.sageDark} />
               </View>
-              <ChevronRight size={17} color={isNight ? colors.sage : colors.sageDark} />
-            </View>
-            <Text style={[styles.reflectionQuote, { color: colors.ink }]} numberOfLines={3}>
-              “{dailyReflection.text}”
-            </Text>
-            <Text style={[styles.reflectionRef, { color: colors.inkSoft }]}>
-              — {dailyReflection.reference}
-            </Text>
-          </SoftCard>
-        </Pressable>
+              <Text style={[styles.reflectionQuote, { color: colors.ink }]} numberOfLines={3}>
+                “{dailyReflection.text}”
+              </Text>
+              <Text style={[styles.reflectionRef, { color: colors.inkSoft }]}>
+                — {dailyReflection.reference}
+              </Text>
+            </SoftCard>
+          </Pressable>
+        ) : null}
 
         {/* Quick Life Tiles */}
-        <View style={styles.grid}>
-          <Pressable style={styles.gridCell} onPress={() => navigate('/notes', 'notes')}>
-            <SoftCard contentStyle={styles.tileContent} lipHeight={4}>
-              <View style={[styles.iconCircle, { backgroundColor: colors.honeySoft }]}>
-                <StickyNote size={22} color={isNight ? colors.honey : colors.honeyDark} strokeWidth={2.3} />
-              </View>
-              <Text style={[styles.tileTitle, { color: colors.ink }]}>Keep Notes</Text>
-              <Text style={[styles.tileMeta, { color: colors.inkMuted }]}>
-                {notes.length} {notes.length === 1 ? 'note' : 'notes'}
-                {pinnedNotes > 0 ? ` • ${pinnedNotes} pinned` : ''}
-              </Text>
-            </SoftCard>
-          </Pressable>
+        {lm.notes || lm.todos ? (
+          <View style={styles.grid}>
+            {lm.notes ? (
+              <Pressable style={styles.gridCell} onPress={() => navigate('/notes', 'notes')}>
+                <SoftCard contentStyle={styles.tileContent} lipHeight={4}>
+                  <View style={[styles.iconCircle, { backgroundColor: colors.honeySoft }]}>
+                    <StickyNote size={22} color={isNight ? colors.honey : colors.honeyDark} strokeWidth={2.3} />
+                  </View>
+                  <Text style={[styles.tileTitle, { color: colors.ink }]}>Keep Notes</Text>
+                  <Text style={[styles.tileMeta, { color: colors.inkMuted }]}>
+                    {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+                    {pinnedNotes > 0 ? ` • ${pinnedNotes} pinned` : ''}
+                  </Text>
+                </SoftCard>
+              </Pressable>
+            ) : null}
 
-          <Pressable style={styles.gridCell} onPress={() => navigate('/notes', 'todos')}>
-            <SoftCard contentStyle={styles.tileContent} lipHeight={4}>
-              <View style={[styles.iconCircle, { backgroundColor: colors.skySoft }]}>
-                <CheckSquare size={22} color={isNight ? colors.sky : colors.skyDark} strokeWidth={2.3} />
-              </View>
-              <Text style={[styles.tileTitle, { color: colors.ink }]}>To-Do List</Text>
-              <Text style={[styles.tileMeta, { color: colors.inkMuted }]}>
-                {openTodos === 0 ? 'All caught up' : `${openTodos} active ${openTodos === 1 ? 'task' : 'tasks'}`}
-              </Text>
-            </SoftCard>
-          </Pressable>
-        </View>
+            {lm.todos ? (
+              <Pressable style={styles.gridCell} onPress={() => navigate('/notes', 'todos')}>
+                <SoftCard contentStyle={styles.tileContent} lipHeight={4}>
+                  <View style={[styles.iconCircle, { backgroundColor: colors.skySoft }]}>
+                    <CheckSquare size={22} color={isNight ? colors.sky : colors.skyDark} strokeWidth={2.3} />
+                  </View>
+                  <Text style={[styles.tileTitle, { color: colors.ink }]}>To-Do List</Text>
+                  <Text style={[styles.tileMeta, { color: colors.inkMuted }]}>
+                    {openTodos === 0 ? 'All caught up' : `${openTodos} active ${openTodos === 1 ? 'task' : 'tasks'}`}
+                  </Text>
+                </SoftCard>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
 
         {/* Reminders Card (Birthdays, Anniversaries & Events) */}
-        <Pressable onPress={() => navigate('/notes', 'reminders')}>
-          <SoftCard contentStyle={styles.rowCard} lipHeight={4}>
-            <View style={[styles.rowIcon, { backgroundColor: colors.blushSoft }]}>
-              {nextReminder?.item.type === 'birthday' ? (
-                <Cake size={22} color={isNight ? colors.blush : colors.blushDark} strokeWidth={2.3} />
-              ) : (
-                <BellRing size={22} color={isNight ? colors.blush : colors.blushDark} strokeWidth={2.3} />
-              )}
-            </View>
-            <View style={styles.flex}>
-              <Text style={[styles.rowTitle, { color: colors.ink }]}>Reminders & Occasions</Text>
-              <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
-                {nextReminder
-                  ? `${nextReminder.item.title} • ${nextReminder.occ.label}`
-                  : 'Save birthdays, anniversaries & special days'}
-              </Text>
-            </View>
-            <View style={[styles.countChip, { backgroundColor: colors.blushSoft }]}>
-              <Text style={[styles.countText, { color: isNight ? colors.blush : colors.blushDark }]}>
-                {reminders.length}
-              </Text>
-            </View>
-            <ChevronRight size={18} color={colors.inkMuted} />
-          </SoftCard>
-        </Pressable>
+        {lm.reminders ? (
+          <Pressable onPress={() => navigate('/notes', 'reminders')}>
+            <SoftCard contentStyle={styles.rowCard} lipHeight={4}>
+              <View style={[styles.rowIcon, { backgroundColor: colors.blushSoft }]}>
+                {nextReminder?.item.type === 'birthday' ? (
+                  <Cake size={22} color={isNight ? colors.blush : colors.blushDark} strokeWidth={2.3} />
+                ) : (
+                  <BellRing size={22} color={isNight ? colors.blush : colors.blushDark} strokeWidth={2.3} />
+                )}
+              </View>
+              <View style={styles.flex}>
+                <Text style={[styles.rowTitle, { color: colors.ink }]}>Reminders &amp; Occasions</Text>
+                <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
+                  {nextReminder
+                    ? `${nextReminder.item.title} • ${nextReminder.occ.label}`
+                    : 'Save birthdays, anniversaries & special days'}
+                </Text>
+              </View>
+              <View style={[styles.countChip, { backgroundColor: colors.blushSoft }]}>
+                <Text style={[styles.countText, { color: isNight ? colors.blush : colors.blushDark }]}>
+                  {reminders.length}
+                </Text>
+              </View>
+              <ChevronRight size={18} color={colors.inkMuted} />
+            </SoftCard>
+          </Pressable>
+        ) : null}
 
         {/* Habit Tracker Card */}
-        <Pressable onPress={() => navigate('/habits')}>
-          <SoftCard contentStyle={styles.rowCard} lipHeight={4}>
-            <View style={[styles.rowIcon, { backgroundColor: colors.honeySoft }]}>
-              <Flame size={22} color={isNight ? colors.honey : colors.honeyDark} strokeWidth={2.3} />
-            </View>
-            <View style={styles.flex}>
-              <Text style={[styles.rowTitle, { color: colors.ink }]}>Habit Tracker</Text>
-              <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
-                {habits.length === 0
-                  ? 'Build daily streaks • 3–10 fish next day'
-                  : `${habitSummary.completedToday}/${habitSummary.scheduledToday} done today • settled next day`}
-              </Text>
-            </View>
-            <View style={[styles.countChip, { backgroundColor: colors.honeySoft }]}>
-              <Text style={[styles.countText, { color: isNight ? colors.honey : colors.honeyDark }]}>
-                {habitSummary.bestActiveStreak > 0
-                  ? `${habitSummary.bestActiveStreak}d`
-                  : `${habitSummary.completedToday}/${habitSummary.scheduledToday}`}
-              </Text>
-            </View>
-            <ChevronRight size={18} color={colors.inkMuted} />
-          </SoftCard>
-        </Pressable>
+        {lm.habits ? (
+          <Pressable onPress={() => navigate('/habits')}>
+            <SoftCard contentStyle={styles.rowCard} lipHeight={4}>
+              <View style={[styles.rowIcon, { backgroundColor: colors.honeySoft }]}>
+                <Flame size={22} color={isNight ? colors.honey : colors.honeyDark} strokeWidth={2.3} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={[styles.rowTitle, { color: colors.ink }]}>Habit Tracker</Text>
+                <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
+                  {habits.length === 0
+                    ? 'Build daily streaks • 3–10 fish next day'
+                    : `${habitSummary.completedToday}/${habitSummary.scheduledToday} done today • settled next day`}
+                </Text>
+              </View>
+              <View style={[styles.countChip, { backgroundColor: colors.honeySoft }]}>
+                <Text style={[styles.countText, { color: isNight ? colors.honey : colors.honeyDark }]}>
+                  {habitSummary.bestActiveStreak > 0
+                    ? `${habitSummary.bestActiveStreak}d`
+                    : `${habitSummary.completedToday}/${habitSummary.scheduledToday}`}
+                </Text>
+              </View>
+              <ChevronRight size={18} color={colors.inkMuted} />
+            </SoftCard>
+          </Pressable>
+        ) : null}
 
         {/* Daily Salah & Fasting Tracker Card */}
-        <Pressable onPress={() => navigate('/deen', 'salah')}>
-          <SoftCard contentStyle={styles.rowCard} lipHeight={4}>
-            <View style={[styles.rowIcon, { backgroundColor: colors.lavenderSoft }]}>
-              <Moon size={22} color={isNight ? colors.lavender : colors.lavenderDark} strokeWidth={2.3} />
-            </View>
-            <View style={styles.flex}>
-              <Text style={[styles.rowTitle, { color: colors.ink }]}>Salah & Fasting</Text>
-              <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
-                {salahCount}/5 prayers today • {fastLabel}
-              </Text>
-            </View>
-            <View style={[styles.countChip, { backgroundColor: colors.sageSoft }]}>
-              <Text style={[styles.countText, { color: isNight ? colors.sage : colors.sageDark }]}>
-                {salahStreak > 0 ? `${salahStreak}d` : `${salahCount}/5`}
-              </Text>
-            </View>
-            <ChevronRight size={18} color={colors.inkMuted} />
-          </SoftCard>
-        </Pressable>
+        {lm.deen ? (
+          <Pressable onPress={() => navigate('/deen', 'salah')}>
+            <SoftCard contentStyle={styles.rowCard} lipHeight={4}>
+              <View style={[styles.rowIcon, { backgroundColor: colors.lavenderSoft }]}>
+                <Moon size={22} color={isNight ? colors.lavender : colors.lavenderDark} strokeWidth={2.3} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={[styles.rowTitle, { color: colors.ink }]}>Salah &amp; Fasting</Text>
+                <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
+                  {salahCount}/5 prayers today • {fastLabel}
+                </Text>
+              </View>
+              <View style={[styles.countChip, { backgroundColor: colors.sageSoft }]}>
+                <Text style={[styles.countText, { color: isNight ? colors.sage : colors.sageDark }]}>
+                  {salahStreak > 0 ? `${salahStreak}d` : `${salahCount}/5`}
+                </Text>
+              </View>
+              <ChevronRight size={18} color={colors.inkMuted} />
+            </SoftCard>
+          </Pressable>
+        ) : null}
 
-        {/* Split with Friends Card */}
-        <Pressable onPress={() => navigate('/split')}>
-          <SoftCard contentStyle={styles.rowCard} lipHeight={4}>
-            <View style={[styles.rowIcon, { backgroundColor: colors.peachSoft }]}>
-              <Users size={22} color={isNight ? colors.peach : colors.peachDark} strokeWidth={2.3} />
-            </View>
-            <View style={styles.flex}>
-              <Text style={[styles.rowTitle, { color: colors.ink }]}>Finance & Split</Text>
-              <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
-                {tripPreview.label}
-              </Text>
-            </View>
-            {tripPreview.amount ? (
-              <View
-                style={[
-                  styles.countChip,
-                  {
-                    backgroundColor: tripPreview.positive ? colors.sageSoft : colors.blushSoft,
-                  },
-                ]}
-              >
-                <Text
+        {/* Finance & Split Card */}
+        {lm.finance ? (
+          <Pressable onPress={() => navigate('/split')}>
+            <SoftCard contentStyle={styles.rowCard} lipHeight={4}>
+              <View style={[styles.rowIcon, { backgroundColor: colors.peachSoft }]}>
+                <Users size={22} color={isNight ? colors.peach : colors.peachDark} strokeWidth={2.3} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={[styles.rowTitle, { color: colors.ink }]}>Finance &amp; Split</Text>
+                <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
+                  {tripPreview.label}
+                </Text>
+              </View>
+              {tripPreview.amount ? (
+                <View
                   style={[
-                    styles.countText,
+                    styles.countChip,
                     {
-                      color: tripPreview.positive
-                        ? isNight
-                          ? colors.sage
-                          : colors.sageDark
-                        : isNight
-                          ? colors.blush
-                          : colors.blushDark,
+                      backgroundColor: tripPreview.positive ? colors.sageSoft : colors.blushSoft,
                     },
                   ]}
                 >
-                  {tripPreview.amount}
-                </Text>
-              </View>
-            ) : (
-              <Wallet size={17} color={colors.inkMuted} />
-            )}
-            <ChevronRight size={18} color={colors.inkMuted} />
+                  <Text
+                    style={[
+                      styles.countText,
+                      {
+                        color: tripPreview.positive
+                          ? isNight
+                            ? colors.sage
+                            : colors.sageDark
+                          : isNight
+                            ? colors.blush
+                            : colors.blushDark,
+                      },
+                    ]}
+                  >
+                    {tripPreview.amount}
+                  </Text>
+                </View>
+              ) : (
+                <Wallet size={17} color={colors.inkMuted} />
+              )}
+              <ChevronRight size={18} color={colors.inkMuted} />
+            </SoftCard>
+          </Pressable>
+        ) : null}
+
+        {!anyModuleEnabled ? (
+          <SoftCard contentStyle={{ alignItems: 'center', gap: 10, paddingVertical: 24 }} lipHeight={3}>
+            <Settings size={26} color={colors.inkMuted} />
+            <Text style={[styles.rowTitle, { color: colors.ink }]}>All Life modules are hidden</Text>
+            <Text style={[styles.rowMeta, { color: colors.inkMuted, textAlign: 'center' }]}>
+              Your saved data is safe. Turn modules back on in Focus → Settings → Life Tab &amp; Modules.
+            </Text>
           </SoftCard>
-        </Pressable>
+        ) : null}
 
         {/* 100% Offline Privacy Footer Pill */}
         <Pressable

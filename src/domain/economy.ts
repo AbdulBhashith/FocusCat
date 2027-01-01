@@ -8,12 +8,23 @@ import type {
   FocusCatState,
   FocusSessionRecord,
   FoodId,
+  LifeModulesConfig,
   OwnedCatState,
   PendingCelebration,
   ShopItemId,
   TimerMode,
   TodaySummary,
 } from './types';
+
+export const DEFAULT_LIFE_MODULES: LifeModulesConfig = {
+  enabled: true,
+  notes: true,
+  todos: true,
+  reminders: true,
+  habits: true,
+  deen: true,
+  finance: true,
+};
 
 export const EMPTY_PANTRY: Record<FoodId, number> = {
   'food-milk': 0,
@@ -156,6 +167,7 @@ export function createInitialState(nowIso = new Date().toISOString()): FocusCatS
     userName: '',
     avatarId: 'initials',
     onboardingCompleted: false,
+    lifeModules: { ...DEFAULT_LIFE_MODULES },
   };
 }
 

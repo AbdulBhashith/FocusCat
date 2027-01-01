@@ -2,6 +2,13 @@
 
 All notable changes to **FocusCat** are documented in this file.
 
+## [1.12.0] - 2027-01-02
+### Added
+- **Life Tab & Per-Module On/Off Toggles:** Added a **`LIFE TAB & MODULES`** section inside **Settings** with a master **`Show Life Tab`** toggle (hides the `Life` tab for a minimal 4-tab Focus & Cats experience) plus individual switches for **Keep Notes**, **To-Do List**, **Reminders**, **Habit Tracker**, **Daily Deen**, and **Finance & Split**. Zero data is deleted when toggled off.
+
+### Fixed
+- **Main `NET BALANCE` Reflects Savings Deposits:** The primary Finance Hero headline (`NET BALANCE • <MON>`) now directly computes **`Income − Expense − Net Savings moved this month`**, so adding a savings deposit immediately lowers Net Balance (and withdrawing raises it), while **`Expense`** and **`Monthly Budget`** remain untouched.
+
 ## [1.11.0] - 2027-01-01
 ### Changed & Fixed
 - **Savings Linked to Net Balance:** Finance Hero Card now shows **`Available (after Savings) = Net Balance − Total Saved`** when savings exist (without ever counting savings as a monthly expense or budget spend). Savings Hero Card displays **`Total Saved`**, **`Net Balance`**, and **`Available to Save`**.

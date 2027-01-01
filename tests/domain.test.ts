@@ -290,6 +290,29 @@ describe('storage serialization', () => {
     assert.equal(corrupt.userName, '');
     assert.equal(corrupt.onboardingCompleted, false);
     assert.equal(corrupt.avatarId, 'initials');
+    assert.equal(corrupt.lifeModules.enabled, true);
+    assert.equal(corrupt.lifeModules.finance, true);
+    assert.equal(corrupt.lifeModules.deen, true);
+
+    const customModules = deserializeState(
+      serializeState({
+        ...state,
+        lifeModules: {
+          enabled: false,
+          notes: true,
+          todos: true,
+          reminders: false,
+          habits: true,
+          deen: false,
+          finance: false,
+        },
+      }),
+      '2026-12-30T11:00:00.000Z',
+    );
+    assert.equal(customModules.lifeModules.enabled, false);
+    assert.equal(customModules.lifeModules.deen, false);
+    assert.equal(customModules.lifeModules.finance, false);
+    assert.equal(customModules.lifeModules.notes, true);
 
     const withAvatar = deserializeState(
       serializeState({ ...state, avatarId: 'yuzu' }),

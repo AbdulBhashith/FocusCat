@@ -1,8 +1,9 @@
-import { Check, ChevronRight, History, Moon, ShieldCheck, Smartphone, Sun, Volume2, VolumeX, X } from 'lucide-react-native';
+import { Check, ChevronRight, History, LayoutGrid, Moon, ShieldCheck, Smartphone, Sun, Volume2, VolumeX, X } from 'lucide-react-native';
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { AVATAR_OPTIONS, UserAvatar } from '@/components/ui/UserAvatar';
+import type { LifeModulesConfig } from '@/domain/types';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { THEME_CATALOG } from '@/theme/themes';
 import { fonts, radii } from '@/theme/tokens';
@@ -16,8 +17,17 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModalProps) {
-  const { state, toggleSound, toggleKeepScreenAwake, setUserName, setAvatarId } = useFocusCat();
+  const { state, toggleSound, toggleKeepScreenAwake, setUserName, setAvatarId, toggleLifeModule } = useFocusCat();
   const { colors, isNight, themeId, setTheme, setAppearance } = useTheme();
+
+  const lifeModuleItems: { key: keyof Omit<LifeModulesConfig, 'enabled'>; label: string }[] = [
+    { key: 'notes', label: 'Keep Notes' },
+    { key: 'todos', label: 'To-Do List' },
+    { key: 'reminders', label: 'Reminders & Occasions' },
+    { key: 'habits', label: 'Habit Tracker' },
+    { key: 'deen', label: 'Daily Deen (Salah, Fasting & Verse)' },
+    { key: 'finance', label: 'Finance & Split' },
+  ];
 
   return (
     <Modal
@@ -438,6 +448,89 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
               <ChevronRight size={20} color={colors.inkMuted} />
             </Pressable>
 
+            {/* Life Tab & Modules Toggles */}
+            <Text style={[styles.sectionLabel, { color: colors.inkMuted }]}>LIFE TAB &amp; MODULES</Text>
+            <View
+              style={[
+                styles.moduleCard,
+                { backgroundColor: colors.creamCard, borderColor: colors.border },
+              ]}
+            >
+              <View style={styles.moduleMasterRow}>
+                <View style={styles.rowLeft}>
+                  <View
+                    style={[
+                      styles.rowIcon,
+                      {
+                        backgroundColor: state.lifeModules.enabled
+                          ? colors.peachSoft
+                          : colors.creamMuted,
+                      },
+                    ]}
+                  >
+                    <LayoutGrid
+                      size={18}
+                      color={
+                        state.lifeModules.enabled
+                          ? isNight
+                            ? colors.peach
+                            : colors.peachDark
+                          : colors.inkMuted
+                      }
+                      strokeWidth={2.4}
+                    />
+                  </View>
+                  <View style={styles.rowCopy}>
+                    <Text style={[styles.rowTitle, { color: colors.ink }]}>Show Life Tab</Text>
+                    <Text style={[styles.rowSub, { color: colors.inkMuted }]}>
+                      {state.lifeModules.enabled
+                        ? 'Visible in bottom tab bar (data never deleted)'
+                        : 'Hidden — pure Focus & Cats mode'}
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={state.lifeModules.enabled}
+                  onValueChange={() => {
+                    haptics.select();
+                    toggleLifeModule('enabled');
+                  }}
+                  trackColor={{ false: colors.borderStrong, true: colors.peach }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              {state.lifeModules.enabled ? (
+                <View style={[styles.moduleList, { borderTopColor: colors.border }]}>
+                  {lifeModuleItems.map((mod, idx) => (
+                    <View
+                      key={mod.key}
+                      style={[
+                        styles.moduleRow,
+                        idx < lifeModuleItems.length - 1 && {
+                          borderBottomWidth: StyleSheet.hairlineWidth,
+                          borderBottomColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.moduleLabel, { color: colors.inkSoft }]}>
+                        {mod.label}
+                      </Text>
+                      <Switch
+                        value={state.lifeModules[mod.key]}
+                        onValueChange={() => {
+                          haptics.select();
+                          toggleLifeModule(mod.key);
+                        }}
+                        trackColor={{ false: colors.borderStrong, true: colors.peach }}
+                        thumbColor="#FFFFFF"
+                      />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+
             {/* 100% Offline Privacy Guarantee */}
             <View
               style={[
@@ -627,4 +720,32 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   avatarPillText: { fontFamily: fonts.extraBold, fontSize: 11.5 },
+  moduleCard: {
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    overflow: 'hidden',
+  },
+  moduleMasterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 12,
+    gap: 10,
+  },
+  moduleList: {
+    borderTopWidth: 1,
+    paddingHorizontal: 14,
+  },
+  moduleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  moduleLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    flex: 1,
+    paddingRight: 8,
+  },
 });
