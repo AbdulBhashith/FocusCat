@@ -102,12 +102,67 @@ export interface RecurringBill {
   createdAt: string;
 }
 
+export type DebtDirection = 'owed_to_me' | 'i_owe';
+
+export interface DebtRecord {
+  id: string;
+  direction: DebtDirection;
+  personName: string;
+  amount: number;
+  paidAmount: number;
+  reason: string;
+  dayKey: string;
+  dueDayKey?: string | null;
+  note?: string;
+  settled: boolean;
+  createdAt: string;
+  settledAt?: string | null;
+}
+
 export interface FinanceState {
   currencySymbol: string;
   monthlyBudget: number | null;
   categoryBudgets: Partial<Record<FinanceCategoryId, number>>;
   transactions: FinanceTransaction[];
   recurringBills: RecurringBill[];
+  debts: DebtRecord[];
+}
+
+export interface AddDebtInput {
+  id?: string;
+  direction: DebtDirection;
+  personName: string;
+  amount: number;
+  reason?: string;
+  dayKey: string;
+  dueDayKey?: string | null;
+  note?: string;
+}
+
+export interface DebtActionResult {
+  ok: boolean;
+  state: FinanceState;
+  debt?: DebtRecord;
+  error?: string;
+}
+
+export interface PersonDebtSummary {
+  personKey: string;
+  personName: string;
+  owedToMe: number;
+  iOwe: number;
+  net: number;
+  openCount: number;
+}
+
+export interface DebtSummary {
+  totalOwedToMe: number;
+  totalIOwe: number;
+  netDebt: number;
+  openOwedToMe: DebtRecord[];
+  openIOwe: DebtRecord[];
+  settledDebts: DebtRecord[];
+  byPerson: PersonDebtSummary[];
 }
 
 export interface AddFinanceTransactionInput {
@@ -209,6 +264,7 @@ export function createEmptyFinanceState(currencySymbol = '₹'): FinanceState {
     categoryBudgets: {},
     transactions: [],
     recurringBills: [],
+    debts: [],
   };
 }
 
@@ -643,4 +699,264 @@ export function formatMonthFinanceReport(
   }
 
   return lines.join('\n');
+}
+
+// --- Personal IOU / Debts ("Who owes me" & "Who I owe") ---
+
+export function addDebtRecord(
+  state: FinanceState,
+  input: AddDebtInput,
+  nowIso = new Date().toISOString(),
+): DebtActionResult {
+  const personName = input.personName.trim();
+  if (!personName) {
+    return {
+      ok: false,
+      state,
+      error: 'Person name is required.',
+    };
+  }
+
+  const amount = roundMoney(input.amount);
+  if (!Number.isFinite(input.amount) || amount <= 0) {
+    return {
+      ok: false,
+      state,
+      error: 'Amount must be greater than 0.',
+    };
+  }
+
+  const dayKey = input.dayKey.trim();
+  if (!dayKey) {
+    return {
+      ok: false,
+      state,
+      error: 'Date is required.',
+    };
+  }
+
+  const dueDayKey = input.dueDayKey?.trim() || null;
+  const trimmedNote = input.note?.trim();
+
+  const debt: DebtRecord = {
+    id: input.id ?? makeFinanceId('debt'),
+    direction: input.direction,
+    personName,
+    amount,
+    paidAmount: 0,
+    reason: input.reason?.trim() ?? '',
+    dayKey,
+    dueDayKey,
+    ...(trimmedNote ? { note: trimmedNote } : {}),
+    settled: false,
+    createdAt: nowIso,
+    settledAt: null,
+  };
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      debts: [debt, ...(state.debts ?? [])],
+    },
+    debt,
+  };
+}
+
+export function recordDebtPayment(
+  state: FinanceState,
+  debtId: string,
+  paymentAmount: number,
+  nowIso = new Date().toISOString(),
+): DebtActionResult {
+  const paymentCents = toCents(paymentAmount);
+  if (!Number.isFinite(paymentAmount) || paymentCents <= 0) {
+    return {
+      ok: false,
+      state,
+      error: 'Payment amount must be greater than 0.',
+    };
+  }
+
+  const currentDebts = state.debts ?? [];
+  const target = currentDebts.find((d) => d.id === debtId);
+  if (!target) {
+    return {
+      ok: false,
+      state,
+      error: 'Debt record not found.',
+    };
+  }
+
+  const totalCents = Math.max(0, toCents(target.amount));
+  const prevPaidCents = Math.max(0, toCents(target.paidAmount));
+  const nextPaidCents = Math.min(totalCents, prevPaidCents + paymentCents);
+  const remainingCents = Math.max(0, totalCents - nextPaidCents);
+  const remaining = roundMoney(remainingCents / 100);
+  const isSettled = remaining <= 0.005;
+
+  const updatedDebt: DebtRecord = {
+    ...target,
+    paidAmount: isSettled ? roundMoney(totalCents / 100) : roundMoney(nextPaidCents / 100),
+    settled: isSettled,
+    settledAt: isSettled ? nowIso : null,
+  };
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      debts: currentDebts.map((d) => (d.id === debtId ? updatedDebt : d)),
+    },
+    debt: updatedDebt,
+  };
+}
+
+export function settleDebtFull(
+  state: FinanceState,
+  debtId: string,
+  nowIso = new Date().toISOString(),
+): FinanceState {
+  const currentDebts = state.debts ?? [];
+  let changed = false;
+
+  const debts = currentDebts.map((d) => {
+    if (d.id !== debtId) return d;
+    const roundedAmount = roundMoney(d.amount);
+    if (d.settled && toCents(d.paidAmount) === toCents(roundedAmount)) {
+      return d;
+    }
+    changed = true;
+    return {
+      ...d,
+      paidAmount: roundedAmount,
+      settled: true,
+      settledAt: d.settledAt ?? nowIso,
+    };
+  });
+
+  if (!changed) return state;
+  return { ...state, debts };
+}
+
+export function reopenDebt(state: FinanceState, debtId: string): FinanceState {
+  const currentDebts = state.debts ?? [];
+  let changed = false;
+
+  const debts = currentDebts.map((d) => {
+    if (d.id !== debtId) return d;
+    const isPaidInFull = toCents(d.paidAmount) >= toCents(d.amount);
+    if (!d.settled && d.settledAt == null && !isPaidInFull) {
+      return d;
+    }
+    changed = true;
+    return {
+      ...d,
+      paidAmount: isPaidInFull ? 0 : d.paidAmount,
+      settled: false,
+      settledAt: null,
+    };
+  });
+
+  if (!changed) return state;
+  return { ...state, debts };
+}
+
+export function deleteDebtRecord(state: FinanceState, debtId: string): FinanceState {
+  const currentDebts = state.debts ?? [];
+  const debts = currentDebts.filter((d) => d.id !== debtId);
+  if (debts.length === currentDebts.length) return state;
+  return { ...state, debts };
+}
+
+function compareOpenDebts(a: DebtRecord, b: DebtRecord): number {
+  const aDue = a.dueDayKey?.trim() || null;
+  const bDue = b.dueDayKey?.trim() || null;
+  if (aDue && bDue && aDue !== bDue) return aDue.localeCompare(bDue);
+  if (aDue && !bDue) return -1;
+  if (!aDue && bDue) return 1;
+
+  if (a.dayKey !== b.dayKey) return b.dayKey.localeCompare(a.dayKey);
+  return b.createdAt.localeCompare(a.createdAt);
+}
+
+export function computeDebtSummary(debts: readonly DebtRecord[]): DebtSummary {
+  let totalOwedToMeCents = 0;
+  let totalIOweCents = 0;
+
+  const openOwedToMe: DebtRecord[] = [];
+  const openIOwe: DebtRecord[] = [];
+  const settledDebts: DebtRecord[] = [];
+
+  const personMap = new Map<
+    string,
+    {
+      personKey: string;
+      personName: string;
+      owedToMeCents: number;
+      iOweCents: number;
+      openCount: number;
+    }
+  >();
+
+  for (const debt of debts) {
+    if (debt.settled) {
+      settledDebts.push(debt);
+      continue;
+    }
+
+    const remainingCents = Math.max(0, toCents(debt.amount) - toCents(debt.paidAmount));
+    const displayName = debt.personName.trim();
+    const personKey = displayName.toLowerCase();
+
+    let person = personMap.get(personKey);
+    if (!person) {
+      person = {
+        personKey,
+        personName: displayName,
+        owedToMeCents: 0,
+        iOweCents: 0,
+        openCount: 0,
+      };
+      personMap.set(personKey, person);
+    }
+    person.openCount += 1;
+
+    if (debt.direction === 'owed_to_me') {
+      totalOwedToMeCents += remainingCents;
+      person.owedToMeCents += remainingCents;
+      openOwedToMe.push(debt);
+    } else {
+      totalIOweCents += remainingCents;
+      person.iOweCents += remainingCents;
+      openIOwe.push(debt);
+    }
+  }
+
+  openOwedToMe.sort(compareOpenDebts);
+  openIOwe.sort(compareOpenDebts);
+  settledDebts.sort((a, b) =>
+    (b.settledAt ?? b.createdAt).localeCompare(a.settledAt ?? a.createdAt),
+  );
+
+  const byPerson: PersonDebtSummary[] = Array.from(personMap.values())
+    .map((p) => ({
+      personKey: p.personKey,
+      personName: p.personName,
+      owedToMe: roundMoney(p.owedToMeCents / 100),
+      iOwe: roundMoney(p.iOweCents / 100),
+      net: roundMoney((p.owedToMeCents - p.iOweCents) / 100),
+      openCount: p.openCount,
+    }))
+    .sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || a.personName.localeCompare(b.personName));
+
+  return {
+    totalOwedToMe: roundMoney(totalOwedToMeCents / 100),
+    totalIOwe: roundMoney(totalIOweCents / 100),
+    netDebt: roundMoney((totalOwedToMeCents - totalIOweCents) / 100),
+    openOwedToMe,
+    openIOwe,
+    settledDebts,
+    byPerson,
+  };
 }

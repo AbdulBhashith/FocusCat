@@ -9,13 +9,16 @@ import {
   Bed,
   BookOpen,
   Briefcase,
+  Calendar,
   Car,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   CreditCard,
   Gift,
+  HandCoins,
   HeartPulse,
   Home,
   Landmark,
@@ -66,8 +69,11 @@ import {
   FINANCE_ACCOUNTS,
   FINANCE_CATEGORIES,
   FINANCE_CATEGORY_MAP,
+  computeDebtSummary,
   computeMonthFinanceSummary,
   formatMonthFinanceReport,
+  type DebtDirection,
+  type DebtRecord,
   type FinanceAccount,
   type FinanceCategoryId,
   type FinanceTransaction,
@@ -90,9 +96,45 @@ import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
 type ScreenMode = 'finance' | 'split';
-type FinanceTab = 'transactions' | 'categories' | 'budgets' | 'bills';
+type FinanceTab = 'transactions' | 'debts' | 'categories' | 'budgets' | 'bills';
+type DebtFilter = 'open' | 'owed_to_me' | 'i_owe' | 'settled';
 type TxFilter = 'all' | 'income' | 'expense';
 type SubTab = 'expenses' | 'balances' | 'members';
+
+const PERSON_AVATAR_COLORS: readonly string[] = [
+  '#E89B7C',
+  '#8CB89A',
+  '#8AB4D8',
+  '#B69ED6',
+  '#E4B865',
+  '#E29EB2',
+  '#7FC1B8',
+  '#CFA280',
+];
+
+function getPersonAvatarColor(name: string): string {
+  const clean = name.trim().toLowerCase();
+  let hash = 0;
+  for (let i = 0; i < clean.length; i += 1) {
+    hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
+  }
+  return PERSON_AVATAR_COLORS[hash % PERSON_AVATAR_COLORS.length] ?? '#E89B7C';
+}
+
+function getDebtRemaining(debt: DebtRecord): number {
+  if (debt.settled) return 0;
+  return Math.max(0, roundMoney(debt.amount - debt.paidAmount));
+}
+
+function isFinanceTabParam(value: string | undefined): value is FinanceTab {
+  return (
+    value === 'transactions' ||
+    value === 'debts' ||
+    value === 'categories' ||
+    value === 'budgets' ||
+    value === 'bills'
+  );
+}
 
 const CATEGORY_OPTIONS: readonly {
   id: ExpenseCategory;
@@ -321,7 +363,7 @@ function budgetColorForPct(
 
 export default function FinanceAndSplitScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; financeTab?: string }>();
   const { colors, isNight } = useTheme();
   const {
     trips,
@@ -343,6 +385,11 @@ export default function FinanceAndSplitScreen() {
     addRecurringBill,
     deleteRecurringBill,
     logRecurringBill,
+    addDebt,
+    recordDebtPayment,
+    settleDebt,
+    reopenDebt,
+    deleteDebt,
   } = useLife();
 
   // Top mode switcher: Finance (default) | Split
@@ -352,8 +399,10 @@ export default function FinanceAndSplitScreen() {
 
   useEffect(() => {
     if (params.tab === 'split') setMode('split');
-    else if (params.tab === 'finance') setMode('finance');
-  }, [params.tab]);
+    else if (params.tab === 'finance' || isFinanceTabParam(params.financeTab)) {
+      setMode('finance');
+    }
+  }, [params.tab, params.financeTab]);
 
   // Shared Feedback Banner
   const [feedbackBanner, setFeedbackBanner] = useState<{
@@ -388,9 +437,36 @@ export default function FinanceAndSplitScreen() {
   // PERSONAL FINANCE STATE & HANDLERS
   // =========================================================================
   const [activeMonth, setActiveMonth] = useState<string>(() => todayDayKey.slice(0, 7));
-  const [financeTab, setFinanceTab] = useState<FinanceTab>('transactions');
+  const [financeTab, setFinanceTab] = useState<FinanceTab>(() =>
+    isFinanceTabParam(params.financeTab) ? params.financeTab : 'transactions',
+  );
+  const [debtFilter, setDebtFilter] = useState<DebtFilter>('open');
   const [txSearch, setTxSearch] = useState('');
   const [txFilter, setTxFilter] = useState<TxFilter>('all');
+
+  useEffect(() => {
+    if (isFinanceTabParam(params.financeTab)) {
+      setFinanceTab(params.financeTab);
+    }
+  }, [params.financeTab]);
+
+  // Add IOU modal state
+  const [showDebtModal, setShowDebtModal] = useState(false);
+  const [debtDirection, setDebtDirection] = useState<DebtDirection>('owed_to_me');
+  const [debtPersonName, setDebtPersonName] = useState('');
+  const [debtAmount, setDebtAmount] = useState('');
+  const [debtReason, setDebtReason] = useState('');
+  const [debtDate, setDebtDate] = useState(todayDayKey);
+  const [debtDueDate, setDebtDueDate] = useState('');
+  const [debtNote, setDebtNote] = useState('');
+  const [debtError, setDebtError] = useState<string | null>(null);
+  const debtAmountInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+
+  // Record Payment modal state
+  const [paymentDebtTarget, setPaymentDebtTarget] = useState<DebtRecord | null>(null);
+  const [paymentAmountInput, setPaymentAmountInput] = useState('');
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const paymentInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
 
   // Inline overall budget editor (in Budgets tab)
   const [inlineBudgetInput, setInlineBudgetInput] = useState<string>(() =>
@@ -439,6 +515,57 @@ export default function FinanceAndSplitScreen() {
     () => computeMonthFinanceSummary(finance, activeMonth),
     [finance, activeMonth],
   );
+
+  const debtSummary = useMemo(
+    () => computeDebtSummary(finance.debts ?? []),
+    [finance.debts],
+  );
+
+  const openDebtCount = debtSummary.openOwedToMe.length + debtSummary.openIOwe.length;
+
+  const filteredDebts = useMemo(() => {
+    switch (debtFilter) {
+      case 'owed_to_me':
+        return debtSummary.openOwedToMe;
+      case 'i_owe':
+        return debtSummary.openIOwe;
+      case 'settled':
+        return debtSummary.settledDebts;
+      case 'open':
+      default:
+        return [...debtSummary.openOwedToMe, ...debtSummary.openIOwe].sort((a, b) => {
+          const aDue = a.dueDayKey?.trim() || null;
+          const bDue = b.dueDayKey?.trim() || null;
+          if (aDue && bDue && aDue !== bDue) return aDue.localeCompare(bDue);
+          if (aDue && !bDue) return -1;
+          if (!aDue && bDue) return 1;
+          if (a.dayKey !== b.dayKey) return b.dayKey.localeCompare(a.dayKey);
+          return b.createdAt.localeCompare(a.createdAt);
+        });
+    }
+  }, [debtFilter, debtSummary]);
+
+  const tripSplitBalances = useMemo(() => {
+    const byCurrency = new Map<string, { symbol: string; getBack: number; owe: number }>();
+    let hasNonZero = false;
+    for (const trip of trips) {
+      const rep = computeTripBalances(trip);
+      if (Math.abs(rep.myNet) < 0.01) continue;
+      hasNonZero = true;
+      const entry = byCurrency.get(trip.currencySymbol) ?? {
+        symbol: trip.currencySymbol,
+        getBack: 0,
+        owe: 0,
+      };
+      if (rep.myNet > 0) entry.getBack = roundMoney(entry.getBack + rep.myNet);
+      else entry.owe = roundMoney(entry.owe + Math.abs(rep.myNet));
+      byCurrency.set(trip.currencySymbol, entry);
+    }
+    return {
+      hasNonZero,
+      entries: Array.from(byCurrency.values()),
+    };
+  }, [trips]);
 
   const monthTransactions = useMemo(() => {
     return finance.transactions
@@ -818,6 +945,155 @@ export default function FinanceAndSplitScreen() {
         },
       ],
     );
+  };
+
+  // --- Personal IOU / Debts Handlers ---
+  const openAddDebtModal = (defaultDirection: DebtDirection = 'owed_to_me') => {
+    haptics.tap();
+    setDebtDirection(defaultDirection);
+    setDebtPersonName('');
+    setDebtAmount('');
+    setDebtReason('');
+    setDebtDate(todayDayKey);
+    setDebtDueDate('');
+    setDebtNote('');
+    setDebtError(null);
+    setShowDebtModal(true);
+  };
+
+  const handleSaveDebt = () => {
+    const personName = debtPersonName.trim();
+    if (!personName) {
+      setDebtError('Please enter a person name.');
+      haptics.warning();
+      return;
+    }
+
+    const amount = roundMoney(parseAmountInput(debtAmount));
+    if (amount <= 0) {
+      setDebtError('Please enter an amount greater than 0.');
+      haptics.warning();
+      return;
+    }
+
+    const trimmedDate = debtDate.trim();
+    if (!isValidDayKey(trimmedDate)) {
+      setDebtError('Use a valid date in YYYY-MM-DD format.');
+      haptics.warning();
+      return;
+    }
+
+    const trimmedDue = debtDueDate.trim();
+    if (trimmedDue && !isValidDayKey(trimmedDue)) {
+      setDebtError('Due date must be in YYYY-MM-DD format.');
+      haptics.warning();
+      return;
+    }
+
+    const res = addDebt({
+      direction: debtDirection,
+      personName,
+      amount,
+      reason: debtReason.trim(),
+      dayKey: trimmedDate,
+      dueDayKey: trimmedDue || null,
+      note: debtNote.trim() || undefined,
+    });
+
+    if (!res.ok) {
+      setDebtError(res.error ?? 'Could not save IOU.');
+      haptics.warning();
+      return;
+    }
+
+    setShowDebtModal(false);
+    setFinanceTab('debts');
+    if (debtFilter === 'settled') setDebtFilter('open');
+    haptics.success();
+    showToast(
+      'success',
+      debtDirection === 'owed_to_me'
+        ? `Added: ${personName} owes you ${formatMoney(finance.currencySymbol, amount)}`
+        : `Added: You owe ${personName} ${formatMoney(finance.currencySymbol, amount)}`,
+    );
+  };
+
+  const openPaymentModal = (debt: DebtRecord) => {
+    haptics.select();
+    setPaymentDebtTarget(debt);
+    setPaymentAmountInput('');
+    setPaymentError(null);
+  };
+
+  const handleSaveDebtPayment = () => {
+    if (!paymentDebtTarget) return;
+    const payment = roundMoney(parseAmountInput(paymentAmountInput));
+    if (payment <= 0) {
+      setPaymentError('Please enter a payment amount greater than 0.');
+      haptics.warning();
+      return;
+    }
+
+    const remainingBefore = getDebtRemaining(paymentDebtTarget);
+    const res = recordDebtPayment(paymentDebtTarget.id, payment);
+    if (!res.ok) {
+      setPaymentError(res.error ?? 'Could not record payment.');
+      haptics.warning();
+      return;
+    }
+
+    const personName = paymentDebtTarget.personName;
+    const willSettle = payment >= remainingBefore - 0.005;
+    setPaymentDebtTarget(null);
+    setPaymentAmountInput('');
+    setPaymentError(null);
+    haptics.success();
+    showToast(
+      'success',
+      willSettle
+        ? `Settled in full with ${personName}!`
+        : `Recorded ${formatMoney(finance.currencySymbol, payment)} payment (${personName})`,
+    );
+  };
+
+  const handleMarkDebtPaid = (debt: DebtRecord) => {
+    settleDebt(debt.id);
+    haptics.success();
+    showToast('success', `Marked ${debt.personName}'s IOU as paid`);
+  };
+
+  const handleReopenDebt = (debt: DebtRecord) => {
+    reopenDebt(debt.id);
+    haptics.tap();
+    showToast('success', `Reopened IOU with ${debt.personName}`);
+  };
+
+  const handleDeleteDebt = (debt: DebtRecord) => {
+    haptics.warning();
+    Alert.alert(
+      'Delete IOU?',
+      `Remove "${debt.personName}" (${formatMoney(finance.currencySymbol, debt.amount)}${
+        debt.reason ? ` • ${debt.reason}` : ''
+      })?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteDebt(debt.id);
+            haptics.tap();
+            showToast('success', `Deleted IOU with ${debt.personName}`);
+          },
+        },
+      ],
+    );
+  };
+
+  const jumpToDebtsFilter = (filter: DebtFilter) => {
+    haptics.select();
+    setFinanceTab('debts');
+    setDebtFilter(filter);
   };
 
   // =========================================================================
@@ -1307,13 +1583,17 @@ export default function FinanceAndSplitScreen() {
         </View>
 
         <TactileButton
-          label={mode === 'finance' ? 'Entry' : 'Trip'}
+          label={mode === 'finance' ? (financeTab === 'debts' ? 'IOU' : 'Entry') : 'Trip'}
           size="sm"
           variant={mode === 'finance' ? 'sage' : 'peach'}
           icon={<Plus size={14} color={colors.inkInverse} strokeWidth={2.8} />}
           onPress={() => {
-            if (mode === 'finance') openAddTxModal('expense');
-            else openCreateTripModal();
+            if (mode === 'finance') {
+              if (financeTab === 'debts') openAddDebtModal('owed_to_me');
+              else openAddTxModal('expense');
+            } else {
+              openCreateTripModal();
+            }
           }}
         />
       </View>
@@ -1735,6 +2015,55 @@ export default function FinanceAndSplitScreen() {
                   </Text>
                 </Pressable>
               )}
+
+              {/* Quick Owed to Me / I Owe Summary Strip */}
+              <View style={styles.heroDebtStrip}>
+                <Pressable
+                  onPress={() => jumpToDebtsFilter('owed_to_me')}
+                  accessibilityRole="button"
+                  accessibilityLabel="View money owed to you"
+                  style={[
+                    styles.heroDebtPill,
+                    {
+                      backgroundColor: colors.sageSoft,
+                      borderColor: isNight ? colors.borderStrong : colors.sage,
+                    },
+                  ]}
+                >
+                  <ArrowDownLeft size={12} color={sageInk} strokeWidth={2.7} />
+                  <Text
+                    style={[styles.heroDebtPillText, { color: sageInk }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.78}
+                  >
+                    Owed to you: {formatMoney(finance.currencySymbol, debtSummary.totalOwedToMe)}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => jumpToDebtsFilter('i_owe')}
+                  accessibilityRole="button"
+                  accessibilityLabel="View money you owe"
+                  style={[
+                    styles.heroDebtPill,
+                    {
+                      backgroundColor: colors.blushSoft,
+                      borderColor: isNight ? colors.borderStrong : colors.blush,
+                    },
+                  ]}
+                >
+                  <ArrowUpRight size={12} color={blushInk} strokeWidth={2.7} />
+                  <Text
+                    style={[styles.heroDebtPillText, { color: blushInk }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.78}
+                  >
+                    You owe: {formatMoney(finance.currencySymbol, debtSummary.totalIOwe)}
+                  </Text>
+                </Pressable>
+              </View>
             </SoftCard>
 
             {/* Account Balances Strip */}
@@ -1790,53 +2119,79 @@ export default function FinanceAndSplitScreen() {
               })}
             </View>
 
-            {/* 4-Way Compact Finance Sub-Switcher */}
+            {/* 5-Way Scrollable Compact Finance Sub-Switcher */}
             <View
               style={[
-                styles.segmentBar,
+                styles.segmentBarScrollOuter,
                 {
                   backgroundColor: colors.creamMuted,
                   borderColor: colors.border,
                 },
               ]}
             >
-              {(
-                [
-                  { id: 'transactions', label: 'Entries' },
-                  { id: 'categories', label: 'Categories' },
-                  { id: 'budgets', label: 'Budgets' },
-                  { id: 'bills', label: 'Bills' },
-                ] as const
-              ).map((tab) => {
-                const active = financeTab === tab.id;
-                return (
-                  <Pressable
-                    key={tab.id}
-                    onPress={() => {
-                      haptics.select();
-                      setFinanceTab(tab.id);
-                    }}
-                    style={[
-                      styles.segmentItemCompact,
-                      active && {
-                        backgroundColor: colors.creamCard,
-                        borderColor: colors.borderStrong,
-                        borderWidth: 1.5,
-                      },
-                    ]}
-                  >
-                    <Text
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.segmentBarScrollContent}
+              >
+                {(
+                  [
+                    { id: 'transactions', label: 'Entries' },
+                    { id: 'debts', label: 'Debts', count: openDebtCount },
+                    { id: 'categories', label: 'Categories' },
+                    { id: 'budgets', label: 'Budgets' },
+                    { id: 'bills', label: 'Bills' },
+                  ] as { id: FinanceTab; label: string; count?: number }[]
+                ).map((tab) => {
+                  const active = financeTab === tab.id;
+                  return (
+                    <Pressable
+                      key={tab.id}
+                      onPress={() => {
+                        haptics.select();
+                        setFinanceTab(tab.id);
+                      }}
                       style={[
-                        styles.segmentLabelCompact,
-                        { color: active ? colors.ink : colors.inkMuted },
+                        styles.segmentItemScroll,
+                        active && {
+                          backgroundColor: colors.creamCard,
+                          borderColor: colors.borderStrong,
+                          borderWidth: 1.5,
+                        },
                       ]}
-                      numberOfLines={1}
                     >
-                      {tab.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <Text
+                        style={[
+                          styles.segmentLabelCompact,
+                          { color: active ? colors.ink : colors.inkMuted },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {tab.label}
+                      </Text>
+                      {tab.count && tab.count > 0 ? (
+                        <View
+                          style={[
+                            styles.segmentCount,
+                            {
+                              backgroundColor: active ? colors.sageSoft : colors.creamDeep,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.segmentCountText,
+                              { color: active ? sageInk : colors.inkMuted },
+                            ]}
+                          >
+                            {tab.count}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
             </View>
 
             {/* SUB-TAB 1: TRANSACTIONS */}
@@ -2060,7 +2415,678 @@ export default function FinanceAndSplitScreen() {
               </View>
             ) : null}
 
-            {/* SUB-TAB 2: CATEGORIES */}
+            {/* SUB-TAB 2: PERSONAL IOUs / DEBTS */}
+            {financeTab === 'debts' ? (
+              <View style={styles.section}>
+                <TactileButton
+                  label="Add IOU"
+                  variant="sage"
+                  size="md"
+                  fullWidth
+                  icon={<Plus size={18} color={colors.inkInverse} strokeWidth={2.8} />}
+                  onPress={() => openAddDebtModal(debtFilter === 'i_owe' ? 'i_owe' : 'owed_to_me')}
+                />
+
+                {/* Side-by-Side Summary Cards */}
+                <View style={styles.debtSummaryRow}>
+                  <View style={styles.flex}>
+                    <SoftCard
+                      tint={isNight ? colors.creamCard : colors.sageSoft}
+                      borderColor={isNight ? colors.borderStrong : colors.sage}
+                      lipColor={isNight ? colors.lipNeutral : colors.sageDark}
+                      lipHeight={4}
+                      contentStyle={styles.debtSummaryCard}
+                    >
+                      <View style={styles.heroStatLabelRow}>
+                        <ArrowDownLeft size={13} color={sageInk} strokeWidth={2.7} />
+                        <Text style={[styles.debtSummaryLabel, { color: sageInk }]}>
+                          OWED TO ME
+                        </Text>
+                      </View>
+                      <Text
+                        style={[styles.debtSummaryValue, { color: sageInk }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {formatMoney(finance.currencySymbol, debtSummary.totalOwedToMe)}
+                      </Text>
+                      <Text style={[styles.debtSummaryCount, { color: colors.inkMuted }]}>
+                        {debtSummary.openOwedToMe.length}{' '}
+                        {debtSummary.openOwedToMe.length === 1 ? 'open IOU' : 'open IOUs'}
+                      </Text>
+                    </SoftCard>
+                  </View>
+
+                  <View style={styles.flex}>
+                    <SoftCard
+                      tint={isNight ? colors.creamCard : colors.blushSoft}
+                      borderColor={isNight ? colors.borderStrong : colors.blush}
+                      lipColor={isNight ? colors.lipNeutral : colors.blushDark}
+                      lipHeight={4}
+                      contentStyle={styles.debtSummaryCard}
+                    >
+                      <View style={styles.heroStatLabelRow}>
+                        <ArrowUpRight size={13} color={blushInk} strokeWidth={2.7} />
+                        <Text style={[styles.debtSummaryLabel, { color: blushInk }]}>
+                          I OWE
+                        </Text>
+                      </View>
+                      <Text
+                        style={[styles.debtSummaryValue, { color: blushInk }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {formatMoney(finance.currencySymbol, debtSummary.totalIOwe)}
+                      </Text>
+                      <Text style={[styles.debtSummaryCount, { color: colors.inkMuted }]}>
+                        {debtSummary.openIOwe.length}{' '}
+                        {debtSummary.openIOwe.length === 1 ? 'open IOU' : 'open IOUs'}
+                      </Text>
+                    </SoftCard>
+                  </View>
+                </View>
+
+                {/* Net Debt Indicator Pill */}
+                <View
+                  style={[
+                    styles.netDebtPill,
+                    {
+                      backgroundColor:
+                        debtSummary.netDebt > 0.005
+                          ? colors.sageSoft
+                          : debtSummary.netDebt < -0.005
+                            ? colors.blushSoft
+                            : colors.skySoft,
+                      borderColor:
+                        debtSummary.netDebt > 0.005
+                          ? isNight
+                            ? colors.borderStrong
+                            : colors.sage
+                          : debtSummary.netDebt < -0.005
+                            ? isNight
+                              ? colors.borderStrong
+                              : colors.blush
+                            : isNight
+                              ? colors.borderStrong
+                              : colors.sky,
+                    },
+                  ]}
+                >
+                  {debtSummary.netDebt > 0.005 ? (
+                    <TrendingUp size={15} color={sageInk} strokeWidth={2.5} />
+                  ) : debtSummary.netDebt < -0.005 ? (
+                    <TrendingDown size={15} color={blushInk} strokeWidth={2.5} />
+                  ) : (
+                    <CheckCircle2 size={15} color={skyInk} strokeWidth={2.5} />
+                  )}
+                  <Text
+                    style={[
+                      styles.netDebtPillText,
+                      {
+                        color:
+                          debtSummary.netDebt > 0.005
+                            ? sageInk
+                            : debtSummary.netDebt < -0.005
+                              ? blushInk
+                              : skyInk,
+                      },
+                    ]}
+                  >
+                    {debtSummary.netDebt > 0.005
+                      ? `Net: ${formatSignedMoney(finance.currencySymbol, debtSummary.netDebt)} in your favor`
+                      : debtSummary.netDebt < -0.005
+                        ? `Net: ${formatSignedMoney(finance.currencySymbol, debtSummary.netDebt)} net owed`
+                        : 'All clear! Zero open balance.'}
+                  </Text>
+                </View>
+
+                {/* Optional Linked Split Trips Banner (no double counting!) */}
+                {tripSplitBalances.hasNonZero ? (
+                  <Pressable
+                    onPress={() => {
+                      haptics.select();
+                      setMode('split');
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="View Split Trips"
+                  >
+                    <SoftCard
+                      tint={isNight ? colors.creamCard : colors.peachTint}
+                      borderColor={isNight ? colors.borderStrong : colors.peach}
+                      lipColor={isNight ? colors.lipNeutral : colors.peachDark}
+                      lipHeight={3}
+                      contentStyle={styles.linkedTripBanner}
+                    >
+                      <View
+                        style={[
+                          styles.linkedTripIcon,
+                          { backgroundColor: colors.peachSoft },
+                        ]}
+                      >
+                        <Users size={16} color={peachInk} strokeWidth={2.4} />
+                      </View>
+                      <View style={styles.flex}>
+                        <Text style={[styles.linkedTripTitle, { color: colors.ink }]}>
+                          From Split Trips
+                        </Text>
+                        <Text
+                          style={[styles.linkedTripSub, { color: colors.inkSoft }]}
+                          numberOfLines={2}
+                        >
+                          {tripSplitBalances.entries
+                            .map((entry) => {
+                              const parts: string[] = [];
+                              if (entry.getBack > 0.005) {
+                                parts.push(
+                                  `You get back +${formatMoney(entry.symbol, entry.getBack)}`,
+                                );
+                              }
+                              if (entry.owe > 0.005) {
+                                parts.push(`You owe ${formatMoney(entry.symbol, entry.owe)}`);
+                              }
+                              return parts.join(' / ');
+                            })
+                            .join(' • ')}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.viewTripsChip,
+                          {
+                            backgroundColor: colors.peachSoft,
+                            borderColor: isNight ? colors.borderStrong : colors.peach,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.viewTripsChipText, { color: peachInk }]}>
+                          View Trips
+                        </Text>
+                      </View>
+                    </SoftCard>
+                  </Pressable>
+                ) : null}
+
+                {/* Filter Pills */}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.debtFilterRow}
+                >
+                  {(
+                    [
+                      { id: 'open', label: 'Open', count: openDebtCount },
+                      {
+                        id: 'owed_to_me',
+                        label: 'Owed to Me',
+                        count: debtSummary.openOwedToMe.length,
+                      },
+                      { id: 'i_owe', label: 'I Owe', count: debtSummary.openIOwe.length },
+                      {
+                        id: 'settled',
+                        label: 'Settled',
+                        count: debtSummary.settledDebts.length,
+                      },
+                    ] as const
+                  ).map((f) => {
+                    const active = debtFilter === f.id;
+                    const activeBg =
+                      f.id === 'owed_to_me'
+                        ? colors.sageSoft
+                        : f.id === 'i_owe'
+                          ? colors.blushSoft
+                          : f.id === 'settled'
+                            ? colors.skySoft
+                            : colors.peachSoft;
+                    const activeBorder =
+                      f.id === 'owed_to_me'
+                        ? colors.sage
+                        : f.id === 'i_owe'
+                          ? colors.blush
+                          : f.id === 'settled'
+                            ? colors.sky
+                            : colors.peach;
+                    const activeInk =
+                      f.id === 'owed_to_me'
+                        ? sageInk
+                        : f.id === 'i_owe'
+                          ? blushInk
+                          : f.id === 'settled'
+                            ? skyInk
+                            : peachInk;
+
+                    return (
+                      <Pressable
+                        key={f.id}
+                        onPress={() => {
+                          haptics.select();
+                          setDebtFilter(f.id);
+                        }}
+                        style={[
+                          styles.filterPill,
+                          {
+                            backgroundColor: active ? activeBg : colors.creamCard,
+                            borderColor: active ? activeBorder : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.filterPillText,
+                            { color: active ? activeInk : colors.inkMuted },
+                          ]}
+                        >
+                          {f.label}
+                          {f.count > 0 ? ` (${f.count})` : ''}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
+                {/* By Person Summary Card */}
+                {debtSummary.byPerson.length > 0 && debtFilter !== 'settled' ? (
+                  <>
+                    <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
+                      BY PERSON
+                    </Text>
+                    <SoftCard contentStyle={styles.byPersonCard} lipHeight={3}>
+                      {debtSummary.byPerson.map((person, idx) => {
+                        const avatarColor = getPersonAvatarColor(person.personName);
+                        const isPos = person.net > 0.005;
+                        const isNeg = person.net < -0.005;
+                        const netText = isPos
+                          ? `owes you ${formatMoney(finance.currencySymbol, person.net)}`
+                          : isNeg
+                            ? `you owe ${formatMoney(finance.currencySymbol, Math.abs(person.net))}`
+                            : 'even';
+                        const netColor = isPos ? sageInk : isNeg ? blushInk : colors.inkMuted;
+                        return (
+                          <View
+                            key={person.personKey}
+                            style={[
+                              styles.byPersonRow,
+                              idx > 0 && {
+                                borderTopWidth: 1,
+                                borderTopColor: colors.border,
+                                paddingTop: 10,
+                              },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.avatarCircle,
+                                { backgroundColor: avatarColor },
+                              ]}
+                            >
+                              <Text style={styles.avatarInitials}>
+                                {getInitials(person.personName)}
+                              </Text>
+                            </View>
+                            <View style={styles.flex}>
+                              <Text
+                                style={[styles.byPersonName, { color: colors.ink }]}
+                                numberOfLines={1}
+                              >
+                                {person.personName}
+                              </Text>
+                              <Text style={[styles.byPersonMeta, { color: colors.inkMuted }]}>
+                                {person.openCount}{' '}
+                                {person.openCount === 1 ? 'open IOU' : 'open IOUs'}
+                              </Text>
+                            </View>
+                            <Text style={[styles.byPersonNet, { color: netColor }]}>
+                              {netText}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </SoftCard>
+                  </>
+                ) : null}
+
+                {/* Debt Record Cards */}
+                {filteredDebts.length > 0 ? (
+                  <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
+                    {debtFilter === 'settled'
+                      ? 'SETTLED HISTORY'
+                      : debtFilter === 'owed_to_me'
+                        ? 'PEOPLE WHO OWE YOU'
+                        : debtFilter === 'i_owe'
+                          ? 'PEOPLE YOU OWE'
+                          : 'OPEN IOUs'}
+                  </Text>
+                ) : null}
+
+                {filteredDebts.length === 0 ? (
+                  <SoftCard contentStyle={styles.subEmptyCard} lipHeight={4}>
+                    <View
+                      style={[
+                        styles.emptyIconSmall,
+                        {
+                          backgroundColor:
+                            debtFilter === 'i_owe'
+                              ? colors.blushSoft
+                              : debtFilter === 'settled'
+                                ? colors.skySoft
+                                : colors.sageSoft,
+                          borderColor:
+                            debtFilter === 'i_owe'
+                              ? colors.blush
+                              : debtFilter === 'settled'
+                                ? colors.sky
+                                : colors.sage,
+                        },
+                      ]}
+                    >
+                      {debtFilter === 'settled' ? (
+                        <CheckCircle2 size={28} color={skyInk} strokeWidth={2.1} />
+                      ) : (
+                        <HandCoins
+                          size={28}
+                          color={debtFilter === 'i_owe' ? blushInk : sageInk}
+                          strokeWidth={2.1}
+                        />
+                      )}
+                    </View>
+                    <Text style={[styles.subEmptyTitle, { color: colors.ink }]}>
+                      {debtFilter === 'settled'
+                        ? 'No settled IOUs yet'
+                        : debtFilter === 'owed_to_me'
+                          ? 'Nobody owes you right now'
+                          : debtFilter === 'i_owe'
+                            ? 'You owe nobody right now'
+                            : 'All clear! No open IOUs'}
+                    </Text>
+                    <Text style={[styles.subEmptyBody, { color: colors.inkMuted }]}>
+                      {debtFilter === 'settled'
+                        ? 'When you mark an IOU paid or finish partial payments, it shows up here.'
+                        : 'Track personal loans, lunch splits, or borrowed cash with partial payments.'}
+                    </Text>
+                    {debtFilter !== 'settled' ? (
+                      <TactileButton
+                        label="Add First IOU"
+                        variant={debtFilter === 'i_owe' ? 'blush' : 'sage'}
+                        size="md"
+                        fullWidth
+                        icon={<Plus size={16} color={colors.inkInverse} strokeWidth={2.8} />}
+                        onPress={() =>
+                          openAddDebtModal(debtFilter === 'i_owe' ? 'i_owe' : 'owed_to_me')
+                        }
+                        style={{ marginTop: 4 }}
+                      />
+                    ) : null}
+                  </SoftCard>
+                ) : (
+                  <View style={styles.listGap}>
+                    {filteredDebts.map((debt) => {
+                      const isOwedToMe = debt.direction === 'owed_to_me';
+                      const remaining = getDebtRemaining(debt);
+                      const hasPartial = !debt.settled && debt.paidAmount > 0.005;
+                      const paidPct =
+                        debt.amount > 0
+                          ? Math.min(100, Math.round((debt.paidAmount / debt.amount) * 100))
+                          : 0;
+                      const avatarColor = getPersonAvatarColor(debt.personName);
+                      const accentInk = isOwedToMe ? sageInk : blushInk;
+                      const accentBar = isOwedToMe ? colors.sage : colors.blush;
+                      const badgeBg = debt.settled
+                        ? colors.skySoft
+                        : isOwedToMe
+                          ? colors.sageSoft
+                          : colors.blushSoft;
+                      const badgeInk = debt.settled ? skyInk : accentInk;
+                      const badgeLabel = debt.settled
+                        ? 'Settled'
+                        : isOwedToMe
+                          ? 'Owes you'
+                          : 'You owe';
+
+                      const dueKey = debt.dueDayKey?.trim() || null;
+                      const isOverdue = !debt.settled && dueKey !== null && dueKey < todayDayKey;
+                      const isDueToday = !debt.settled && dueKey !== null && dueKey === todayDayKey;
+
+                      return (
+                        <SoftCard key={debt.id} contentStyle={styles.debtCard} lipHeight={3}>
+                          <View style={styles.debtCardTop}>
+                            <View
+                              style={[
+                                styles.avatarCircleLg,
+                                { backgroundColor: avatarColor },
+                              ]}
+                            >
+                              <Text style={styles.avatarInitialsLg}>
+                                {getInitials(debt.personName)}
+                              </Text>
+                            </View>
+
+                            <View style={styles.flex}>
+                              <View style={styles.debtTitleRow}>
+                                <Text
+                                  style={[styles.debtPersonName, { color: colors.ink }]}
+                                  numberOfLines={1}
+                                >
+                                  {debt.personName}
+                                </Text>
+                                <View
+                                  style={[
+                                    styles.debtDirectionPill,
+                                    { backgroundColor: badgeBg },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.debtDirectionPillText,
+                                      { color: badgeInk },
+                                    ]}
+                                  >
+                                    {badgeLabel}
+                                  </Text>
+                                </View>
+                              </View>
+
+                              <Text
+                                style={[styles.debtReason, { color: colors.inkSoft }]}
+                                numberOfLines={2}
+                              >
+                                {debt.reason || 'Personal IOU'}
+                              </Text>
+
+                              <View style={styles.debtMetaRow}>
+                                <View style={styles.debtDateInline}>
+                                  <Calendar size={11} color={colors.inkMuted} strokeWidth={2.3} />
+                                  <Text style={[styles.debtDateText, { color: colors.inkMuted }]}>
+                                    {formatDayLabel(debt.dayKey, todayDayKey)}
+                                  </Text>
+                                </View>
+
+                                {dueKey && !debt.settled ? (
+                                  <View
+                                    style={[
+                                      styles.duePill,
+                                      {
+                                        backgroundColor: isOverdue
+                                          ? colors.dangerSoft
+                                          : isDueToday
+                                            ? colors.honeySoft
+                                            : colors.creamMuted,
+                                      },
+                                    ]}
+                                  >
+                                    <Clock
+                                      size={10}
+                                      color={
+                                        isOverdue
+                                          ? dangerInk
+                                          : isDueToday
+                                            ? honeyInk
+                                            : colors.inkSoft
+                                      }
+                                      strokeWidth={2.4}
+                                    />
+                                    <Text
+                                      style={[
+                                        styles.duePillText,
+                                        {
+                                          color: isOverdue
+                                            ? dangerInk
+                                            : isDueToday
+                                              ? honeyInk
+                                              : colors.inkSoft,
+                                        },
+                                      ]}
+                                    >
+                                      {isOverdue
+                                        ? `Overdue (${formatDayLabel(dueKey, todayDayKey)})`
+                                        : isDueToday
+                                          ? 'Due today'
+                                          : `Due ${formatDayLabel(dueKey, todayDayKey)}`}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+
+                              {debt.note ? (
+                                <Text
+                                  style={[styles.txNote, { color: colors.inkMuted }]}
+                                  numberOfLines={2}
+                                >
+                                  {debt.note}
+                                </Text>
+                              ) : null}
+                            </View>
+                          </View>
+
+                          {/* Amount & Partial Progress */}
+                          <View style={styles.debtAmountBlock}>
+                            <View style={styles.labelRowBetween}>
+                              <View style={styles.debtAmountInline}>
+                                <Text
+                                  style={[
+                                    styles.debtRemainingText,
+                                    { color: debt.settled ? colors.inkSoft : accentInk },
+                                  ]}
+                                >
+                                  {debt.settled
+                                    ? formatMoney(finance.currencySymbol, debt.amount)
+                                    : `${formatMoney(finance.currencySymbol, remaining)} left`}
+                                </Text>
+                                {hasPartial ? (
+                                  <Text style={[styles.debtOfText, { color: colors.inkMuted }]}>
+                                    of {formatMoney(finance.currencySymbol, debt.amount)}
+                                  </Text>
+                                ) : null}
+                              </View>
+                              {hasPartial ? (
+                                <Text style={[styles.tinyMeta, { color: accentInk }]}>
+                                  {formatMoney(finance.currencySymbol, debt.paidAmount)} paid ({paidPct}%)
+                                </Text>
+                              ) : debt.settled && debt.settledAt ? (
+                                <Text style={[styles.tinyMeta, { color: skyInk }]}>
+                                  Settled {formatDayLabel(debt.settledAt.slice(0, 10), todayDayKey)}
+                                </Text>
+                              ) : null}
+                            </View>
+
+                            {hasPartial ? (
+                              <View
+                                style={[
+                                  styles.progressTrackThin,
+                                  { backgroundColor: colors.creamMuted },
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    styles.progressFill,
+                                    {
+                                      width: `${Math.max(4, paidPct)}%`,
+                                      backgroundColor: accentBar,
+                                    },
+                                  ]}
+                                />
+                              </View>
+                            ) : null}
+                          </View>
+
+                          {/* Action Row */}
+                          <View style={styles.debtActionsRow}>
+                            {debt.settled ? (
+                              <Pressable
+                                onPress={() => handleReopenDebt(debt)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Reopen IOU with ${debt.personName}`}
+                                style={[
+                                  styles.debtActionChip,
+                                  {
+                                    backgroundColor: colors.creamMuted,
+                                    borderColor: colors.borderStrong,
+                                  },
+                                ]}
+                              >
+                                <RotateCcw size={13} color={colors.ink} strokeWidth={2.4} />
+                                <Text style={[styles.debtActionChipText, { color: colors.ink }]}>
+                                  Reopen
+                                </Text>
+                              </Pressable>
+                            ) : (
+                              <>
+                                <Pressable
+                                  onPress={() => openPaymentModal(debt)}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Record payment for ${debt.personName}`}
+                                  style={[
+                                    styles.debtActionChip,
+                                    {
+                                      backgroundColor: colors.skySoft,
+                                      borderColor: isNight ? colors.borderStrong : colors.sky,
+                                    },
+                                  ]}
+                                >
+                                  <Banknote size={14} color={skyInk} strokeWidth={2.4} />
+                                  <Text style={[styles.debtActionChipText, { color: skyInk }]}>
+                                    Payment
+                                  </Text>
+                                </Pressable>
+
+                                <TactileButton
+                                  label="Mark Paid"
+                                  variant={isOwedToMe ? 'sage' : 'blush'}
+                                  size="sm"
+                                  icon={
+                                    <Check
+                                      size={13}
+                                      color={colors.inkInverse}
+                                      strokeWidth={2.8}
+                                    />
+                                  }
+                                  onPress={() => handleMarkDebtPaid(debt)}
+                                />
+                              </>
+                            )}
+                            <View style={styles.flex} />
+                            <Pressable
+                              onPress={() => handleDeleteDebt(debt)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Delete IOU with ${debt.personName}`}
+                              style={[
+                                styles.removeMemberBtn,
+                                {
+                                  backgroundColor: colors.dangerSoft,
+                                  borderColor: colors.border,
+                                },
+                              ]}
+                            >
+                              <Trash2 size={15} color={dangerInk} strokeWidth={2.3} />
+                            </Pressable>
+                          </View>
+                        </SoftCard>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            ) : null}
+
+            {/* SUB-TAB 3: CATEGORIES */}
             {financeTab === 'categories' ? (
               <View style={styles.section}>
                 <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
@@ -2262,7 +3288,7 @@ export default function FinanceAndSplitScreen() {
               </View>
             ) : null}
 
-            {/* SUB-TAB 3: BUDGETS */}
+            {/* SUB-TAB 4: BUDGETS */}
             {financeTab === 'budgets' ? (
               <View style={styles.section}>
                 <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
@@ -2465,7 +3491,7 @@ export default function FinanceAndSplitScreen() {
               </View>
             ) : null}
 
-            {/* SUB-TAB 4: RECURRING BILLS */}
+            {/* SUB-TAB 5: RECURRING BILLS */}
             {financeTab === 'bills' ? (
               <View style={styles.section}>
                 <TactileButton
@@ -3723,6 +4749,569 @@ export default function FinanceAndSplitScreen() {
                 />
               </View>
             </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* ADD IOU / DEBT MODAL */}
+      <Modal
+        visible={showDebtModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowDebtModal(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <Pressable style={styles.modalDismissLayer} onPress={() => setShowDebtModal(false)} />
+          <View
+            style={[
+              styles.modalSheet,
+              styles.modalSheetTall,
+              {
+                backgroundColor: colors.cream,
+                borderColor: colors.borderStrong,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.ink }]}>
+                New IOU ({finance.currencySymbol})
+              </Text>
+              <Pressable
+                onPress={() => setShowDebtModal(false)}
+                accessibilityLabel="Close modal"
+                style={[styles.modalCloseBtn, { backgroundColor: colors.creamMuted }]}
+              >
+                <X size={18} color={colors.inkSoft} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalBody}
+            >
+              {debtError ? (
+                <View
+                  style={[
+                    styles.inlineError,
+                    { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                  ]}
+                >
+                  <AlertCircle size={15} color={dangerInk} strokeWidth={2.4} />
+                  <Text style={[styles.inlineErrorText, { color: dangerInk }]}>{debtError}</Text>
+                </View>
+              ) : null}
+
+              {/* Direction Toggle: They Owe Me | I Owe Them */}
+              <View
+                style={[
+                  styles.splitToggle,
+                  { backgroundColor: colors.creamMuted, borderColor: colors.border },
+                ]}
+              >
+                {(['owed_to_me', 'i_owe'] as const).map((dir) => {
+                  const active = debtDirection === dir;
+                  const activeInk = dir === 'owed_to_me' ? sageInk : blushInk;
+                  return (
+                    <Pressable
+                      key={dir}
+                      onPress={() => {
+                        haptics.select();
+                        setDebtDirection(dir);
+                        if (debtError) setDebtError(null);
+                      }}
+                      style={[
+                        styles.splitToggleBtn,
+                        styles.toggleIconRow,
+                        active && {
+                          backgroundColor: colors.creamCard,
+                          borderColor: dir === 'owed_to_me' ? colors.sage : colors.blush,
+                          borderWidth: 1.5,
+                        },
+                      ]}
+                    >
+                      {dir === 'owed_to_me' ? (
+                        <ArrowDownLeft
+                          size={14}
+                          color={active ? activeInk : colors.inkMuted}
+                          strokeWidth={2.6}
+                        />
+                      ) : (
+                        <ArrowUpRight
+                          size={14}
+                          color={active ? activeInk : colors.inkMuted}
+                          strokeWidth={2.6}
+                        />
+                      )}
+                      <Text
+                        style={[
+                          styles.splitToggleText,
+                          { color: active ? activeInk : colors.inkMuted },
+                        ]}
+                      >
+                        {dir === 'owed_to_me' ? 'They Owe Me' : 'I Owe Them'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {/* Person Name */}
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Person Name</Text>
+                <TextInput
+                  value={debtPersonName}
+                  onChangeText={(txt) => {
+                    setDebtPersonName(txt);
+                    if (debtError) setDebtError(null);
+                  }}
+                  placeholder="e.g. Ayesha, Rahul, Sam"
+                  placeholderTextColor={colors.inkMuted}
+                  returnKeyType="next"
+                  onSubmitEditing={() => debtAmountInputRef.current?.focus()}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              {/* Amount */}
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                  Amount ({finance.currencySymbol})
+                </Text>
+                <TextInput
+                  ref={debtAmountInputRef}
+                  value={debtAmount}
+                  onChangeText={(txt) => {
+                    setDebtAmount(sanitizeAmountInput(txt));
+                    if (debtError) setDebtError(null);
+                  }}
+                  placeholder="0.00"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="decimal-pad"
+                  style={[
+                    styles.input,
+                    styles.amountInput,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: debtDirection === 'owed_to_me' ? sageInk : blushInk,
+                    },
+                  ]}
+                />
+              </View>
+
+              {/* Reason */}
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Reason</Text>
+                <TextInput
+                  value={debtReason}
+                  onChangeText={setDebtReason}
+                  placeholder="e.g. Lunch, Loan, Tickets"
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              {/* Date */}
+              <View style={styles.fieldGroup}>
+                <View style={styles.labelRowBetween}>
+                  <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                    Date (YYYY-MM-DD)
+                  </Text>
+                  <View style={styles.dateQuickRow}>
+                    <Pressable
+                      onPress={() => {
+                        haptics.select();
+                        setDebtDate(todayDayKey);
+                        if (debtError) setDebtError(null);
+                      }}
+                      style={[
+                        styles.dateQuickChip,
+                        {
+                          backgroundColor:
+                            debtDate === todayDayKey ? colors.peachSoft : colors.creamMuted,
+                          borderColor:
+                            debtDate === todayDayKey ? colors.peach : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.dateQuickText,
+                          { color: debtDate === todayDayKey ? peachInk : colors.inkSoft },
+                        ]}
+                      >
+                        Today
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        haptics.select();
+                        setDebtDate(yesterdayDayKey);
+                        if (debtError) setDebtError(null);
+                      }}
+                      style={[
+                        styles.dateQuickChip,
+                        {
+                          backgroundColor:
+                            debtDate === yesterdayDayKey ? colors.peachSoft : colors.creamMuted,
+                          borderColor:
+                            debtDate === yesterdayDayKey ? colors.peach : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.dateQuickText,
+                          { color: debtDate === yesterdayDayKey ? peachInk : colors.inkSoft },
+                        ]}
+                      >
+                        Yesterday
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+                <TextInput
+                  value={debtDate}
+                  onChangeText={(txt) => {
+                    setDebtDate(txt.replace(/[^0-9-]/g, '').slice(0, 10));
+                    if (debtError) setDebtError(null);
+                  }}
+                  placeholder={todayDayKey}
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                      fontVariant: ['tabular-nums'],
+                    },
+                  ]}
+                />
+              </View>
+
+              {/* Optional Due Date */}
+              <View style={styles.fieldGroup}>
+                <View style={styles.labelRowBetween}>
+                  <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                    Due Date (optional)
+                  </Text>
+                  <View style={styles.dateQuickRow}>
+                    <Pressable
+                      onPress={() => {
+                        haptics.select();
+                        setDebtDueDate(shiftDayKey(todayDayKey, 7));
+                        if (debtError) setDebtError(null);
+                      }}
+                      style={[
+                        styles.dateQuickChip,
+                        {
+                          backgroundColor: colors.creamMuted,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.dateQuickText, { color: colors.inkSoft }]}>+7d</Text>
+                    </Pressable>
+                    {debtDueDate ? (
+                      <Pressable
+                        onPress={() => {
+                          haptics.select();
+                          setDebtDueDate('');
+                          if (debtError) setDebtError(null);
+                        }}
+                        style={[
+                          styles.dateQuickChip,
+                          {
+                            backgroundColor: colors.dangerSoft,
+                            borderColor: colors.danger,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.dateQuickText, { color: dangerInk }]}>Clear</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+                <TextInput
+                  value={debtDueDate}
+                  onChangeText={(txt) => {
+                    setDebtDueDate(txt.replace(/[^0-9-]/g, '').slice(0, 10));
+                    if (debtError) setDebtError(null);
+                  }}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                      fontVariant: ['tabular-nums'],
+                    },
+                  ]}
+                />
+              </View>
+
+              {/* Optional Note */}
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                  Note (optional)
+                </Text>
+                <TextInput
+                  value={debtNote}
+                  onChangeText={setDebtNote}
+                  placeholder="e.g. Paid via UPI, return after payday"
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              <TactileButton
+                label="Save IOU"
+                variant={debtDirection === 'owed_to_me' ? 'sage' : 'blush'}
+                size="lg"
+                fullWidth
+                onPress={handleSaveDebt}
+              />
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* RECORD PARTIAL PAYMENT MODAL */}
+      <Modal
+        visible={paymentDebtTarget !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setPaymentDebtTarget(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <Pressable
+            style={styles.modalDismissLayer}
+            onPress={() => setPaymentDebtTarget(null)}
+          />
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: colors.cream,
+                borderColor: colors.borderStrong,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.ink }]}>Record Payment</Text>
+              <Pressable
+                onPress={() => setPaymentDebtTarget(null)}
+                accessibilityLabel="Close modal"
+                style={[styles.modalCloseBtn, { backgroundColor: colors.creamMuted }]}
+              >
+                <X size={18} color={colors.inkSoft} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            {paymentDebtTarget ? (
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.modalBody}
+              >
+                {/* Target Summary Header */}
+                {(() => {
+                  const remaining = getDebtRemaining(paymentDebtTarget);
+                  const isOwedToMe = paymentDebtTarget.direction === 'owed_to_me';
+                  const parsedPayment = roundMoney(parseAmountInput(paymentAmountInput));
+                  return (
+                    <>
+                      <View
+                        style={[
+                          styles.paymentTargetCard,
+                          {
+                            backgroundColor: colors.creamCard,
+                            borderColor: colors.borderStrong,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.avatarCircleLg,
+                            { backgroundColor: getPersonAvatarColor(paymentDebtTarget.personName) },
+                          ]}
+                        >
+                          <Text style={styles.avatarInitialsLg}>
+                            {getInitials(paymentDebtTarget.personName)}
+                          </Text>
+                        </View>
+                        <View style={styles.flex}>
+                          <Text
+                            style={[styles.debtPersonName, { color: colors.ink }]}
+                            numberOfLines={1}
+                          >
+                            {paymentDebtTarget.personName}
+                          </Text>
+                          <Text
+                            style={[styles.debtReason, { color: colors.inkSoft }]}
+                            numberOfLines={1}
+                          >
+                            {paymentDebtTarget.reason || 'Personal IOU'}
+                          </Text>
+                        </View>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text style={[styles.tinyMeta, { color: colors.inkMuted }]}>
+                            Remaining
+                          </Text>
+                          <Text
+                            style={[
+                              styles.debtRemainingText,
+                              { color: isOwedToMe ? sageInk : blushInk },
+                            ]}
+                          >
+                            {formatMoney(finance.currencySymbol, remaining)}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {paymentError ? (
+                        <View
+                          style={[
+                            styles.inlineError,
+                            { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                          ]}
+                        >
+                          <AlertCircle size={15} color={dangerInk} strokeWidth={2.4} />
+                          <Text style={[styles.inlineErrorText, { color: dangerInk }]}>
+                            {paymentError}
+                          </Text>
+                        </View>
+                      ) : null}
+
+                      <View style={styles.fieldGroup}>
+                        <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                          Payment Amount ({finance.currencySymbol})
+                        </Text>
+                        <TextInput
+                          ref={paymentInputRef}
+                          value={paymentAmountInput}
+                          onChangeText={(txt) => {
+                            setPaymentAmountInput(sanitizeAmountInput(txt));
+                            if (paymentError) setPaymentError(null);
+                          }}
+                          placeholder="0.00"
+                          placeholderTextColor={colors.inkMuted}
+                          keyboardType="decimal-pad"
+                          autoFocus
+                          style={[
+                            styles.input,
+                            styles.amountInput,
+                            {
+                              backgroundColor: colors.creamCard,
+                              borderColor: colors.borderStrong,
+                              color: isOwedToMe ? sageInk : blushInk,
+                            },
+                          ]}
+                        />
+
+                        {/* Quick Chips: Half & Full Remaining */}
+                        <View style={styles.quickPaymentRow}>
+                          <Pressable
+                            onPress={() => {
+                              haptics.select();
+                              const half = roundMoney(remaining / 2);
+                              setPaymentAmountInput(String(half));
+                              if (paymentError) setPaymentError(null);
+                            }}
+                            style={[
+                              styles.quickPayChip,
+                              {
+                                backgroundColor: colors.creamMuted,
+                                borderColor: colors.borderStrong,
+                              },
+                            ]}
+                          >
+                            <Text style={[styles.quickPayChipText, { color: colors.ink }]}>
+                              Half ({formatMoney(finance.currencySymbol, roundMoney(remaining / 2))})
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => {
+                              haptics.select();
+                              setPaymentAmountInput(String(remaining));
+                              if (paymentError) setPaymentError(null);
+                            }}
+                            style={[
+                              styles.quickPayChip,
+                              {
+                                backgroundColor: isOwedToMe ? colors.sageSoft : colors.blushSoft,
+                                borderColor: isOwedToMe
+                                  ? isNight
+                                    ? colors.borderStrong
+                                    : colors.sage
+                                  : isNight
+                                    ? colors.borderStrong
+                                    : colors.blush,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.quickPayChipText,
+                                { color: isOwedToMe ? sageInk : blushInk },
+                              ]}
+                            >
+                              Full Remaining ({formatMoney(finance.currencySymbol, remaining)})
+                            </Text>
+                          </Pressable>
+                        </View>
+
+                        {parsedPayment > remaining + 0.005 ? (
+                          <Text style={[styles.tinyMeta, { color: skyInk }]}>
+                            Covers full balance and marks this IOU settled.
+                          </Text>
+                        ) : null}
+                      </View>
+
+                      <TactileButton
+                        label="Save Payment"
+                        variant={isOwedToMe ? 'sage' : 'blush'}
+                        size="lg"
+                        fullWidth
+                        onPress={handleSaveDebtPayment}
+                      />
+                    </>
+                  );
+                })()}
+              </ScrollView>
+            ) : null}
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -5021,6 +6610,27 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     fontSize: 12.5,
   },
+  heroDebtStrip: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  heroDebtPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  heroDebtPillText: {
+    flexShrink: 1,
+    fontFamily: fonts.extraBold,
+    fontSize: 11.5,
+    fontVariant: ['tabular-nums'],
+  },
 
   // --- Accounts Strip ---
   accountsRow: {
@@ -5060,6 +6670,27 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     padding: 4,
     gap: 3,
+  },
+  segmentBarScrollOuter: {
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    padding: 4,
+  },
+  segmentBarScrollContent: {
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  segmentItemScroll: {
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    borderRadius: radii.pill,
   },
   segmentItem: {
     flex: 1,
@@ -5271,6 +6902,230 @@ const styles = StyleSheet.create({
   editChipText: {
     fontFamily: fonts.extraBold,
     fontSize: 11.5,
+  },
+
+  // --- Finance Debts / IOUs ---
+  debtSummaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  debtSummaryCard: {
+    paddingVertical: 13,
+    paddingHorizontal: 13,
+    gap: 3,
+  },
+  debtSummaryLabel: {
+    fontFamily: fonts.extraBold,
+    fontSize: 10,
+    letterSpacing: 0.6,
+  },
+  debtSummaryValue: {
+    fontFamily: fonts.black,
+    fontSize: 22,
+    fontVariant: ['tabular-nums'],
+  },
+  debtSummaryCount: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11.5,
+  },
+  netDebtPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  netDebtPillText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 13,
+    fontVariant: ['tabular-nums'],
+  },
+  linkedTripBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+  },
+  linkedTripIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  linkedTripTitle: {
+    fontFamily: fonts.black,
+    fontSize: 13,
+  },
+  linkedTripSub: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    marginTop: 1,
+    fontVariant: ['tabular-nums'],
+  },
+  viewTripsChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  viewTripsChipText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 11.5,
+  },
+  debtFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingVertical: 2,
+  },
+  byPersonCard: {
+    gap: 10,
+    padding: 13,
+  },
+  byPersonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  byPersonName: {
+    fontFamily: fonts.black,
+    fontSize: 14,
+  },
+  byPersonMeta: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11.5,
+  },
+  byPersonNet: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12.5,
+    fontVariant: ['tabular-nums'],
+  },
+  debtCard: {
+    gap: 11,
+    padding: 13,
+  },
+  debtCardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 11,
+  },
+  debtTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  debtPersonName: {
+    flexShrink: 1,
+    fontFamily: fonts.black,
+    fontSize: 15.5,
+  },
+  debtDirectionPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+  },
+  debtDirectionPillText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 10.5,
+  },
+  debtReason: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  debtMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 5,
+  },
+  debtDateInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  debtDateText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11.5,
+  },
+  duePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+  },
+  duePillText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 10.5,
+  },
+  debtAmountBlock: {
+    gap: 6,
+    paddingTop: 2,
+  },
+  debtAmountInline: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+  },
+  debtRemainingText: {
+    fontFamily: fonts.black,
+    fontSize: 18,
+    fontVariant: ['tabular-nums'],
+  },
+  debtOfText: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    fontVariant: ['tabular-nums'],
+  },
+  debtActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  debtActionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  debtActionChipText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12.5,
+  },
+  paymentTargetCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    padding: 12,
+  },
+  quickPaymentRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 2,
+  },
+  quickPayChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  quickPayChipText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
 
   // --- Finance Bills ---

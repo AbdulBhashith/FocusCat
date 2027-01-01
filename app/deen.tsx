@@ -3,13 +3,12 @@ import {
   Bookmark,
   BookOpen,
   Calendar,
-  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock,
+  ChevronUp,
   Flame,
   Moon,
-  RotateCcw,
   Share2,
   Shuffle,
   Sparkles,
@@ -58,8 +57,16 @@ import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
 type DeenTab = 'salah' | 'fasting' | 'saved';
+type TimeView = 'daily' | 'weekly' | 'monthly';
 
 const WEEKDAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const PRAYER_INITIALS: Record<PrayerName, string> = {
+  fajr: 'F',
+  dhuhr: 'D',
+  asr: 'A',
+  maghrib: 'M',
+  isha: 'I',
+};
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_SHORT = [
   'Jan',
@@ -123,6 +130,18 @@ function formatReflectionForShare(reflection: DailyReflection): string {
   return lines.join('\n');
 }
 
+function getCompactReflectionLabel(reflection: DailyReflection): string {
+  const prefix = reflection.kind === 'quran' ? 'Daily Verse' : 'Daily Hadith';
+  const cleanRef = reflection.reference.replace(/^Quran,\s*/i, '').trim();
+  return `${prefix} • ${cleanRef}`;
+}
+
+const TIME_VIEW_OPTIONS: readonly { key: TimeView; label: string }[] = [
+  { key: 'daily', label: 'Daily' },
+  { key: 'weekly', label: 'Weekly' },
+  { key: 'monthly', label: 'Monthly' },
+];
+
 const REFLECTION_FILTER_OPTIONS: readonly { key: ReflectionKindFilter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'quran', label: 'Quran' },
@@ -164,6 +183,9 @@ export default function DeenScreen() {
   } = useLife();
 
   const [activeTab, setActiveTab] = useState<DeenTab>(() => normalizeTabParam(params.tab));
+  const [salahView, setSalahView] = useState<TimeView>('daily');
+  const [fastingView, setFastingView] = useState<TimeView>('daily');
+  const [reflectionExpanded, setReflectionExpanded] = useState(false);
   const [selectedDayKey, setSelectedDayKey] = useState<string>(todayDayKey);
   const currentYearMonth = todayDayKey.slice(0, 7);
   const [calendarMonth, setCalendarMonth] = useState<string>(currentYearMonth);
@@ -235,6 +257,38 @@ export default function DeenScreen() {
     () => getLast7DaysSalah(salahByDay, todayDayKey),
     [salahByDay, todayDayKey],
   );
+
+  const weeklySalahSummary = useMemo(() => {
+    let prayed = 0;
+    let completeDays = 0;
+    for (const day of last7Days) {
+      prayed += day.count;
+      if (day.count === 5) completeDays += 1;
+    }
+    return { prayed, total: last7Days.length * 5, completeDays };
+  }, [last7Days]);
+
+  const last7DaysFasting = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) => {
+        const dayKey = shiftDayKey(todayDayKey, -i);
+        return {
+          dayKey,
+          entry: fastingByDay[dayKey],
+        };
+      }),
+    [fastingByDay, todayDayKey],
+  );
+
+  const weeklyFastingSummary = useMemo(() => {
+    let fasted = 0;
+    let intention = 0;
+    for (const item of last7DaysFasting) {
+      if (item.entry?.status === 'fasted') fasted += 1;
+      else if (item.entry?.status === 'intention') intention += 1;
+    }
+    return { fasted, intention };
+  }, [last7DaysFasting]);
 
   const monthSalah = useMemo(
     () => getMonthSalahCalendar(salahByDay, calendarMonth, todayDayKey),
@@ -316,10 +370,19 @@ export default function DeenScreen() {
     setCalendarMonth(next);
   };
 
-  const handleSelectCalendarDay = (dayKey: string | null, isFuture: boolean) => {
+  const handleSelectCalendarDay = (
+    dayKey: string | null,
+    isFuture: boolean,
+    targetTab: 'salah' | 'fasting',
+  ) => {
     if (!dayKey || isFuture) return;
     haptics.select();
     setSelectedDayKey(dayKey);
+    if (targetTab === 'salah') {
+      setSalahView('daily');
+    } else {
+      setFastingView('daily');
+    }
   };
 
   const handleTogglePrayerMain = (prayer: PrayerName, currentStatus: PrayerStatus) => {
@@ -410,11 +473,68 @@ export default function DeenScreen() {
     }
   };
 
-  // High-contrast label colors on soft accent surfaces (Day & Night safe)
+  // High-contrast label colors on soft accent surfaces (Day & Night safe across all 4 themes)
   const sageLabelColor = isNight ? colors.sage : '#2C6A3F';
   const honeyLabelColor = isNight ? colors.honey : '#7A5408';
-  const lavenderLabelColor = isNight ? colors.lavender : colors.lavenderDark;
+  const lavenderLabelColor = isNight ? colors.lavender : '#5E4793';
   const skyLabelColor = isNight ? colors.sky : colors.skyDark;
+
+  // Crisp active pill fills & text across Day & Night
+  const onTimeActiveBg = isNight ? colors.sage : colors.sageDark;
+  const onTimeActiveText = isNight ? '#132419' : '#FFFFFF';
+  const lateActiveBg = colors.honey;
+  const lateActiveText = '#3A2B24';
+  const qadaActiveBg = isNight ? colors.lavender : colors.lavenderDark;
+  const qadaActiveText = isNight ? '#211635' : '#FFFFFF';
+
+  const renderTimeViewSwitcher = (
+    value: TimeView,
+    onChange: (next: TimeView) => void,
+    accessibilityPrefix: string,
+  ) => (
+    <View
+      style={[
+        styles.viewSwitcherBar,
+        { backgroundColor: colors.creamMuted, borderColor: colors.border },
+      ]}
+    >
+      {TIME_VIEW_OPTIONS.map((opt) => {
+        const active = value === opt.key;
+        return (
+          <Pressable
+            key={opt.key}
+            onPress={() => {
+              if (!active) {
+                haptics.select();
+                onChange(opt.key);
+              }
+            }}
+            style={({ pressed }) => [
+              styles.viewSwitcherBtn,
+              active && {
+                backgroundColor: colors.creamCard,
+                borderColor: colors.borderStrong,
+              },
+              { opacity: pressed ? 0.8 : 1 },
+            ]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={`${accessibilityPrefix} ${opt.label} view`}
+          >
+            <Text
+              style={[
+                styles.viewSwitcherText,
+                { color: active ? colors.ink : colors.inkMuted },
+              ]}
+              numberOfLines={1}
+            >
+              {opt.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 
   const renderCalendarHeader = (title: string) => (
     <View style={styles.calHeader}>
@@ -586,7 +706,9 @@ export default function DeenScreen() {
           return (
             <View key={cell.dayKey} style={styles.calCellWrap}>
               <Pressable
-                onPress={() => handleSelectCalendarDay(cell.dayKey, cell.isFuture)}
+                onPress={() =>
+                  handleSelectCalendarDay(cell.dayKey, cell.isFuture, 'salah')
+                }
                 disabled={cell.isFuture}
                 style={({ pressed }) => [
                   styles.calCell,
@@ -819,7 +941,9 @@ export default function DeenScreen() {
           return (
             <View key={cell.dayKey} style={styles.calCellWrap}>
               <Pressable
-                onPress={() => handleSelectCalendarDay(cell.dayKey, cell.isFuture)}
+                onPress={() =>
+                  handleSelectCalendarDay(cell.dayKey, cell.isFuture, 'fasting')
+                }
                 disabled={cell.isFuture}
                 style={({ pressed }) => [
                   styles.calCell,
@@ -960,7 +1084,7 @@ export default function DeenScreen() {
         accessibilityRole="button"
         accessibilityLabel="Previous day"
       >
-        <ChevronLeft size={16} color={colors.ink} strokeWidth={2.6} />
+        <ChevronLeft size={15} color={colors.ink} strokeWidth={2.6} />
         <Text style={[styles.dateArrowText, { color: colors.ink }]}>Prev</Text>
       </Pressable>
 
@@ -974,7 +1098,7 @@ export default function DeenScreen() {
         }
       >
         <View style={styles.dateCenterRow}>
-          <Calendar size={13} color={colors.sageDark} strokeWidth={2.4} />
+          <Calendar size={12} color={sageLabelColor} strokeWidth={2.4} />
           <Text style={[styles.datePrimaryText, { color: colors.ink }]}>
             {formatFriendlyDate(selectedDayKey, todayDayKey)}
           </Text>
@@ -1000,7 +1124,7 @@ export default function DeenScreen() {
         accessibilityLabel="Next day"
       >
         <Text style={[styles.dateArrowText, { color: colors.ink }]}>Next</Text>
-        <ChevronRight size={16} color={colors.ink} strokeWidth={2.6} />
+        <ChevronRight size={15} color={colors.ink} strokeWidth={2.6} />
       </Pressable>
     </View>
   );
@@ -1008,7 +1132,7 @@ export default function DeenScreen() {
   const renderReflectionBadge = (reflection: DailyReflection) => {
     const isQuran = reflection.kind === 'quran';
     const bg = isQuran ? colors.sageSoft : colors.lavenderSoft;
-    const fg = isQuran ? colors.sageDark : colors.lavenderDark;
+    const fg = isQuran ? sageLabelColor : lavenderLabelColor;
     return (
       <View style={[styles.kindBadge, { backgroundColor: bg }]}>
         {isQuran ? (
@@ -1022,6 +1146,246 @@ export default function DeenScreen() {
       </View>
     );
   };
+
+  const renderCompactReflectionBanner = () => {
+    const isQuran = activeReflection.kind === 'quran';
+    const accentBorder = isQuran ? colors.sage : colors.lavender;
+    const iconBg = isQuran ? colors.sageSoft : colors.lavenderSoft;
+    const iconFg = isQuran ? sageLabelColor : lavenderLabelColor;
+    return (
+      <Pressable
+        onPress={() => {
+          haptics.select();
+          setReflectionExpanded(true);
+        }}
+        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+        accessibilityRole="button"
+        accessibilityLabel={`Expand ${getCompactReflectionLabel(activeReflection)}`}
+      >
+        <SoftCard
+          tint={colors.creamCard}
+          borderColor={accentBorder}
+          lipColor={
+            isQuran
+              ? isNight
+                ? '#1C3023'
+                : '#CFE7D5'
+              : isNight
+                ? '#29203A'
+                : '#DCD2F0'
+          }
+          lipHeight={2}
+          radius={radii.md}
+          contentStyle={styles.reflectionBannerContent}
+        >
+          <View style={[styles.reflectionBannerIcon, { backgroundColor: iconBg }]}>
+            {isQuran ? (
+              <BookOpen size={13} color={iconFg} strokeWidth={2.5} />
+            ) : (
+              <Sparkles size={13} color={iconFg} strokeWidth={2.5} />
+            )}
+          </View>
+          <Text
+            style={[styles.reflectionBannerText, { color: colors.ink }]}
+            numberOfLines={1}
+          >
+            {getCompactReflectionLabel(activeReflection)}
+          </Text>
+          <View style={styles.reflectionBannerAction}>
+            <Text style={[styles.reflectionBannerExpand, { color: colors.inkMuted }]}>
+              Expand
+            </Text>
+            <ChevronDown size={15} color={colors.inkMuted} strokeWidth={2.5} />
+          </View>
+        </SoftCard>
+      </Pressable>
+    );
+  };
+
+  const renderFullReflectionCard = (allowCollapse: boolean) => (
+    <View style={styles.reflectionSection}>
+      <View style={styles.filterRow}>
+        <View style={styles.filterPills}>
+          {REFLECTION_FILTER_OPTIONS.map((opt) => {
+            const selected = reflectionFilter === opt.key;
+            return (
+              <Pressable
+                key={opt.key}
+                onPress={() => handleSelectReflectionFilter(opt.key)}
+                style={({ pressed }) => [
+                  styles.filterPill,
+                  {
+                    backgroundColor: selected ? colors.ink : colors.creamCard,
+                    borderColor: selected ? colors.ink : colors.border,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+              >
+                <Text
+                  style={[
+                    styles.filterPillText,
+                    { color: selected ? colors.cream : colors.inkSoft },
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {allowCollapse ? (
+          <Pressable
+            onPress={() => {
+              haptics.select();
+              setReflectionExpanded(false);
+            }}
+            style={({ pressed }) => [
+              styles.collapsePillBtn,
+              {
+                backgroundColor: colors.creamMuted,
+                borderColor: colors.border,
+                opacity: pressed ? 0.78 : 1,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Collapse daily reflection"
+          >
+            <Text style={[styles.collapsePillText, { color: colors.inkSoft }]}>
+              Collapse
+            </Text>
+            <ChevronUp size={14} color={colors.inkSoft} strokeWidth={2.5} />
+          </Pressable>
+        ) : (
+          <Text style={[styles.pickCaption, { color: colors.inkMuted }]}>
+            {isShuffled ? 'Random pick' : "Today's pick"}
+          </Text>
+        )}
+      </View>
+
+      <SoftCard
+        tint={colors.creamCard}
+        borderColor={
+          activeReflection.kind === 'quran' ? colors.sage : colors.lavender
+        }
+        lipColor={
+          activeReflection.kind === 'quran'
+            ? isNight
+              ? '#1C3023'
+              : '#CFE7D5'
+            : isNight
+              ? '#29203A'
+              : '#DCD2F0'
+        }
+        lipHeight={4}
+        contentStyle={styles.reflectionCardContent}
+      >
+        <View style={styles.reflectionMetaRow}>
+          {renderReflectionBadge(activeReflection)}
+          <View
+            style={[
+              styles.themeChip,
+              { backgroundColor: colors.creamMuted, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.themeChipText, { color: colors.inkSoft }]}>
+              {activeReflection.theme}
+            </Text>
+          </View>
+        </View>
+
+        {activeReflection.arabic ? (
+          <Text style={[styles.arabicText, { color: colors.ink }]}>
+            {activeReflection.arabic}
+          </Text>
+        ) : null}
+
+        <Text style={[styles.reflectionQuote, { color: colors.ink }]}>
+          “{activeReflection.text}”
+        </Text>
+
+        <Text style={[styles.reflectionReference, { color: colors.inkSoft }]}>
+          — {activeReflection.reference}
+        </Text>
+
+        <View
+          style={[
+            styles.reflectionActions,
+            { borderTopColor: colors.border },
+          ]}
+        >
+          <Pressable
+            onPress={handleShuffleReflection}
+            style={({ pressed }) => [
+              styles.reflectionActionBtn,
+              {
+                backgroundColor: colors.peachSoft,
+                borderColor: colors.border,
+                opacity: pressed ? 0.78 : 1,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Shuffle reflection"
+          >
+            <Shuffle size={14} color={colors.peachDark} strokeWidth={2.5} />
+            <Text
+              style={[
+                styles.reflectionActionText,
+                { color: isNight ? colors.peach : colors.peachDark },
+              ]}
+            >
+              Shuffle
+            </Text>
+          </Pressable>
+
+          <View style={styles.reflectionIconActions}>
+            <Pressable
+              onPress={() => handleToggleBookmark(activeReflection.id)}
+              style={({ pressed }) => [
+                styles.iconPillBtn,
+                {
+                  backgroundColor: isCurrentBookmarked
+                    ? colors.honeySoft
+                    : colors.creamMuted,
+                  borderColor: isCurrentBookmarked ? colors.honey : colors.border,
+                  opacity: pressed ? 0.78 : 1,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isCurrentBookmarked ? 'Remove bookmark' : 'Bookmark reflection'
+              }
+            >
+              <Bookmark
+                size={15}
+                color={isCurrentBookmarked ? colors.honeyDark : colors.inkSoft}
+                fill={isCurrentBookmarked ? colors.honey : 'transparent'}
+                strokeWidth={2.4}
+              />
+            </Pressable>
+
+            <Pressable
+              onPress={() => handleShareReflection(activeReflection)}
+              style={({ pressed }) => [
+                styles.iconPillBtn,
+                {
+                  backgroundColor: colors.creamMuted,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.78 : 1,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Share reflection"
+            >
+              <Share2 size={15} color={colors.inkSoft} strokeWidth={2.4} />
+            </Pressable>
+          </View>
+        </View>
+      </SoftCard>
+    </View>
+  );
 
   return (
     <SafeAreaView
@@ -1096,174 +1460,12 @@ export default function DeenScreen() {
           style={styles.flex}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xxxl },
+            { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.xxl },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Prominent Daily Quran Verse / Hadith Card */}
-          <View style={styles.reflectionSection}>
-            <View style={styles.filterRow}>
-              <View style={styles.filterPills}>
-                {REFLECTION_FILTER_OPTIONS.map((opt) => {
-                  const selected = reflectionFilter === opt.key;
-                  return (
-                    <Pressable
-                      key={opt.key}
-                      onPress={() => handleSelectReflectionFilter(opt.key)}
-                      style={({ pressed }) => [
-                        styles.filterPill,
-                        {
-                          backgroundColor: selected ? colors.ink : colors.creamCard,
-                          borderColor: selected ? colors.ink : colors.border,
-                          opacity: pressed ? 0.8 : 1,
-                        },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                    >
-                      <Text
-                        style={[
-                          styles.filterPillText,
-                          { color: selected ? colors.cream : colors.inkSoft },
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Text style={[styles.pickCaption, { color: colors.inkMuted }]}>
-                {isShuffled ? 'Random pick' : "Today's pick"}
-              </Text>
-            </View>
-
-            <SoftCard
-              tint={colors.creamCard}
-              borderColor={
-                activeReflection.kind === 'quran' ? colors.sage : colors.lavender
-              }
-              lipColor={
-                activeReflection.kind === 'quran'
-                  ? isNight
-                    ? '#1C3023'
-                    : '#CFE7D5'
-                  : isNight
-                    ? '#29203A'
-                    : '#DCD2F0'
-              }
-              lipHeight={4}
-              contentStyle={styles.reflectionCardContent}
-            >
-              <View style={styles.reflectionMetaRow}>
-                {renderReflectionBadge(activeReflection)}
-                <View
-                  style={[
-                    styles.themeChip,
-                    { backgroundColor: colors.creamMuted, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={[styles.themeChipText, { color: colors.inkSoft }]}>
-                    {activeReflection.theme}
-                  </Text>
-                </View>
-              </View>
-
-              {activeReflection.arabic ? (
-                <Text style={[styles.arabicText, { color: colors.ink }]}>
-                  {activeReflection.arabic}
-                </Text>
-              ) : null}
-
-              <Text style={[styles.reflectionQuote, { color: colors.ink }]}>
-                “{activeReflection.text}”
-              </Text>
-
-              <Text style={[styles.reflectionReference, { color: colors.inkSoft }]}>
-                — {activeReflection.reference}
-              </Text>
-
-              <View
-                style={[
-                  styles.reflectionActions,
-                  { borderTopColor: colors.border },
-                ]}
-              >
-                <Pressable
-                  onPress={handleShuffleReflection}
-                  style={({ pressed }) => [
-                    styles.reflectionActionBtn,
-                    {
-                      backgroundColor: colors.peachSoft,
-                      borderColor: colors.border,
-                      opacity: pressed ? 0.78 : 1,
-                    },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Shuffle reflection"
-                >
-                  <Shuffle size={14} color={colors.peachDark} strokeWidth={2.5} />
-                  <Text
-                    style={[
-                      styles.reflectionActionText,
-                      { color: isNight ? colors.peach : colors.peachDark },
-                    ]}
-                  >
-                    Shuffle
-                  </Text>
-                </Pressable>
-
-                <View style={styles.reflectionIconActions}>
-                  <Pressable
-                    onPress={() => handleToggleBookmark(activeReflection.id)}
-                    style={({ pressed }) => [
-                      styles.iconPillBtn,
-                      {
-                        backgroundColor: isCurrentBookmarked
-                          ? colors.honeySoft
-                          : colors.creamMuted,
-                        borderColor: isCurrentBookmarked ? colors.honey : colors.border,
-                        opacity: pressed ? 0.78 : 1,
-                      },
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      isCurrentBookmarked ? 'Remove bookmark' : 'Bookmark reflection'
-                    }
-                  >
-                    <Bookmark
-                      size={15}
-                      color={
-                        isCurrentBookmarked ? colors.honeyDark : colors.inkSoft
-                      }
-                      fill={isCurrentBookmarked ? colors.honey : 'transparent'}
-                      strokeWidth={2.4}
-                    />
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => handleShareReflection(activeReflection)}
-                    style={({ pressed }) => [
-                      styles.iconPillBtn,
-                      {
-                        backgroundColor: colors.creamMuted,
-                        borderColor: colors.border,
-                        opacity: pressed ? 0.78 : 1,
-                      },
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Share reflection"
-                  >
-                    <Share2 size={15} color={colors.inkSoft} strokeWidth={2.4} />
-                  </Pressable>
-                </View>
-              </View>
-            </SoftCard>
-          </View>
-
-          {/* Segmented Section Switcher */}
+          {/* Compact Segmented Section Switcher */}
           <View
             style={[
               styles.segmentedBar,
@@ -1309,814 +1511,1169 @@ export default function DeenScreen() {
             })}
           </View>
 
+          {/* Collapsible Daily Verse / Hadith (compact banner on Salah/Fasting, full on Saved or expanded) */}
+          {activeTab === 'saved'
+            ? renderFullReflectionCard(false)
+            : reflectionExpanded
+              ? renderFullReflectionCard(true)
+              : renderCompactReflectionBanner()}
+
           {/* ================= SALAH SECTION ================= */}
           {activeTab === 'salah' ? (
             <View style={styles.sectionStack}>
-              {renderDateSwitcher()}
+              {renderTimeViewSwitcher(salahView, setSalahView, 'Salah')}
 
-              {/* Progress Card */}
-              <SoftCard
-                tint={selectedSalahCount === 5 ? colors.sageSoft : colors.creamCard}
-                borderColor={selectedSalahCount === 5 ? colors.sage : colors.border}
-                lipColor={
-                  selectedSalahCount === 5
-                    ? isNight
-                      ? '#1C3023'
-                      : '#BFE0C8'
-                    : colors.lipNeutral
-                }
-                contentStyle={styles.progressCardContent}
-              >
-                <View style={styles.progressTopRow}>
-                  <View style={styles.progressTitleWrap}>
-                    <Text style={[styles.progressCount, { color: colors.ink }]}>
-                      {selectedSalahCount} / 5 Prayers
-                    </Text>
-                    <Text style={[styles.progressSubtitle, { color: colors.inkSoft }]}>
-                      {selectedSalahCount === 5
-                        ? 'All 5 completed — Alhamdulillah!'
-                        : selectedSalahCount === 0
-                          ? 'Begin gently with your next prayer.'
-                          : `Keep going, ${5 - selectedSalahCount} remaining${
-                              isSelectedToday ? ' today' : ''
-                            }.`}
-                    </Text>
-                  </View>
+              {/* --- Salah: Daily (zero-scroll one-screen) --- */}
+              {salahView === 'daily' ? (
+                <>
+                  {renderDateSwitcher()}
 
-                  <View style={styles.progressBadgesCol}>
-                    {selectedSunnahCount > 0 ? (
-                      <View
-                        style={[
-                          styles.miniStatBadge,
-                          { backgroundColor: colors.honeySoft, borderColor: colors.honey },
-                        ]}
-                      >
-                        <Star
-                          size={11}
-                          color={colors.honeyDark}
-                          fill={colors.honey}
-                          strokeWidth={2.4}
-                        />
-                        <Text
-                          style={[
-                            styles.miniStatText,
-                            { color: isNight ? colors.honey : '#7A5408' },
-                          ]}
-                        >
-                          {selectedSunnahCount} Sunnah
+                  {/* Slim Progress Bar Card */}
+                  <SoftCard
+                    tint={selectedSalahCount === 5 ? colors.sageSoft : colors.creamCard}
+                    borderColor={selectedSalahCount === 5 ? colors.sage : colors.border}
+                    lipColor={
+                      selectedSalahCount === 5
+                        ? isNight
+                          ? '#1C3023'
+                          : '#BFE0C8'
+                        : colors.lipNeutral
+                    }
+                    lipHeight={2}
+                    radius={radii.md}
+                    contentStyle={styles.progressCardContent}
+                  >
+                    <View style={styles.progressTopRow}>
+                      <View style={styles.progressTitleInline}>
+                        <Text style={[styles.progressCount, { color: colors.ink }]}>
+                          {selectedSalahCount}/5 Prayers
                         </Text>
-                      </View>
-                    ) : null}
-                    {selectedQadaCount > 0 ? (
-                      <View
-                        style={[
-                          styles.miniStatBadge,
-                          {
-                            backgroundColor: colors.lavenderSoft,
-                            borderColor: colors.lavender,
-                          },
-                        ]}
-                      >
                         <Text
                           style={[
-                            styles.miniStatText,
-                            { color: colors.lavenderDark },
-                          ]}
-                        >
-                          {selectedQadaCount} Qada
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                </View>
-
-                <View
-                  style={[
-                    styles.progressTrack,
-                    { backgroundColor: isNight ? '#332A26' : colors.creamMuted },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.progressFill,
-                      {
-                        width: `${Math.max(selectedSalahCount > 0 ? 6 : 0, salahProgress * 100)}%`,
-                        backgroundColor: colors.sage,
-                      },
-                    ]}
-                  />
-                </View>
-              </SoftCard>
-
-              {/* 7-Day Consistency Strip */}
-              <SoftCard
-                tint={colors.creamCard}
-                lipHeight={3}
-                contentStyle={styles.weekCardContent}
-              >
-                <View style={styles.weekHeaderRow}>
-                  <Text style={[styles.weekTitle, { color: colors.ink }]}>
-                    Last 7 Days
-                  </Text>
-                  <Text style={[styles.weekMeta, { color: colors.inkMuted }]}>
-                    {salahStreak > 0
-                      ? `${salahStreak}-day streak`
-                      : 'Tap a day to view or log'}
-                  </Text>
-                </View>
-
-                <View style={styles.weekGrid}>
-                  {last7Days.map((day) => {
-                    const dateObj = parseLocalDayKey(day.dayKey);
-                    const isSelected = day.dayKey === selectedDayKey;
-                    const isToday = day.dayKey === todayDayKey;
-                    const isComplete = day.count === 5;
-                    return (
-                      <Pressable
-                        key={day.dayKey}
-                        onPress={() => {
-                          haptics.select();
-                          setSelectedDayKey(day.dayKey);
-                        }}
-                        style={({ pressed }) => [
-                          styles.weekDayCol,
-                          {
-                            backgroundColor: isSelected
-                              ? isComplete
-                                ? colors.sageSoft
-                                : colors.peachSoft
-                              : isComplete
-                                ? colors.sageSoft
-                                : colors.creamMuted,
-                            borderColor: isSelected
-                              ? isComplete
-                                ? colors.sageDark
-                                : colors.peach
-                              : isToday
-                                ? colors.borderStrong
-                                : 'transparent',
-                            opacity: pressed ? 0.78 : 1,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${day.dayKey}, ${day.count} of 5 prayers`}
-                      >
-                        <Text
-                          style={[
-                            styles.weekDayInitial,
-                            { color: isSelected ? colors.ink : colors.inkSoft },
-                          ]}
-                        >
-                          {WEEKDAY_INITIALS[dateObj.getDay()]}
-                        </Text>
-                        <View style={styles.weekDotsCol}>
-                          {PRAYER_META.map((meta) => (
-                            <View
-                              key={meta.name}
-                              style={[
-                                styles.weekDot,
-                                {
-                                  backgroundColor: getPrayerDotColor(
-                                    day.log[meta.name]?.status,
-                                  ),
-                                },
-                              ]}
-                            />
-                          ))}
-                        </View>
-                        <Text
-                          style={[
-                            styles.weekFraction,
+                            styles.progressSubtitle,
                             {
-                              color: isComplete
-                                ? colors.sageDark
-                                : isSelected
-                                  ? colors.ink
+                              color:
+                                selectedSalahCount === 5
+                                  ? sageLabelColor
                                   : colors.inkMuted,
                             },
                           ]}
+                          numberOfLines={1}
                         >
-                          {day.count}/5
+                          {selectedSalahCount === 5
+                            ? '• All done!'
+                            : `• ${5 - selectedSalahCount} left`}
                         </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </SoftCard>
+                      </View>
 
-              {/* Monthly Salah Tracker Calendar */}
-              {renderMonthSalahCalendar()}
+                      <View style={styles.progressBadgesRow}>
+                        {selectedSunnahCount > 0 ? (
+                          <View
+                            style={[
+                              styles.miniStatBadge,
+                              {
+                                backgroundColor: colors.honeySoft,
+                                borderColor: colors.honey,
+                              },
+                            ]}
+                          >
+                            <Star
+                              size={10}
+                              color={colors.honeyDark}
+                              fill={colors.honey}
+                              strokeWidth={2.4}
+                            />
+                            <Text
+                              style={[styles.miniStatText, { color: honeyLabelColor }]}
+                            >
+                              {selectedSunnahCount}S
+                            </Text>
+                          </View>
+                        ) : null}
+                        {selectedQadaCount > 0 ? (
+                          <View
+                            style={[
+                              styles.miniStatBadge,
+                              {
+                                backgroundColor: colors.lavenderSoft,
+                                borderColor: colors.lavender,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.miniStatText,
+                                { color: lavenderLabelColor },
+                              ]}
+                            >
+                              {selectedQadaCount} Qada
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
 
-              {/* 5 Prayer Tactile Cards */}
-              <View style={styles.prayerList}>
-                {PRAYER_META.map((meta) => {
-                  const entry = selectedDayLog?.[meta.name];
-                  const status: PrayerStatus = entry?.status ?? 'pending';
-                  const hasSunnah = Boolean(entry?.sunnah);
-
-                  const cardTint =
-                    status === 'prayed'
-                      ? colors.sageSoft
-                      : status === 'late'
-                        ? colors.honeySoft
-                        : status === 'qada'
-                          ? colors.lavenderSoft
-                          : colors.creamCard;
-                  const cardBorder =
-                    status === 'prayed'
-                      ? colors.sage
-                      : status === 'late'
-                        ? colors.honey
-                        : status === 'qada'
-                          ? colors.lavender
-                          : colors.border;
-                  const cardLip =
-                    status === 'prayed'
-                      ? isNight
-                        ? '#1C3023'
-                        : '#C4E3CC'
-                      : status === 'late'
-                        ? isNight
-                          ? '#2F2513'
-                          : '#EBCE85'
-                        : status === 'qada'
-                          ? isNight
-                            ? '#271E38'
-                            : '#D8CDF0'
-                          : colors.lipNeutral;
-
-                  return (
-                    <SoftCard
-                      key={meta.name}
-                      tint={cardTint}
-                      borderColor={cardBorder}
-                      lipColor={cardLip}
-                      lipHeight={3}
-                      radius={radii.md + 4}
-                      contentStyle={styles.prayerCardContent}
+                    <View
+                      style={[
+                        styles.progressTrack,
+                        { backgroundColor: isNight ? '#332A26' : colors.creamMuted },
+                      ]}
                     >
-                      <Pressable
-                        onPress={() => handleTogglePrayerMain(meta.name, status)}
-                        style={({ pressed }) => [
-                          styles.prayerMainRow,
-                          { opacity: pressed ? 0.78 : 1 },
+                      <View
+                        style={[
+                          styles.progressFill,
+                          {
+                            width: `${Math.max(
+                              selectedSalahCount > 0 ? 6 : 0,
+                              salahProgress * 100,
+                            )}%`,
+                            backgroundColor: colors.sage,
+                          },
                         ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${meta.label} prayer, currently ${status}. Tap to toggle prayed.`}
-                      >
+                      />
+                    </View>
+                  </SoftCard>
+
+                  {/* Single Compact 5-Row Salah SoftCard */}
+                  <SoftCard
+                    tint={colors.creamCard}
+                    borderColor={colors.border}
+                    lipHeight={3}
+                    radius={radii.lg}
+                    contentStyle={styles.compactSalahCardContent}
+                  >
+                    {PRAYER_META.map((meta, idx) => {
+                      const entry = selectedDayLog?.[meta.name];
+                      const status: PrayerStatus = entry?.status ?? 'pending';
+                      const hasSunnah = Boolean(entry?.sunnah);
+                      const isLast = idx === PRAYER_META.length - 1;
+
+                      const rowTint =
+                        status === 'prayed'
+                          ? isNight
+                            ? 'rgba(120, 194, 142, 0.12)'
+                            : 'rgba(124, 196, 145, 0.13)'
+                          : status === 'late'
+                            ? isNight
+                              ? 'rgba(249, 207, 104, 0.11)'
+                              : 'rgba(248, 201, 87, 0.15)'
+                            : status === 'qada'
+                              ? isNight
+                                ? 'rgba(190, 168, 232, 0.12)'
+                                : 'rgba(179, 157, 224, 0.14)'
+                              : 'transparent';
+
+                      const statusDotColor =
+                        status === 'prayed'
+                          ? colors.sage
+                          : status === 'late'
+                            ? colors.honey
+                            : status === 'qada'
+                              ? colors.lavender
+                              : isNight
+                                ? '#4A3F3A'
+                                : colors.borderStrong;
+
+                      return (
                         <View
+                          key={meta.name}
                           style={[
-                            styles.prayerCheckCircle,
+                            styles.compactPrayerRow,
                             {
-                              backgroundColor:
-                                status === 'prayed'
-                                  ? colors.sage
-                                  : status === 'late'
-                                    ? colors.honey
-                                    : status === 'qada'
-                                      ? colors.lavender
-                                      : 'transparent',
-                              borderColor:
-                                status === 'pending'
-                                  ? colors.borderStrong
-                                  : 'transparent',
+                              backgroundColor: rowTint,
+                              borderBottomWidth: isLast ? 0 : 1,
+                              borderBottomColor: colors.border,
                             },
                           ]}
                         >
-                          {status === 'prayed' ? (
-                            <Check size={16} color="#FFFFFF" strokeWidth={3} />
-                          ) : status === 'late' ? (
-                            <Clock size={14} color="#3A2B24" strokeWidth={2.7} />
-                          ) : status === 'qada' ? (
-                            <RotateCcw size={14} color="#FFFFFF" strokeWidth={2.7} />
-                          ) : null}
-                        </View>
-
-                        <View style={styles.prayerTitleBlock}>
-                          <View style={styles.prayerNameRow}>
-                            <Text style={[styles.prayerLabel, { color: colors.ink }]}>
-                              {meta.label}
-                            </Text>
+                          {/* Left: Prayer Name + Arabic */}
+                          <Pressable
+                            onPress={() => handleTogglePrayerMain(meta.name, status)}
+                            style={({ pressed }) => [
+                              styles.compactPrayerLeft,
+                              { opacity: pressed ? 0.65 : 1 },
+                            ]}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${meta.label} (${meta.arabic}), currently ${status}. Tap to toggle on-time.`}
+                          >
+                            <View style={styles.compactPrayerNameRow}>
+                              <View
+                                style={[
+                                  styles.compactPrayerDot,
+                                  { backgroundColor: statusDotColor },
+                                ]}
+                              />
+                              <Text
+                                style={[styles.compactPrayerLabel, { color: colors.ink }]}
+                                numberOfLines={1}
+                              >
+                                {meta.label}
+                              </Text>
+                            </View>
                             <Text
-                              style={[styles.prayerArabic, { color: colors.inkSoft }]}
+                              style={[
+                                styles.compactPrayerArabic,
+                                { color: colors.inkMuted },
+                              ]}
+                              numberOfLines={1}
                             >
                               {meta.arabic}
                             </Text>
-                          </View>
-                          <Text style={[styles.prayerHint, { color: colors.inkMuted }]}>
-                            {meta.hint}
-                          </Text>
-                        </View>
+                          </Pressable>
 
-                        <View
-                          style={[
-                            styles.prayerStateBadge,
-                            {
-                              backgroundColor:
-                                status === 'pending'
-                                  ? colors.creamMuted
-                                  : isNight
-                                    ? 'rgba(0,0,0,0.28)'
-                                    : 'rgba(255,255,255,0.75)',
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.prayerStateText,
-                              {
-                                color:
-                                  status === 'prayed'
-                                    ? colors.sageDark
-                                    : status === 'late'
-                                      ? isNight
-                                        ? colors.honey
-                                        : '#7A5408'
-                                      : status === 'qada'
-                                        ? colors.lavenderDark
-                                        : colors.inkMuted,
-                              },
-                            ]}
-                          >
-                            {status === 'prayed'
-                              ? 'Prayed'
-                              : status === 'late'
-                                ? 'Late'
-                                : status === 'qada'
-                                  ? 'Qada'
-                                  : 'Pending'}
-                          </Text>
-                        </View>
-                      </Pressable>
-
-                      {/* Status & Sunnah Chip Row */}
-                      <View style={styles.prayerChipsRow}>
-                        <View style={styles.prayerStatusChips}>
-                          {(
-                            [
-                              {
-                                key: 'prayed',
-                                label: 'Prayed',
-                                activeBg: colors.sage,
-                                activeText: '#FFFFFF',
-                              },
-                              {
-                                key: 'late',
-                                label: 'Late',
-                                activeBg: colors.honey,
-                                activeText: '#3A2B24',
-                              },
-                              {
-                                key: 'qada',
-                                label: 'Qada',
-                                activeBg: colors.lavender,
-                                activeText: '#FFFFFF',
-                              },
-                            ] as const
-                          ).map((chip) => {
-                            const selected = status === chip.key;
-                            return (
-                              <Pressable
-                                key={chip.key}
-                                onPress={() =>
-                                  handleSetPrayerChip(meta.name, status, chip.key)
-                                }
-                                style={({ pressed }) => [
-                                  styles.statusChip,
-                                  {
-                                    backgroundColor: selected
-                                      ? chip.activeBg
-                                      : isNight
-                                        ? 'rgba(255,255,255,0.06)'
-                                        : 'rgba(255,255,255,0.72)',
-                                    borderColor: selected
-                                      ? chip.activeBg
-                                      : colors.borderStrong,
-                                    opacity: pressed ? 0.78 : 1,
-                                  },
-                                ]}
-                                accessibilityRole="button"
-                                accessibilityState={{ selected }}
-                              >
-                                <Text
-                                  style={[
-                                    styles.statusChipText,
+                          {/* Right: Single-line On-time | Late | Qada + S */}
+                          <View style={styles.compactPrayerPills}>
+                            {(
+                              [
+                                {
+                                  key: 'prayed',
+                                  label: 'On-time',
+                                  activeBg: onTimeActiveBg,
+                                  activeText: onTimeActiveText,
+                                },
+                                {
+                                  key: 'late',
+                                  label: 'Late',
+                                  activeBg: lateActiveBg,
+                                  activeText: lateActiveText,
+                                },
+                                {
+                                  key: 'qada',
+                                  label: 'Qada',
+                                  activeBg: qadaActiveBg,
+                                  activeText: qadaActiveText,
+                                },
+                              ] as const
+                            ).map((chip) => {
+                              const selected = status === chip.key;
+                              return (
+                                <Pressable
+                                  key={chip.key}
+                                  onPress={() =>
+                                    handleSetPrayerChip(meta.name, status, chip.key)
+                                  }
+                                  style={({ pressed }) => [
+                                    styles.compactStatusPill,
                                     {
-                                      color: selected ? chip.activeText : colors.inkSoft,
+                                      backgroundColor: selected
+                                        ? chip.activeBg
+                                        : colors.creamMuted,
+                                      borderColor: selected
+                                        ? chip.activeBg
+                                        : colors.borderStrong,
+                                      opacity: pressed ? 0.72 : 1,
                                     },
                                   ]}
+                                  accessibilityRole="button"
+                                  accessibilityState={{ selected }}
+                                  accessibilityLabel={`${meta.label} ${chip.label}`}
                                 >
-                                  {chip.label}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
+                                  <Text
+                                    style={[
+                                      styles.compactStatusPillText,
+                                      {
+                                        color: selected
+                                          ? chip.activeText
+                                          : colors.inkSoft,
+                                      },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {chip.label}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
 
+                            <Pressable
+                              onPress={() => handleToggleSunnah(meta.name)}
+                              style={({ pressed }) => [
+                                styles.compactSunnahBtn,
+                                {
+                                  backgroundColor: hasSunnah
+                                    ? colors.honeySoft
+                                    : colors.creamMuted,
+                                  borderColor: hasSunnah
+                                    ? colors.honey
+                                    : colors.borderStrong,
+                                  opacity: pressed ? 0.72 : 1,
+                                },
+                              ]}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: hasSunnah }}
+                              accessibilityLabel={`${meta.label} Sunnah`}
+                            >
+                              <Star
+                                size={11}
+                                color={hasSunnah ? colors.honeyDark : colors.inkMuted}
+                                fill={hasSunnah ? colors.honey : 'transparent'}
+                                strokeWidth={2.4}
+                              />
+                              <Text
+                                style={[
+                                  styles.compactSunnahText,
+                                  {
+                                    color: hasSunnah ? honeyLabelColor : colors.inkSoft,
+                                  },
+                                ]}
+                              >
+                                S
+                              </Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </SoftCard>
+                </>
+              ) : null}
+
+              {/* --- Salah: Weekly (7-day consistency rows, tap to jump to Daily) --- */}
+              {salahView === 'weekly' ? (
+                <SoftCard
+                  tint={colors.creamCard}
+                  lipHeight={3}
+                  contentStyle={styles.weeklyCardContent}
+                >
+                  <View style={styles.weekHeaderRow}>
+                    <View>
+                      <Text style={[styles.weekTitle, { color: colors.ink }]}>
+                        Last 7 Days
+                      </Text>
+                      <Text style={[styles.weekMeta, { color: colors.inkMuted }]}>
+                        {weeklySalahSummary.prayed}/{weeklySalahSummary.total} logged •{' '}
+                        {salahStreak > 0
+                          ? `${salahStreak}d streak`
+                          : 'Tap a day to log'}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.weeklySummaryBadge,
+                        {
+                          backgroundColor: colors.sageSoft,
+                          borderColor: colors.sage,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.weeklySummaryBadgeText, { color: sageLabelColor }]}
+                      >
+                        {weeklySalahSummary.completeDays}/7 full
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.weeklyListWrap,
+                      { borderColor: colors.border },
+                    ]}
+                  >
+                    {[...last7Days].reverse().map((day, idx, arr) => {
+                      const isSelected = day.dayKey === selectedDayKey;
+                      const isToday = day.dayKey === todayDayKey;
+                      const isComplete = day.count === 5;
+                      const dateObj = parseLocalDayKey(day.dayKey);
+                      const isLast = idx === arr.length - 1;
+                      return (
                         <Pressable
-                          onPress={() => handleToggleSunnah(meta.name)}
+                          key={day.dayKey}
+                          onPress={() => {
+                            haptics.select();
+                            setSelectedDayKey(day.dayKey);
+                            setSalahView('daily');
+                          }}
                           style={({ pressed }) => [
-                            styles.sunnahChip,
+                            styles.weeklySalahRow,
                             {
-                              backgroundColor: hasSunnah
-                                ? colors.honeySoft
-                                : isNight
-                                  ? 'rgba(255,255,255,0.06)'
-                                  : 'rgba(255,255,255,0.72)',
-                              borderColor: hasSunnah
-                                ? colors.honey
-                                : colors.borderStrong,
-                              opacity: pressed ? 0.78 : 1,
+                              backgroundColor: isSelected
+                                ? isNight
+                                  ? colors.creamMuted
+                                  : colors.peachTint
+                                : 'transparent',
+                              borderBottomWidth: isLast ? 0 : 1,
+                              borderBottomColor: colors.border,
+                              opacity: pressed ? 0.72 : 1,
                             },
                           ]}
                           accessibilityRole="button"
-                          accessibilityState={{ selected: hasSunnah }}
-                          accessibilityLabel={`Toggle Sunnah for ${meta.label}`}
+                          accessibilityLabel={`${formatFriendlyDate(day.dayKey, todayDayKey)}, ${day.count} of 5 prayers. Tap to open daily view.`}
                         >
-                          <Star
-                            size={12}
-                            color={hasSunnah ? colors.honeyDark : colors.inkMuted}
-                            fill={hasSunnah ? colors.honey : 'transparent'}
-                            strokeWidth={2.4}
-                          />
-                          <Text
-                            style={[
-                              styles.sunnahChipText,
-                              {
-                                color: hasSunnah
-                                  ? isNight
-                                    ? colors.honey
-                                    : '#7A5408'
-                                  : colors.inkSoft,
-                              },
-                            ]}
-                          >
-                            Sunnah
-                          </Text>
+                          <View style={styles.weeklyDayLeft}>
+                            <Text
+                              style={[
+                                styles.weeklyDayPrimary,
+                                {
+                                  color: isToday
+                                    ? isNight
+                                      ? colors.peach
+                                      : colors.peachDark
+                                    : colors.ink,
+                                },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {formatFriendlyDate(day.dayKey, todayDayKey)}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.weeklyDaySecondary,
+                                { color: colors.inkMuted },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {WEEKDAY_SHORT[dateObj.getDay()]},{' '}
+                              {MONTH_SHORT[dateObj.getMonth()]} {dateObj.getDate()}
+                            </Text>
+                          </View>
+
+                          <View style={styles.weeklyDotsRow}>
+                            {PRAYER_META.map((meta) => {
+                              const status = day.log[meta.name]?.status ?? 'pending';
+                              const bg =
+                                status === 'prayed'
+                                  ? onTimeActiveBg
+                                  : status === 'late'
+                                    ? lateActiveBg
+                                    : status === 'qada'
+                                      ? qadaActiveBg
+                                      : isNight
+                                        ? colors.creamDeep
+                                        : colors.creamMuted;
+                              const fg =
+                                status === 'prayed'
+                                  ? onTimeActiveText
+                                  : status === 'late'
+                                    ? lateActiveText
+                                    : status === 'qada'
+                                      ? qadaActiveText
+                                      : colors.inkMuted;
+                              return (
+                                <View
+                                  key={meta.name}
+                                  style={[
+                                    styles.weeklyPrayerPip,
+                                    {
+                                      backgroundColor: bg,
+                                      borderColor:
+                                        status === 'pending'
+                                          ? colors.borderStrong
+                                          : 'transparent',
+                                    },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.weeklyPrayerPipText,
+                                      { color: fg },
+                                    ]}
+                                  >
+                                    {PRAYER_INITIALS[meta.name]}
+                                  </Text>
+                                </View>
+                              );
+                            })}
+                          </View>
+
+                          <View style={styles.weeklyRightMeta}>
+                            <Text
+                              style={[
+                                styles.weeklyFraction,
+                                {
+                                  color: isComplete
+                                    ? sageLabelColor
+                                    : colors.inkSoft,
+                                },
+                              ]}
+                            >
+                              {day.count}/5
+                            </Text>
+                            <ChevronRight
+                              size={14}
+                              color={colors.inkMuted}
+                              strokeWidth={2.4}
+                            />
+                          </View>
                         </Pressable>
-                      </View>
-                    </SoftCard>
-                  );
-                })}
-              </View>
+                      );
+                    })}
+                  </View>
+
+                  {/* Compact Legend */}
+                  <View style={styles.calLegendRowNoTop}>
+                    <View style={styles.calLegendItem}>
+                      <View
+                        style={[
+                          styles.calLegendSwatch,
+                          {
+                            backgroundColor: onTimeActiveBg,
+                            borderColor: onTimeActiveBg,
+                          },
+                        ]}
+                      />
+                      <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+                        On-time
+                      </Text>
+                    </View>
+                    <View style={styles.calLegendItem}>
+                      <View
+                        style={[
+                          styles.calLegendSwatch,
+                          {
+                            backgroundColor: lateActiveBg,
+                            borderColor: lateActiveBg,
+                          },
+                        ]}
+                      />
+                      <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+                        Late
+                      </Text>
+                    </View>
+                    <View style={styles.calLegendItem}>
+                      <View
+                        style={[
+                          styles.calLegendSwatch,
+                          {
+                            backgroundColor: qadaActiveBg,
+                            borderColor: qadaActiveBg,
+                          },
+                        ]}
+                      />
+                      <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+                        Qada
+                      </Text>
+                    </View>
+                    <View style={styles.calLegendItem}>
+                      <View
+                        style={[
+                          styles.calLegendSwatch,
+                          {
+                            backgroundColor: isNight
+                              ? colors.creamDeep
+                              : colors.creamMuted,
+                            borderColor: colors.borderStrong,
+                          },
+                        ]}
+                      />
+                      <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+                        Pending
+                      </Text>
+                    </View>
+                  </View>
+                </SoftCard>
+              ) : null}
+
+              {/* --- Salah: Monthly (calendar + 4 stats + legend) --- */}
+              {salahView === 'monthly' ? renderMonthSalahCalendar() : null}
             </View>
           ) : null}
 
           {/* ================= FASTING SECTION ================= */}
           {activeTab === 'fasting' ? (
             <View style={styles.sectionStack}>
-              {/* Summary Pills */}
-              <View style={styles.fastSummaryRow}>
-                <SoftCard
-                  style={styles.flex}
-                  tint={colors.sageSoft}
-                  borderColor={colors.sage}
-                  lipColor={isNight ? '#1C3023' : '#C4E3CC'}
-                  lipHeight={3}
-                  radius={radii.md + 4}
-                  contentStyle={styles.fastSummaryCard}
-                >
-                  <Text style={[styles.fastSummaryValue, { color: colors.ink }]}>
-                    {monthlyFastCount}
-                  </Text>
-                  <Text style={[styles.fastSummaryLabel, { color: colors.sageDark }]}>
-                    This Month
-                  </Text>
-                </SoftCard>
+              {renderTimeViewSwitcher(fastingView, setFastingView, 'Fasting')}
 
-                <SoftCard
-                  style={styles.flex}
-                  tint={colors.lavenderSoft}
-                  borderColor={colors.lavender}
-                  lipColor={isNight ? '#271E38' : '#D8CDF0'}
-                  lipHeight={3}
-                  radius={radii.md + 4}
-                  contentStyle={styles.fastSummaryCard}
-                >
-                  <Text style={[styles.fastSummaryValue, { color: colors.ink }]}>
-                    {totalFastCount}
-                  </Text>
-                  <Text style={[styles.fastSummaryLabel, { color: colors.lavenderDark }]}>
-                    Total Fasts
-                  </Text>
-                </SoftCard>
-              </View>
-
-              {/* Monthly Fasting Calendar */}
-              {renderMonthFastingCalendar()}
-
-              {renderDateSwitcher()}
-
-              {/* Selected Day's Fast Card */}
-              <SoftCard
-                tint={colors.creamCard}
-                borderColor={
-                  currentFastStatus === 'fasted'
-                    ? colors.sage
-                    : currentFastStatus === 'intention'
-                      ? colors.honey
-                      : colors.border
-                }
-                contentStyle={styles.fastEditorContent}
-              >
-                <View style={styles.fastEditorHeader}>
-                  <View style={styles.fastTitleRow}>
-                    <Moon
-                      size={17}
-                      color={
-                        currentFastStatus === 'fasted'
-                          ? colors.sageDark
-                          : currentFastStatus === 'intention'
-                            ? colors.honeyDark
-                            : colors.inkSoft
-                      }
-                      strokeWidth={2.4}
-                    />
-                    <Text style={[styles.fastEditorTitle, { color: colors.ink }]}>
-                      {isSelectedToday
-                        ? "Today's Fast"
-                        : `Fast • ${formatFriendlyDate(selectedDayKey, todayDayKey)}`}
-                    </Text>
-                  </View>
-
-                  {currentFastStatus !== 'none' ? (
-                    <View
-                      style={[
-                        styles.fastStatusBadge,
-                        {
-                          backgroundColor:
-                            currentFastStatus === 'fasted'
-                              ? colors.sageSoft
-                              : colors.honeySoft,
-                        },
-                      ]}
+              {/* --- Fasting: Daily (stats + date switcher + editor) --- */}
+              {fastingView === 'daily' ? (
+                <>
+                  {/* Compact Summary Pills */}
+                  <View style={styles.fastSummaryRow}>
+                    <SoftCard
+                      style={styles.flex}
+                      tint={colors.sageSoft}
+                      borderColor={colors.sage}
+                      lipColor={isNight ? '#1C3023' : '#C4E3CC'}
+                      lipHeight={3}
+                      radius={radii.md + 2}
+                      contentStyle={styles.fastSummaryCard}
                     >
+                      <Text style={[styles.fastSummaryValue, { color: colors.ink }]}>
+                        {monthlyFastCount}
+                      </Text>
+                      <Text
+                        style={[styles.fastSummaryLabel, { color: sageLabelColor }]}
+                      >
+                        This Month
+                      </Text>
+                    </SoftCard>
+
+                    <SoftCard
+                      style={styles.flex}
+                      tint={colors.lavenderSoft}
+                      borderColor={colors.lavender}
+                      lipColor={isNight ? '#271E38' : '#D8CDF0'}
+                      lipHeight={3}
+                      radius={radii.md + 2}
+                      contentStyle={styles.fastSummaryCard}
+                    >
+                      <Text style={[styles.fastSummaryValue, { color: colors.ink }]}>
+                        {totalFastCount}
+                      </Text>
                       <Text
                         style={[
-                          styles.fastStatusBadgeText,
-                          {
-                            color:
-                              currentFastStatus === 'fasted'
-                                ? colors.sageDark
-                                : isNight
-                                  ? colors.honey
-                                  : '#7A5408',
-                          },
+                          styles.fastSummaryLabel,
+                          { color: lavenderLabelColor },
                         ]}
                       >
-                        {currentFastStatus === 'fasted' ? 'Fasted' : 'Intention'}
+                        Total Fasts
                       </Text>
-                    </View>
-                  ) : null}
-                </View>
+                    </SoftCard>
+                  </View>
 
-                {/* Status Selector Pills */}
-                <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
-                  STATUS
-                </Text>
-                <View style={styles.fastStatusRow}>
-                  {FAST_STATUS_OPTIONS.map((opt) => {
-                    const selected = currentFastStatus === opt.key;
-                    const activeBg =
-                      opt.key === 'fasted'
-                        ? colors.sage
-                        : opt.key === 'intention'
-                          ? colors.honey
-                          : colors.ink;
-                    const activeText =
-                      opt.key === 'intention'
-                        ? '#3A2B24'
-                        : opt.key === 'none'
-                          ? colors.cream
-                          : '#FFFFFF';
-                    return (
-                      <Pressable
-                        key={opt.key}
-                        onPress={() => handleSelectFastStatus(opt.key)}
-                        style={({ pressed }) => [
-                          styles.fastStatusPill,
-                          {
-                            backgroundColor: selected ? activeBg : colors.creamMuted,
-                            borderColor: selected ? activeBg : colors.border,
-                            opacity: pressed ? 0.8 : 1,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                      >
-                        <Text
-                          style={[
-                            styles.fastStatusPillText,
-                            { color: selected ? activeText : colors.inkSoft },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {opt.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                  {renderDateSwitcher()}
 
-                {/* Fast Type Chips */}
-                <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
-                  FAST TYPE
-                </Text>
-                <View style={styles.fastTypeWrap}>
-                  {FAST_TYPE_META.map((meta) => {
-                    const selected = draftFastType === meta.type;
-                    return (
-                      <Pressable
-                        key={meta.type}
-                        onPress={() => handleSelectFastType(meta.type)}
-                        style={({ pressed }) => [
-                          styles.fastTypeChip,
-                          {
-                            backgroundColor: selected
-                              ? colors.lavenderSoft
-                              : colors.creamMuted,
-                            borderColor: selected ? colors.lavender : colors.border,
-                            opacity: pressed ? 0.8 : 1,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                      >
-                        <Text
-                          style={[
-                            styles.fastTypeChipText,
-                            { color: selected ? colors.lavenderDark : colors.inkSoft },
-                          ]}
-                        >
-                          {meta.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                {/* Optional Note */}
-                <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
-                  REFLECTION NOTE (OPTIONAL)
-                </Text>
-                <TextInput
-                  value={noteDraft}
-                  onChangeText={setNoteDraft}
-                  onBlur={handleSaveFastNote}
-                  placeholder="e.g. Felt energized, made dua before Maghrib"
-                  placeholderTextColor={colors.inkMuted}
-                  multiline
-                  maxLength={220}
-                  style={[
-                    styles.fastNoteInput,
-                    {
-                      backgroundColor: colors.creamMuted,
-                      borderColor: colors.border,
-                      color: colors.ink,
-                    },
-                  ]}
-                />
-
-                {noteIsDirty ? (
-                  <TactileButton
-                    label="Save Note"
-                    variant="sage"
-                    size="sm"
-                    onPress={handleSaveFastNote}
-                    style={styles.saveNoteBtn}
-                  />
-                ) : currentFastStatus === 'none' && noteDraft.trim().length > 0 ? (
-                  <Text style={[styles.noteHintText, { color: colors.inkMuted }]}>
-                    Choose Intention or Fasted above to save this note.
-                  </Text>
-                ) : null}
-              </SoftCard>
-
-              {/* Recent Fasts Log */}
-              <View style={styles.recentSection}>
-                <View style={styles.recentHeaderRow}>
-                  <Text style={[styles.recentHeading, { color: colors.ink }]}>
-                    Recent Fasts
-                  </Text>
-                  <Text style={[styles.recentCount, { color: colors.inkMuted }]}>
-                    {recentFasts.length} logged
-                  </Text>
-                </View>
-
-                {recentFasts.length === 0 ? (
+                  {/* Selected Day's Fast Card */}
                   <SoftCard
                     tint={colors.creamCard}
-                    lipHeight={3}
-                    contentStyle={styles.emptyCardContent}
+                    borderColor={
+                      currentFastStatus === 'fasted'
+                        ? colors.sage
+                        : currentFastStatus === 'intention'
+                          ? colors.honey
+                          : colors.border
+                    }
+                    contentStyle={styles.fastEditorContent}
                   >
-                    <Moon size={26} color={colors.inkMuted} strokeWidth={2} />
-                    <Text style={[styles.emptyTitle, { color: colors.ink }]}>
-                      No fasts logged yet
+                    <View style={styles.fastEditorHeader}>
+                      <View style={styles.fastTitleRow}>
+                        <Moon
+                          size={17}
+                          color={
+                            currentFastStatus === 'fasted'
+                              ? sageLabelColor
+                              : currentFastStatus === 'intention'
+                                ? honeyLabelColor
+                                : colors.inkSoft
+                          }
+                          strokeWidth={2.4}
+                        />
+                        <Text style={[styles.fastEditorTitle, { color: colors.ink }]}>
+                          {isSelectedToday
+                            ? "Today's Fast"
+                            : `Fast • ${formatFriendlyDate(selectedDayKey, todayDayKey)}`}
+                        </Text>
+                      </View>
+
+                      {currentFastStatus !== 'none' ? (
+                        <View
+                          style={[
+                            styles.fastStatusBadge,
+                            {
+                              backgroundColor:
+                                currentFastStatus === 'fasted'
+                                  ? colors.sageSoft
+                                  : colors.honeySoft,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.fastStatusBadgeText,
+                              {
+                                color:
+                                  currentFastStatus === 'fasted'
+                                    ? sageLabelColor
+                                    : honeyLabelColor,
+                              },
+                            ]}
+                          >
+                            {currentFastStatus === 'fasted' ? 'Fasted' : 'Intention'}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    {/* Status Selector Pills */}
+                    <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
+                      STATUS
                     </Text>
-                    <Text style={[styles.emptyBody, { color: colors.inkMuted }]}>
-                      Track Ramadan, Mon/Thu, White Days, Qada, or voluntary Nafl fasts
-                      at your own pace.
+                    <View style={styles.fastStatusRow}>
+                      {FAST_STATUS_OPTIONS.map((opt) => {
+                        const selected = currentFastStatus === opt.key;
+                        const activeBg =
+                          opt.key === 'fasted'
+                            ? onTimeActiveBg
+                            : opt.key === 'intention'
+                              ? lateActiveBg
+                              : colors.ink;
+                        const activeText =
+                          opt.key === 'fasted'
+                            ? onTimeActiveText
+                            : opt.key === 'intention'
+                              ? lateActiveText
+                              : colors.cream;
+                        return (
+                          <Pressable
+                            key={opt.key}
+                            onPress={() => handleSelectFastStatus(opt.key)}
+                            style={({ pressed }) => [
+                              styles.fastStatusPill,
+                              {
+                                backgroundColor: selected
+                                  ? activeBg
+                                  : colors.creamMuted,
+                                borderColor: selected ? activeBg : colors.border,
+                                opacity: pressed ? 0.8 : 1,
+                              },
+                            ]}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected }}
+                          >
+                            <Text
+                              style={[
+                                styles.fastStatusPillText,
+                                { color: selected ? activeText : colors.inkSoft },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {opt.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+
+                    {/* Fast Type Chips */}
+                    <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
+                      FAST TYPE
                     </Text>
+                    <View style={styles.fastTypeWrap}>
+                      {FAST_TYPE_META.map((meta) => {
+                        const selected = draftFastType === meta.type;
+                        return (
+                          <Pressable
+                            key={meta.type}
+                            onPress={() => handleSelectFastType(meta.type)}
+                            style={({ pressed }) => [
+                              styles.fastTypeChip,
+                              {
+                                backgroundColor: selected
+                                  ? colors.lavenderSoft
+                                  : colors.creamMuted,
+                                borderColor: selected
+                                  ? colors.lavender
+                                  : colors.border,
+                                opacity: pressed ? 0.8 : 1,
+                              },
+                            ]}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected }}
+                          >
+                            <Text
+                              style={[
+                                styles.fastTypeChipText,
+                                {
+                                  color: selected
+                                    ? lavenderLabelColor
+                                    : colors.inkSoft,
+                                },
+                              ]}
+                            >
+                              {meta.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+
+                    {/* Optional Note */}
+                    <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
+                      REFLECTION NOTE (OPTIONAL)
+                    </Text>
+                    <TextInput
+                      value={noteDraft}
+                      onChangeText={setNoteDraft}
+                      onBlur={handleSaveFastNote}
+                      placeholder="e.g. Felt energized, made dua before Maghrib"
+                      placeholderTextColor={colors.inkMuted}
+                      multiline
+                      maxLength={220}
+                      style={[
+                        styles.fastNoteInput,
+                        {
+                          backgroundColor: colors.creamMuted,
+                          borderColor: colors.border,
+                          color: colors.ink,
+                        },
+                      ]}
+                    />
+
+                    {noteIsDirty ? (
+                      <TactileButton
+                        label="Save Note"
+                        variant="sage"
+                        size="sm"
+                        onPress={handleSaveFastNote}
+                        style={styles.saveNoteBtn}
+                      />
+                    ) : currentFastStatus === 'none' && noteDraft.trim().length > 0 ? (
+                      <Text style={[styles.noteHintText, { color: colors.inkMuted }]}>
+                        Choose Intention or Fasted above to save this note.
+                      </Text>
+                    ) : null}
                   </SoftCard>
-                ) : (
-                  <View style={styles.recentList}>
-                    {recentFasts.map((entry) => {
-                      const isFasted = entry.status === 'fasted';
-                      const isViewing = entry.dayKey === selectedDayKey;
+                </>
+              ) : null}
+
+              {/* --- Fasting: Weekly (7-day fasting strip, tap to jump to Daily) --- */}
+              {fastingView === 'weekly' ? (
+                <SoftCard
+                  tint={colors.creamCard}
+                  lipHeight={3}
+                  contentStyle={styles.weeklyCardContent}
+                >
+                  <View style={styles.weekHeaderRow}>
+                    <View>
+                      <Text style={[styles.weekTitle, { color: colors.ink }]}>
+                        Last 7 Days
+                      </Text>
+                      <Text style={[styles.weekMeta, { color: colors.inkMuted }]}>
+                        Tap any day to log or edit
+                      </Text>
+                    </View>
+                    <View style={styles.weeklyFastBadgesRow}>
+                      <View
+                        style={[
+                          styles.weeklySummaryBadge,
+                          {
+                            backgroundColor: colors.sageSoft,
+                            borderColor: colors.sage,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.weeklySummaryBadgeText,
+                            { color: sageLabelColor },
+                          ]}
+                        >
+                          {weeklyFastingSummary.fasted} Fasted
+                        </Text>
+                      </View>
+                      {weeklyFastingSummary.intention > 0 ? (
+                        <View
+                          style={[
+                            styles.weeklySummaryBadge,
+                            {
+                              backgroundColor: colors.honeySoft,
+                              borderColor: colors.honey,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.weeklySummaryBadgeText,
+                              { color: honeyLabelColor },
+                            ]}
+                          >
+                            {weeklyFastingSummary.intention} Plan
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.weeklyListWrap,
+                      { borderColor: colors.border },
+                    ]}
+                  >
+                    {last7DaysFasting.map((item, idx) => {
+                      const status: FastStatus = item.entry?.status ?? 'none';
+                      const isFasted = status === 'fasted';
+                      const isIntention = status === 'intention';
+                      const isToday = item.dayKey === todayDayKey;
+                      const isSelected = item.dayKey === selectedDayKey;
+                      const dateObj = parseLocalDayKey(item.dayKey);
+                      const isLast = idx === last7DaysFasting.length - 1;
+
                       return (
                         <Pressable
-                          key={entry.dayKey}
+                          key={item.dayKey}
                           onPress={() => {
                             haptics.select();
-                            setSelectedDayKey(entry.dayKey);
+                            setSelectedDayKey(item.dayKey);
+                            setFastingView('daily');
                           }}
-                          style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                          style={({ pressed }) => [
+                            styles.weeklyFastRow,
+                            {
+                              backgroundColor: isSelected
+                                ? isNight
+                                  ? colors.creamMuted
+                                  : colors.peachTint
+                                : 'transparent',
+                              borderBottomWidth: isLast ? 0 : 1,
+                              borderBottomColor: colors.border,
+                              opacity: pressed ? 0.72 : 1,
+                            },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${formatFriendlyDate(item.dayKey, todayDayKey)}, ${
+                            status === 'none'
+                              ? 'not fasting'
+                              : `${status}, ${getFastTypeLabel(item.entry?.type ?? 'nafl')}`
+                          }. Tap to open daily view.`}
                         >
-                          <SoftCard
-                            tint={colors.creamCard}
-                            borderColor={isViewing ? colors.peach : colors.border}
-                            lipHeight={3}
-                            radius={radii.md + 2}
-                            contentStyle={styles.recentItemContent}
-                          >
-                            <View style={styles.recentItemTop}>
-                              <View style={styles.recentItemLeft}>
-                                <Text
-                                  style={[styles.recentItemDate, { color: colors.ink }]}
-                                >
-                                  {formatFriendlyDate(entry.dayKey, todayDayKey)}
-                                </Text>
-                                <Text
-                                  style={[
-                                    styles.recentItemFullDate,
-                                    { color: colors.inkMuted },
-                                  ]}
-                                >
-                                  {entry.dayKey}
-                                </Text>
-                              </View>
-
-                              <View style={styles.recentBadgesRow}>
-                                <View
-                                  style={[
-                                    styles.recentTypePill,
-                                    {
-                                      backgroundColor: colors.lavenderSoft,
-                                    },
-                                  ]}
-                                >
-                                  <Text
-                                    style={[
-                                      styles.recentTypeText,
-                                      { color: colors.lavenderDark },
-                                    ]}
-                                  >
-                                    {getFastTypeLabel(entry.type)}
-                                  </Text>
-                                </View>
-
-                                <View
-                                  style={[
-                                    styles.recentStatusPill,
-                                    {
-                                      backgroundColor: isFasted
-                                        ? colors.sageSoft
-                                        : colors.honeySoft,
-                                    },
-                                  ]}
-                                >
-                                  <Text
-                                    style={[
-                                      styles.recentStatusText,
-                                      {
-                                        color: isFasted
-                                          ? colors.sageDark
-                                          : isNight
-                                            ? colors.honey
-                                            : '#7A5408',
-                                      },
-                                    ]}
-                                  >
-                                    {isFasted ? 'Fasted' : 'Intention'}
-                                  </Text>
-                                </View>
-                              </View>
+                          <View style={styles.weeklyFastTopRow}>
+                            <View style={styles.weeklyDayLeft}>
+                              <Text
+                                style={[
+                                  styles.weeklyDayPrimary,
+                                  {
+                                    color: isToday
+                                      ? isNight
+                                        ? colors.peach
+                                        : colors.peachDark
+                                      : colors.ink,
+                                  },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {formatFriendlyDate(item.dayKey, todayDayKey)}
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.weeklyDaySecondary,
+                                  { color: colors.inkMuted },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {WEEKDAY_SHORT[dateObj.getDay()]},{' '}
+                                {MONTH_SHORT[dateObj.getMonth()]} {dateObj.getDate()}
+                              </Text>
                             </View>
 
-                            {entry.note ? (
-                              <Text
-                                style={[styles.recentNote, { color: colors.inkSoft }]}
+                            <View style={styles.weeklyFastChipsRight}>
+                              {status !== 'none' && item.entry ? (
+                                <View
+                                  style={[
+                                    styles.weeklyFastTypeChip,
+                                    { backgroundColor: colors.lavenderSoft },
+                                  ]}
+                                >
+                                  <View
+                                    style={[
+                                      styles.weeklyFastTypeDot,
+                                      {
+                                        backgroundColor: getFastTypeDotColor(
+                                          item.entry.type,
+                                        ),
+                                      },
+                                    ]}
+                                  />
+                                  <Text
+                                    style={[
+                                      styles.weeklyFastTypeText,
+                                      { color: lavenderLabelColor },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {getFastTypeLabel(item.entry.type)}
+                                  </Text>
+                                </View>
+                              ) : null}
+
+                              <View
+                                style={[
+                                  styles.weeklyFastStatusBadge,
+                                  {
+                                    backgroundColor: isFasted
+                                      ? colors.sageSoft
+                                      : isIntention
+                                        ? colors.honeySoft
+                                        : colors.creamMuted,
+                                    borderColor: isFasted
+                                      ? colors.sage
+                                      : isIntention
+                                        ? colors.honey
+                                        : colors.border,
+                                  },
+                                ]}
                               >
-                                {entry.note}
-                              </Text>
-                            ) : null}
-                          </SoftCard>
+                                <Text
+                                  style={[
+                                    styles.weeklyFastStatusText,
+                                    {
+                                      color: isFasted
+                                        ? sageLabelColor
+                                        : isIntention
+                                          ? honeyLabelColor
+                                          : colors.inkMuted,
+                                    },
+                                  ]}
+                                >
+                                  {isFasted
+                                    ? 'Fasted'
+                                    : isIntention
+                                      ? 'Intention'
+                                      : 'None'}
+                                </Text>
+                              </View>
+
+                              <ChevronRight
+                                size={14}
+                                color={colors.inkMuted}
+                                strokeWidth={2.4}
+                              />
+                            </View>
+                          </View>
+
+                          {item.entry?.note ? (
+                            <Text
+                              style={[
+                                styles.weeklyFastNote,
+                                { color: colors.inkSoft },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {item.entry.note}
+                            </Text>
+                          ) : null}
                         </Pressable>
                       );
                     })}
                   </View>
-                )}
-              </View>
+                </SoftCard>
+              ) : null}
+
+              {/* --- Fasting: Monthly (calendar + monthly stats + legend + Recent Fasts) --- */}
+              {fastingView === 'monthly' ? (
+                <>
+                  {renderMonthFastingCalendar()}
+
+                  {/* Recent Fasts Log */}
+                  <View style={styles.recentSection}>
+                    <View style={styles.recentHeaderRow}>
+                      <Text style={[styles.recentHeading, { color: colors.ink }]}>
+                        Recent Fasts
+                      </Text>
+                      <Text style={[styles.recentCount, { color: colors.inkMuted }]}>
+                        {recentFasts.length} logged
+                      </Text>
+                    </View>
+
+                    {recentFasts.length === 0 ? (
+                      <SoftCard
+                        tint={colors.creamCard}
+                        lipHeight={3}
+                        contentStyle={styles.emptyCardContent}
+                      >
+                        <Moon size={26} color={colors.inkMuted} strokeWidth={2} />
+                        <Text style={[styles.emptyTitle, { color: colors.ink }]}>
+                          No fasts logged yet
+                        </Text>
+                        <Text style={[styles.emptyBody, { color: colors.inkMuted }]}>
+                          Track Ramadan, Mon/Thu, White Days, Qada, or voluntary Nafl
+                          fasts at your own pace.
+                        </Text>
+                      </SoftCard>
+                    ) : (
+                      <View style={styles.recentList}>
+                        {recentFasts.map((entry) => {
+                          const isFasted = entry.status === 'fasted';
+                          const isViewing = entry.dayKey === selectedDayKey;
+                          return (
+                            <Pressable
+                              key={entry.dayKey}
+                              onPress={() => {
+                                haptics.select();
+                                setSelectedDayKey(entry.dayKey);
+                                setFastingView('daily');
+                              }}
+                              style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                            >
+                              <SoftCard
+                                tint={colors.creamCard}
+                                borderColor={isViewing ? colors.peach : colors.border}
+                                lipHeight={3}
+                                radius={radii.md + 2}
+                                contentStyle={styles.recentItemContent}
+                              >
+                                <View style={styles.recentItemTop}>
+                                  <View style={styles.recentItemLeft}>
+                                    <Text
+                                      style={[
+                                        styles.recentItemDate,
+                                        { color: colors.ink },
+                                      ]}
+                                    >
+                                      {formatFriendlyDate(entry.dayKey, todayDayKey)}
+                                    </Text>
+                                    <Text
+                                      style={[
+                                        styles.recentItemFullDate,
+                                        { color: colors.inkMuted },
+                                      ]}
+                                    >
+                                      {entry.dayKey}
+                                    </Text>
+                                  </View>
+
+                                  <View style={styles.recentBadgesRow}>
+                                    <View
+                                      style={[
+                                        styles.recentTypePill,
+                                        { backgroundColor: colors.lavenderSoft },
+                                      ]}
+                                    >
+                                      <Text
+                                        style={[
+                                          styles.recentTypeText,
+                                          { color: lavenderLabelColor },
+                                        ]}
+                                      >
+                                        {getFastTypeLabel(entry.type)}
+                                      </Text>
+                                    </View>
+
+                                    <View
+                                      style={[
+                                        styles.recentStatusPill,
+                                        {
+                                          backgroundColor: isFasted
+                                            ? colors.sageSoft
+                                            : colors.honeySoft,
+                                        },
+                                      ]}
+                                    >
+                                      <Text
+                                        style={[
+                                          styles.recentStatusText,
+                                          {
+                                            color: isFasted
+                                              ? sageLabelColor
+                                              : honeyLabelColor,
+                                          },
+                                        ]}
+                                      >
+                                        {isFasted ? 'Fasted' : 'Intention'}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                </View>
+
+                                {entry.note ? (
+                                  <Text
+                                    style={[
+                                      styles.recentNote,
+                                      { color: colors.inkSoft },
+                                    ]}
+                                  >
+                                    {entry.note}
+                                  </Text>
+                                ) : null}
+                              </SoftCard>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
+                </>
+              ) : null}
             </View>
           ) : null}
 
@@ -2278,12 +2835,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.xs,
-    paddingBottom: spacing.md,
-    gap: spacing.md,
+    paddingBottom: spacing.sm,
+    gap: spacing.sm + 2,
   },
   backBtn: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     borderRadius: radii.pill,
     borderWidth: 1.5,
     alignItems: 'center',
@@ -2294,20 +2851,20 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontFamily: fonts.black,
-    fontSize: 22,
-    lineHeight: 26,
+    fontSize: 20,
+    lineHeight: 24,
   },
   headerSubtitle: {
     fontFamily: fonts.semiBold,
-    fontSize: 12,
-    marginTop: 1,
+    fontSize: 11,
+    marginTop: 0,
   },
   streakPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: radii.pill,
     borderWidth: 1.5,
   },
@@ -2317,8 +2874,53 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
-    gap: spacing.lg,
+    paddingTop: 2,
+    gap: spacing.sm + 2,
+  },
+
+  // Compact Collapsible Reflection Banner
+  reflectionBannerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    gap: 8,
+  },
+  reflectionBannerIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  reflectionBannerText: {
+    flex: 1,
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+  },
+  reflectionBannerAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    flexShrink: 0,
+  },
+  reflectionBannerExpand: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+  },
+  collapsePillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  collapsePillText: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
   },
 
   // Reflection Card
@@ -2437,17 +3039,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 
-  // Segmented Switcher
+  // Segmented Switcher (Salah | Fasting | Saved)
   segmentedBar: {
     flexDirection: 'row',
-    padding: 4,
+    padding: 3,
     borderRadius: radii.pill,
     borderWidth: 1.5,
-    gap: 4,
+    gap: 3,
   },
   segmentBtn: {
     flex: 1,
-    paddingVertical: 9,
+    paddingVertical: 7,
     paddingHorizontal: 8,
     borderRadius: radii.pill,
     borderWidth: 1,
@@ -2460,95 +3062,124 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
 
-  sectionStack: {
-    gap: spacing.md + 2,
+  // 3-Way Time View Switcher (Daily | Weekly | Monthly)
+  viewSwitcherBar: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    gap: 3,
+  },
+  viewSwitcherBtn: {
+    flex: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewSwitcherText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 11.5,
   },
 
-  // Date Switcher
+  sectionStack: {
+    gap: spacing.sm + 2,
+  },
+
+  // Date Switcher (compact)
   dateSwitcher: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 6,
-    borderRadius: radii.lg,
+    padding: 5,
+    borderRadius: radii.md + 2,
     borderWidth: 1.5,
     gap: 6,
   },
   dateArrowBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: radii.md,
+    gap: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: radii.sm + 2,
   },
   dateArrowText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 11.5,
   },
   dateCenterBtn: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 2,
+    paddingVertical: 1,
   },
   dateCenterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
   datePrimaryText: {
     fontFamily: fonts.extraBold,
-    fontSize: 14,
+    fontSize: 13.5,
   },
   dateSecondaryText: {
     fontFamily: fonts.semiBold,
-    fontSize: 11,
-    marginTop: 1,
+    fontSize: 10.5,
+    marginTop: 0,
   },
 
-  // Salah Progress Card
+  // Slim Salah Progress Card
   progressCardContent: {
-    padding: spacing.lg,
-    gap: spacing.md,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    gap: 7,
   },
   progressTopRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  progressTitleWrap: {
+  progressTitleInline: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
   },
   progressCount: {
     fontFamily: fonts.black,
-    fontSize: 20,
+    fontSize: 14.5,
   },
   progressSubtitle: {
     fontFamily: fonts.semiBold,
-    fontSize: 13,
-    marginTop: 2,
+    fontSize: 12,
+    flexShrink: 1,
   },
-  progressBadgesCol: {
-    alignItems: 'flex-end',
+  progressBadgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 5,
+    flexShrink: 0,
   },
   miniStatBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: radii.pill,
     borderWidth: 1,
   },
   miniStatText: {
     fontFamily: fonts.extraBold,
-    fontSize: 11,
+    fontSize: 10.5,
   },
   progressTrack: {
-    height: 10,
+    height: 7,
     borderRadius: radii.pill,
     overflow: 'hidden',
   },
@@ -2557,53 +3188,158 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
 
-  // 7-day strip
-  weekCardContent: {
-    padding: spacing.md + 2,
+  // Weekly Shared Styles
+  weeklyCardContent: {
+    padding: spacing.md,
     gap: spacing.sm + 2,
   },
   weekHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.sm,
   },
   weekTitle: {
     fontFamily: fonts.extraBold,
-    fontSize: 13,
+    fontSize: 15,
   },
   weekMeta: {
     fontFamily: fonts.semiBold,
-    fontSize: 11,
+    fontSize: 11.5,
+    marginTop: 1,
   },
-  weekGrid: {
+  weeklyFastBadgesRow: {
     flexDirection: 'row',
-    gap: 6,
-  },
-  weekDayCol: {
-    flex: 1,
     alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 2,
-    borderRadius: radii.sm + 2,
-    borderWidth: 1.5,
-    gap: 6,
+    gap: 5,
   },
-  weekDayInitial: {
+  weeklySummaryBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  weeklySummaryBadgeText: {
     fontFamily: fonts.extraBold,
     fontSize: 11,
   },
-  weekDotsCol: {
-    gap: 3,
-    alignItems: 'center',
+  weeklyListWrap: {
+    borderRadius: radii.md,
+    borderWidth: 1,
+    overflow: 'hidden',
   },
-  weekDot: {
+  weeklySalahRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    gap: 6,
+  },
+  weeklyDayLeft: {
+    width: 86,
+    flexShrink: 0,
+  },
+  weeklyDayPrimary: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12.5,
+    lineHeight: 16,
+  },
+  weeklyDaySecondary: {
+    fontFamily: fonts.semiBold,
+    fontSize: 10.5,
+    lineHeight: 13,
+  },
+  weeklyDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+  },
+  weeklyPrayerPip: {
+    width: 21,
+    height: 21,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weeklyPrayerPipText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 9.5,
+  },
+  weeklyRightMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    flexShrink: 0,
+    minWidth: 38,
+    justifyContent: 'flex-end',
+  },
+  weeklyFraction: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+  },
+  calLegendRowNoTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingTop: 2,
+  },
+
+  // Weekly Fasting Rows
+  weeklyFastRow: {
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    gap: 4,
+  },
+  weeklyFastTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  weeklyFastChipsRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  weeklyFastTypeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    flexShrink: 1,
+  },
+  weeklyFastTypeDot: {
     width: 6,
     height: 6,
     borderRadius: radii.pill,
   },
-  weekFraction: {
+  weeklyFastTypeText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 10.5,
+  },
+  weeklyFastStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  weeklyFastStatusText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 10.5,
+  },
+  weeklyFastNote: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 16,
   },
 
   // Monthly Calendar Cards (Salah & Fasting)
@@ -2800,108 +3536,97 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
 
-  // Prayer Cards
-  prayerList: {
-    gap: spacing.sm + 2,
+  // Compact Zero-Scroll 5-Row Salah Card
+  compactSalahCardContent: {
+    padding: 0,
+    overflow: 'hidden',
   },
-  prayerCardContent: {
-    padding: spacing.md + 2,
-    gap: spacing.sm + 2,
-  },
-  prayerMainRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  prayerCheckCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  prayerTitleBlock: {
-    flex: 1,
-  },
-  prayerNameRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
-  },
-  prayerLabel: {
-    fontFamily: fonts.extraBold,
-    fontSize: 16,
-  },
-  prayerArabic: {
-    fontFamily: fonts.bold,
-    fontSize: 14,
-  },
-  prayerHint: {
-    fontFamily: fonts.semiBold,
-    fontSize: 12,
-    marginTop: 1,
-  },
-  prayerStateBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-  },
-  prayerStateText: {
-    fontFamily: fonts.extraBold,
-    fontSize: 11,
-  },
-  prayerChipsRow: {
+  compactPrayerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
-  },
-  prayerStatusChips: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
     gap: 6,
-    flexWrap: 'wrap',
   },
-  statusChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    borderWidth: 1,
+  compactPrayerLeft: {
+    width: 82,
+    flexShrink: 0,
+    justifyContent: 'center',
   },
-  statusChipText: {
-    fontFamily: fonts.bold,
-    fontSize: 11,
-  },
-  sunnahChip: {
+  compactPrayerNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    gap: 5,
+  },
+  compactPrayerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.pill,
+    flexShrink: 0,
+  },
+  compactPrayerLabel: {
+    fontFamily: fonts.extraBold,
+    fontSize: 13.5,
+    lineHeight: 17,
+  },
+  compactPrayerArabic: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    lineHeight: 15,
+    paddingLeft: 11,
+  },
+  compactPrayerPills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 5,
+    flexShrink: 0,
+  },
+  compactStatusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactStatusPillText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 11,
+    lineHeight: 13,
+  },
+  compactSunnahBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 7,
     borderRadius: radii.pill,
     borderWidth: 1,
   },
-  sunnahChipText: {
-    fontFamily: fonts.bold,
-    fontSize: 11,
+  compactSunnahText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 10.5,
+    lineHeight: 13,
   },
 
   // Fasting Section
   fastSummaryRow: {
     flexDirection: 'row',
-    gap: spacing.md,
+    gap: spacing.sm + 2,
   },
   fastSummaryCard: {
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.sm + 2,
     paddingHorizontal: spacing.md,
     alignItems: 'center',
-    gap: 2,
+    gap: 1,
   },
   fastSummaryValue: {
     fontFamily: fonts.black,
-    fontSize: 26,
-    lineHeight: 30,
+    fontSize: 22,
+    lineHeight: 26,
   },
   fastSummaryLabel: {
     fontFamily: fonts.extraBold,

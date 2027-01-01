@@ -16,17 +16,23 @@ import {
   FINANCE_ACCOUNTS,
   FINANCE_CATEGORIES,
   FINANCE_CATEGORY_MAP,
+  addDebtRecord,
   addFinanceTransaction,
   addRecurringBill,
+  computeDebtSummary,
   computeMonthFinanceSummary,
   createEmptyFinanceState,
+  deleteDebtRecord,
   deleteFinanceTransaction,
   deleteRecurringBill,
   formatMonthFinanceReport,
   logRecurringBillForMonth,
+  recordDebtPayment,
+  reopenDebt,
   setCategoryBudget,
   setFinanceCurrency,
   setMonthlyBudget,
+  settleDebtFull,
   updateFinanceTransaction,
 } from '../src/domain/finance';
 
@@ -304,5 +310,221 @@ describe('finance domain', () => {
 
     state = deleteRecurringBill(state, addedBill.bill.id);
     assert.equal(state.recurringBills.length, 0);
+  });
+
+  it('defaults debts to [] for backwards compatibility', () => {
+    const empty = createEmptyFinanceState('₹');
+    assert.deepEqual(empty.debts, []);
+
+    const summary = computeDebtSummary(empty.debts);
+    assert.equal(summary.totalOwedToMe, 0);
+    assert.equal(summary.totalIOwe, 0);
+    assert.equal(summary.netDebt, 0);
+    assert.deepEqual(summary.openOwedToMe, []);
+    assert.deepEqual(summary.openIOwe, []);
+    assert.deepEqual(summary.settledDebts, []);
+    assert.deepEqual(summary.byPerson, []);
+  });
+
+  it('adds owed_to_me and i_owe records and rejects invalid input', () => {
+    let state = createEmptyFinanceState('₹');
+
+    const emptyName = addDebtRecord(state, {
+      direction: 'owed_to_me',
+      personName: '   ',
+      amount: 100,
+      dayKey: '2027-01-10',
+    });
+    assert.equal(emptyName.ok, false);
+    assert.equal(state.debts.length, 0);
+
+    const zeroAmt = addDebtRecord(state, {
+      direction: 'i_owe',
+      personName: 'Ali',
+      amount: 0,
+      dayKey: '2027-01-10',
+    });
+    assert.equal(zeroAmt.ok, false);
+
+    const negAmt = addDebtRecord(state, {
+      direction: 'i_owe',
+      personName: 'Ali',
+      amount: -50,
+      dayKey: '2027-01-10',
+    });
+    assert.equal(negAmt.ok, false);
+
+    const lent = addDebtRecord(
+      state,
+      {
+        direction: 'owed_to_me',
+        personName: '  Ali  ',
+        amount: 250.556,
+        reason: '  Lunch split  ',
+        dayKey: '2027-01-10',
+        dueDayKey: '2027-01-20',
+        note: '  pay back Friday  ',
+      },
+      '2027-01-10T10:00:00.000Z',
+    );
+    assert.equal(lent.ok, true);
+    assert.ok(lent.debt);
+    assert.equal(lent.debt.personName, 'Ali');
+    assert.equal(lent.debt.amount, 250.56);
+    assert.equal(lent.debt.paidAmount, 0);
+    assert.equal(lent.debt.reason, 'Lunch split');
+    assert.equal(lent.debt.note, 'pay back Friday');
+    assert.equal(lent.debt.dueDayKey, '2027-01-20');
+    assert.equal(lent.debt.settled, false);
+    assert.equal(lent.debt.settledAt, null);
+    state = lent.state;
+
+    const borrowed = addDebtRecord(
+      state,
+      {
+        direction: 'i_owe',
+        personName: 'Sara',
+        amount: 120,
+        reason: 'Cab fare',
+        dayKey: '2027-01-11',
+      },
+      '2027-01-11T10:00:00.000Z',
+    );
+    assert.equal(borrowed.ok, true);
+    state = borrowed.state;
+
+    assert.equal(state.debts.length, 2);
+  });
+
+  it('tracks partial repayments without float drift, full settlements, reopen, and delete', () => {
+    let state = createEmptyFinanceState('₹');
+    const added = addDebtRecord(
+      state,
+      {
+        direction: 'owed_to_me',
+        personName: 'Zaid',
+        amount: 0.3,
+        reason: 'Coffee',
+        dayKey: '2027-01-05',
+      },
+      '2027-01-05T09:00:00.000Z',
+    );
+    assert.ok(added.debt);
+    const id = added.debt.id;
+    state = added.state;
+
+    const badPay = recordDebtPayment(state, id, 0);
+    assert.equal(badPay.ok, false);
+
+    // 0.1 paid on 0.3 leaves exactly 0.2 remaining (no float drift)
+    const pay1 = recordDebtPayment(state, id, 0.1, '2027-01-06T09:00:00.000Z');
+    assert.equal(pay1.ok, true);
+    assert.equal(pay1.debt?.paidAmount, 0.1);
+    assert.equal(pay1.debt?.settled, false);
+    state = pay1.state;
+
+    let summary = computeDebtSummary(state.debts);
+    assert.equal(summary.totalOwedToMe, 0.2);
+    assert.equal(summary.openOwedToMe.length, 1);
+    assert.equal(summary.settledDebts.length, 0);
+
+    // Overpayment caps at amount and settles
+    const pay2 = recordDebtPayment(state, id, 0.5, '2027-01-07T09:00:00.000Z');
+    assert.equal(pay2.ok, true);
+    assert.equal(pay2.debt?.paidAmount, 0.3);
+    assert.equal(pay2.debt?.settled, true);
+    assert.equal(pay2.debt?.settledAt, '2027-01-07T09:00:00.000Z');
+    state = pay2.state;
+
+    summary = computeDebtSummary(state.debts);
+    assert.equal(summary.totalOwedToMe, 0);
+    assert.equal(summary.openOwedToMe.length, 0);
+    assert.equal(summary.settledDebts.length, 1);
+
+    // Reopen resets paidAmount to 0 when it was paid in full
+    state = reopenDebt(state, id);
+    assert.equal(state.debts[0].settled, false);
+    assert.equal(state.debts[0].settledAt, null);
+    assert.equal(state.debts[0].paidAmount, 0);
+
+    // Settle in full via settleDebtFull
+    state = settleDebtFull(state, id, '2027-01-08T12:00:00.000Z');
+    assert.equal(state.debts[0].settled, true);
+    assert.equal(state.debts[0].paidAmount, 0.3);
+    assert.equal(state.debts[0].settledAt, '2027-01-08T12:00:00.000Z');
+
+    summary = computeDebtSummary(state.debts);
+    assert.equal(summary.totalOwedToMe, 0);
+    assert.equal(summary.settledDebts.length, 1);
+
+    // Delete removes the record
+    state = deleteDebtRecord(state, id);
+    assert.equal(state.debts.length, 0);
+  });
+
+  it('groups case-insensitively per person and computes net balances sorted by |net|', () => {
+    let state = createEmptyFinanceState('₹');
+
+    state = addDebtRecord(state, {
+      direction: 'owed_to_me',
+      personName: 'Ali',
+      amount: 500,
+      reason: 'Concert ticket',
+      dayKey: '2027-01-10',
+      dueDayKey: '2027-01-25',
+    }).state;
+
+    state = addDebtRecord(state, {
+      direction: 'i_owe',
+      personName: 'ali',
+      amount: 150,
+      reason: 'Dinner',
+      dayKey: '2027-01-11',
+    }).state;
+
+    state = addDebtRecord(state, {
+      direction: 'i_owe',
+      personName: 'Omar',
+      amount: 600,
+      reason: 'Hotel',
+      dayKey: '2027-01-09',
+      dueDayKey: '2027-01-15',
+    }).state;
+
+    // Settled entry for Ali should NOT affect open totals or byPerson
+    const settledAdded = addDebtRecord(state, {
+      direction: 'owed_to_me',
+      personName: 'ALI',
+      amount: 999,
+      dayKey: '2027-01-01',
+    });
+    assert.ok(settledAdded.debt);
+    state = settleDebtFull(settledAdded.state, settledAdded.debt.id, '2027-01-02T00:00:00.000Z');
+
+    const summary = computeDebtSummary(state.debts);
+    assert.equal(summary.totalOwedToMe, 500);
+    assert.equal(summary.totalIOwe, 750);
+    assert.equal(summary.netDebt, -250);
+    assert.equal(summary.openOwedToMe.length, 1);
+    assert.equal(summary.openIOwe.length, 2);
+    // Due-soonest openIOwe first: Omar (due 2027-01-15) before ali (no due date)
+    assert.equal(summary.openIOwe[0].personName, 'Omar');
+    assert.equal(summary.openIOwe[1].personName, 'ali');
+    assert.equal(summary.settledDebts.length, 1);
+
+    assert.equal(summary.byPerson.length, 2);
+    // Sorted by |net| desc: Omar (-600) before Ali (+350)
+    assert.equal(summary.byPerson[0].personKey, 'omar');
+    assert.equal(summary.byPerson[0].personName, 'Omar');
+    assert.equal(summary.byPerson[0].owedToMe, 0);
+    assert.equal(summary.byPerson[0].iOwe, 600);
+    assert.equal(summary.byPerson[0].net, -600);
+    assert.equal(summary.byPerson[0].openCount, 1);
+
+    assert.equal(summary.byPerson[1].personKey, 'ali');
+    assert.equal(summary.byPerson[1].owedToMe, 500);
+    assert.equal(summary.byPerson[1].iOwe, 150);
+    assert.equal(summary.byPerson[1].net, 350);
+    assert.equal(summary.byPerson[1].openCount, 2);
   });
 });

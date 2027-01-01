@@ -1,4 +1,4 @@
-name: Release Android APK
+name: Android Release Pipeline
 
 on:
   push:
@@ -7,28 +7,31 @@ on:
     paths-ignore:
       - '**.md'
       - 'docs/**'
+      - 'LICENSE'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
   workflow_dispatch:
 
 concurrency:
-  group: release-apk-${{ github.ref }}
+  group: android-release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  check:
-    name: Typecheck and unit tests
+  verify:
+    name: Verify Source (Types & Tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
 
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -37,39 +40,39 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: TypeScript typecheck
+      - name: Verify TypeScript types
         run: npx tsc --noEmit
 
-      - name: Run unit tests
+      - name: Run unit test suite
         run: npm test
 
-  build-and-release:
-    name: Build APK and publish release
-    needs: check
+  release:
+    name: Build & Publish Android APK
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: write
 
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Set up Node.js
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: 'npm'
 
-      - name: Set up Java 17
+      - name: Set up Java 17 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
+      - name: Configure Android SDK & licenses
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
@@ -81,7 +84,7 @@ jobs:
           fi
           echo "Android SDK ready at ${SDK_DIR}"
 
-      - name: Set up Gradle caching
+      - name: Restore Gradle cache
         uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
@@ -89,7 +92,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Resolve version and release tag
+      - name: Resolve version & release tag
         id: meta
         run: |
           VERSION="$(node -p "require('./app.json').expo.version")"
@@ -105,15 +108,15 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "Resolved release tag: ${TAG} (version ${VERSION}, versionCode ${VERSION_CODE})"
 
-      - name: Prebuild Android project
+      - name: Generate native Android project (Expo prebuild)
         env:
           EXPO_NO_TELEMETRY: '1'
         run: npx expo prebuild --platform android --non-interactive
 
-      - name: Make gradlew executable
+      - name: Ensure gradlew is executable
         run: chmod +x android/gradlew
 
-      - name: Build release APK (arm64-v8a)
+      - name: Assemble release APK (arm64-v8a)
         id: build
         working-directory: android
         env:
@@ -142,7 +145,7 @@ jobs:
               --no-daemon
           fi
 
-      - name: Prepare APK artifact and SHA-256 checksum
+      - name: Package APK artifact & SHA-256 checksum
         id: apk
         env:
           TAG: ${{ steps.meta.outputs.tag }}
@@ -167,11 +170,13 @@ jobs:
           body: |
             ## FocusCat ${{ steps.meta.outputs.tag }}
 
-            - **Version:** `${{ steps.meta.outputs.version }}` (`versionCode ${{ steps.meta.outputs.version_code }}`)
-            - **Artifact:** `FocusCat-${{ steps.meta.outputs.tag }}.apk` (${{ steps.apk.outputs.size }})
-            - **Architecture:** `arm64-v8a` (64-bit ARM Android devices)
-            - **Signing:** `${{ steps.build.outputs.signing }}`
-            - **SHA-256:** `${{ steps.apk.outputs.sha256 }}`
+            | Property | Value |
+            | --- | --- |
+            | Version | `${{ steps.meta.outputs.version }}` (`versionCode ${{ steps.meta.outputs.version_code }}`) |
+            | Artifact | `FocusCat-${{ steps.meta.outputs.tag }}.apk` (${{ steps.apk.outputs.size }}) |
+            | Architecture | `arm64-v8a` |
+            | Signing | `${{ steps.build.outputs.signing }}` |
+            | SHA-256 | `${{ steps.apk.outputs.sha256 }}` |
 
-            ### Sideloading on Android
-            Download `FocusCat-${{ steps.meta.outputs.tag }}.apk` on an `arm64-v8a` Android device and open it to install (allow installing from your browser/file manager if prompted). If an older build was signed with a different key, uninstall it before installing this APK.
+            ### Installation (Android)
+            Download `FocusCat-${{ steps.meta.outputs.tag }}.apk` on an `arm64-v8a` Android device and open it to install (enable *Install unknown apps* if prompted). If an older build was signed with a different key, uninstall it first.

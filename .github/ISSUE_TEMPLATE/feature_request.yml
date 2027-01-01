@@ -1,0 +1,30 @@
+name: Feature Request
+description: Suggest an improvement or new feature for FocusCat
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or user need
+      description: What are users trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should it look or behave inside FocusCat?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: App area
+      options:
+        - Focus Timer
+        - Cat Collection / Garden / Shop
+        - Notes, To-Do & Reminders
+        - Daily Deen (Salah / Fasting / Reflection)
+        - Finance & Split
+        - CI/CD & Dev Experience

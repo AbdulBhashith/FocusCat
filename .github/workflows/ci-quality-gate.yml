@@ -1,4 +1,4 @@
-name: CI
+name: Quality Gate (Types, Tests & Bundle)
 
 on:
   push:
@@ -9,23 +9,23 @@ on:
       - main
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: quality-gate-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  verify:
-    name: Typecheck, test, and bundle
+  quality-gate:
+    name: Type Check, Unit Tests & Android Export
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -34,13 +34,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: TypeScript typecheck
+      - name: Verify TypeScript types
         run: npx tsc --noEmit
 
-      - name: Run unit tests
+      - name: Run unit test suite
         run: npm test
 
-      - name: Export Android JS bundle
+      - name: Verify Android JS bundle export
         env:
           EXPO_NO_TELEMETRY: '1'
         run: npx expo export --platform android --output-dir dist

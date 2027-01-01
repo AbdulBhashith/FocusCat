@@ -26,16 +26,22 @@ import {
   type PrayerStatus,
 } from '@/domain/deen';
 import {
+  addDebtRecord,
   addFinanceTransaction,
   addRecurringBill as addRecurringBillDomain,
   createEmptyFinanceState,
+  deleteDebtRecord,
   deleteFinanceTransaction,
   deleteRecurringBill as deleteRecurringBillDomain,
   logRecurringBillForMonth,
+  recordDebtPayment as recordDebtPaymentDomain,
+  reopenDebt as reopenDebtDomain,
   setCategoryBudget as setCategoryBudgetDomain,
   setFinanceCurrency as setFinanceCurrencyDomain,
   setMonthlyBudget as setMonthlyBudgetDomain,
+  settleDebtFull,
   updateFinanceTransaction,
+  type AddDebtInput,
   type AddFinanceTransactionInput,
   type AddRecurringBillInput,
   type FinanceCategoryId,
@@ -168,6 +174,13 @@ export interface LifeContextValue {
   addRecurringBill: (input: AddRecurringBillInput) => LifeActionResult;
   deleteRecurringBill: (billId: string) => void;
   logRecurringBill: (billId: string, yearMonth: string) => LifeActionResult;
+
+  // Personal IOU / Debts
+  addDebt: (input: AddDebtInput) => LifeActionResult;
+  recordDebtPayment: (debtId: string, paymentAmount: number) => LifeActionResult;
+  settleDebt: (debtId: string) => void;
+  reopenDebt: (debtId: string) => void;
+  deleteDebt: (debtId: string) => void;
 }
 
 const LIFE_STATE_VERSION = 1;
@@ -237,6 +250,7 @@ function deserializeFinanceState(raw: unknown): FinanceState {
         : empty.categoryBudgets,
     transactions: Array.isArray(obj.transactions) ? obj.transactions : empty.transactions,
     recurringBills: Array.isArray(obj.recurringBills) ? obj.recurringBills : empty.recurringBills,
+    debts: Array.isArray(obj.debts) ? obj.debts : empty.debts,
   };
 }
 
@@ -680,6 +694,61 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     [commit, todayDayKey],
   );
 
+  // --- Personal IOU / Debts ---
+  const addDebt = useCallback(
+    (input: AddDebtInput): LifeActionResult => {
+      const result = addDebtRecord(stateRef.current.finance, input);
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+      commit((prev) => ({ ...prev, finance: result.state }));
+      return { ok: true };
+    },
+    [commit],
+  );
+
+  const recordDebtPayment = useCallback(
+    (debtId: string, paymentAmount: number): LifeActionResult => {
+      const result = recordDebtPaymentDomain(stateRef.current.finance, debtId, paymentAmount);
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+      commit((prev) => ({ ...prev, finance: result.state }));
+      return { ok: true };
+    },
+    [commit],
+  );
+
+  const settleDebt = useCallback(
+    (debtId: string) => {
+      commit((prev) => ({
+        ...prev,
+        finance: settleDebtFull(prev.finance, debtId),
+      }));
+    },
+    [commit],
+  );
+
+  const reopenDebt = useCallback(
+    (debtId: string) => {
+      commit((prev) => ({
+        ...prev,
+        finance: reopenDebtDomain(prev.finance, debtId),
+      }));
+    },
+    [commit],
+  );
+
+  const deleteDebt = useCallback(
+    (debtId: string) => {
+      commit((prev) => ({
+        ...prev,
+        finance: deleteDebtRecord(prev.finance, debtId),
+      }));
+    },
+    [commit],
+  );
+
   const value = useMemo<LifeContextValue>(() => {
     const dailyReflection = getDailyReflection(todayDayKey, 'all');
     const todaySalah = state.salahByDay[todayDayKey] ?? createEmptyDaySalah();
@@ -745,6 +814,12 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
       addRecurringBill,
       deleteRecurringBill,
       logRecurringBill,
+
+      addDebt,
+      recordDebtPayment,
+      settleDebt,
+      reopenDebt,
+      deleteDebt,
     };
   }, [
     hydrated,
@@ -784,6 +859,11 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     addRecurringBill,
     deleteRecurringBill,
     logRecurringBill,
+    addDebt,
+    recordDebtPayment,
+    settleDebt,
+    reopenDebt,
+    deleteDebt,
   ]);
 
   return <LifeContext.Provider value={value}>{children}</LifeContext.Provider>;
