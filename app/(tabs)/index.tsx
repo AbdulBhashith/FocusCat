@@ -22,7 +22,7 @@ import { SettingsModal } from '@/components/ui/SettingsModal';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { FishPill, StreakPill } from '@/components/ui/StatusPills';
 import { TactileButton } from '@/components/ui/TactileButton';
-import { BREAK_PRESETS, CAT_MAP, TIMER_PRESETS } from '@/domain/catalog';
+import { CAT_MAP, TIMER_PRESETS } from '@/domain/catalog';
 import { computeProgress, formatClock } from '@/domain/timer';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { fonts, radii, spacing } from '@/theme/tokens';
@@ -49,7 +49,6 @@ export default function FocusScreen() {
     pauseTimer,
     resetTimer,
     selectPreset,
-    setTimerMode,
     setCustomMinutes,
     setTaskName,
     finishTimerNow,
@@ -391,51 +390,11 @@ export default function FocusScreen() {
               wellness={vitality.wellness}
             />
 
-            {/* Clear Focus vs Break mode switcher so 5m Focus always shows 5 fish! */}
-            <View
-              style={[
-                styles.modeSwitchTrack,
-                { backgroundColor: colors.creamMuted, borderColor: colors.border },
-              ]}
-            >
-              {(['focus', 'break'] as const).map((m) => {
-                const active = activeTimer.mode === m;
-                const activeText = isNight ? colors.peach : colors.peachDark;
-                return (
-                  <Pressable
-                    key={m}
-                    onPress={() => {
-                      haptics.select();
-                      setTimerMode(m);
-                    }}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: active }}
-                    style={[
-                      styles.modeSwitchTab,
-                      active && {
-                        backgroundColor: colors.creamCard,
-                        borderColor: colors.border,
-                        borderWidth: 1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.modeSwitchText,
-                        { color: active ? activeText : colors.inkMuted },
-                      ]}
-                    >
-                      {m === 'focus' ? 'Focus (1m = 1 fish)' : 'Break (rest)'}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
             <View style={styles.presetsRow}>
-              {(activeTimer.mode === 'focus' ? TIMER_PRESETS : BREAK_PRESETS).map((preset) => {
-                const selected = preset.id === activeTimer.presetId;
-                const isBreak = preset.mode === 'break';
+              {TIMER_PRESETS.map((preset) => {
+                const selected =
+                  preset.id === activeTimer.presetId ||
+                  (activeTimer.mode === 'focus' && totalMinutes === preset.minutes);
                 const activeTextColor = isNight ? colors.peach : colors.peachDark;
                 return (
                   <Pressable
@@ -446,7 +405,7 @@ export default function FocusScreen() {
                     }}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
-                    accessibilityLabel={`${preset.minutes} minute ${preset.mode}`}
+                    accessibilityLabel={`${preset.minutes} minute focus`}
                     style={[
                       styles.presetChip,
                       { backgroundColor: colors.creamCard, borderColor: colors.border },
@@ -459,20 +418,17 @@ export default function FocusScreen() {
                     <Text style={[styles.presetLabel, { color: selected ? activeTextColor : colors.ink }]}>
                       {preset.label}
                     </Text>
-                    <Text style={[styles.presetSub, { color: selected ? activeTextColor : colors.inkMuted }]}>
-                      {isBreak ? 'break' : 'focus'}
-                    </Text>
                   </Pressable>
                 );
               })}
             </View>
 
-            {/* Custom Minute Stepper (set any exact duration like 23m in the active mode!) */}
+            {/* Custom Minute Stepper */}
             <View style={styles.stepperRow}>
               <Pressable
                 onPress={() => {
                   haptics.select();
-                  setCustomMinutes(Math.max(1, totalMinutes - 1), activeTimer.mode);
+                  setCustomMinutes(Math.max(1, totalMinutes - 1), 'focus');
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Decrease minutes by 1"
@@ -481,13 +437,12 @@ export default function FocusScreen() {
                 <Minus size={15} color={colors.inkSoft} strokeWidth={2.8} />
               </Pressable>
               <Text style={[styles.stepLabel, { color: colors.inkSoft }]}>
-                Custom {activeTimer.mode === 'focus' ? 'Focus' : 'Break'}:{' '}
-                <Text style={{ color: colors.ink, fontFamily: fonts.black }}>{totalMinutes} min</Text> ({fishPreview} fish)
+                Custom: <Text style={{ color: colors.ink, fontFamily: fonts.black }}>{totalMinutes} min</Text> ({fishPreview} fish)
               </Text>
               <Pressable
                 onPress={() => {
                   haptics.select();
-                  setCustomMinutes(Math.min(120, totalMinutes + 1), activeTimer.mode);
+                  setCustomMinutes(Math.min(120, totalMinutes + 1), 'focus');
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Increase minutes by 1"
@@ -636,16 +591,12 @@ const styles = StyleSheet.create({
   clockText: { fontFamily: fonts.black, fontSize: 48, lineHeight: 54, fontVariant: ['tabular-nums'], letterSpacing: -1 },
   rewardHint: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
   rewardHintText: { fontFamily: fonts.extraBold, fontSize: 13 },
-  modeSwitchTrack: { flexDirection: 'row', borderRadius: radii.pill, borderWidth: 1.5, padding: 3, gap: 4 },
-  modeSwitchTab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, borderRadius: radii.pill },
-  modeSwitchText: { fontFamily: fonts.extraBold, fontSize: 12 },
   presetsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
   stepBtn: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   stepLabel: { fontFamily: fonts.bold, fontSize: 12 },
-  presetChip: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radii.md, borderWidth: 1.5 },
-  presetLabel: { fontFamily: fonts.extraBold, fontSize: 14 },
-  presetSub: { fontFamily: fonts.semiBold, fontSize: 10, marginTop: -1 },
+  presetChip: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: radii.md, borderWidth: 1.5 },
+  presetLabel: { fontFamily: fonts.extraBold, fontSize: 15 },
   activeControlsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%' },
   iconCircleBtn: { width: 54, height: 54, borderRadius: radii.lg, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 4 },
   summaryRow: { flexDirection: 'row', gap: 10, marginTop: 2 },

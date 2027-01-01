@@ -26,6 +26,23 @@ import {
   type PrayerStatus,
 } from '@/domain/deen';
 import {
+  addFinanceTransaction,
+  addRecurringBill as addRecurringBillDomain,
+  createEmptyFinanceState,
+  deleteFinanceTransaction,
+  deleteRecurringBill as deleteRecurringBillDomain,
+  logRecurringBillForMonth,
+  setCategoryBudget as setCategoryBudgetDomain,
+  setFinanceCurrency as setFinanceCurrencyDomain,
+  setMonthlyBudget as setMonthlyBudgetDomain,
+  updateFinanceTransaction,
+  type AddFinanceTransactionInput,
+  type AddRecurringBillInput,
+  type FinanceCategoryId,
+  type FinanceState,
+  type UpdateFinanceTransactionPatch,
+} from '@/domain/finance';
+import {
   clearCompletedTodos as clearCompletedTodosDomain,
   createNote,
   createReminder,
@@ -73,6 +90,7 @@ export interface LifeState {
   fastingByDay: Record<string, FastEntry>;
   bookmarkedReflectionIds: string[];
   trips: SplitTrip[];
+  finance: FinanceState;
 }
 
 export interface LifeActionResult {
@@ -138,6 +156,18 @@ export interface LifeContextValue {
     dayKey: string,
     note?: string,
   ) => LifeActionResult;
+
+  // Personal Finance Manager
+  finance: FinanceState;
+  addTransaction: (input: AddFinanceTransactionInput) => LifeActionResult;
+  updateTransaction: (txId: string, patch: UpdateFinanceTransactionPatch) => void;
+  deleteTransaction: (txId: string) => void;
+  setMonthlyBudget: (amount: number | null) => void;
+  setCategoryBudget: (categoryId: FinanceCategoryId, amount: number | null) => void;
+  setFinanceCurrency: (symbol: string) => void;
+  addRecurringBill: (input: AddRecurringBillInput) => LifeActionResult;
+  deleteRecurringBill: (billId: string) => void;
+  logRecurringBill: (billId: string, yearMonth: string) => LifeActionResult;
 }
 
 const LIFE_STATE_VERSION = 1;
@@ -168,6 +198,7 @@ function createSeedLifeState(nowIso = new Date().toISOString()): LifeState {
     fastingByDay: {},
     bookmarkedReflectionIds: [],
     trips: [],
+    finance: createEmptyFinanceState('₹'),
   };
 }
 
@@ -181,6 +212,31 @@ function createEmptyLifeState(): LifeState {
     fastingByDay: {},
     bookmarkedReflectionIds: [],
     trips: [],
+    finance: createEmptyFinanceState('₹'),
+  };
+}
+
+function deserializeFinanceState(raw: unknown): FinanceState {
+  const empty = createEmptyFinanceState('₹');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return empty;
+  }
+  const obj = raw as Partial<FinanceState>;
+  return {
+    currencySymbol:
+      typeof obj.currencySymbol === 'string' && obj.currencySymbol.trim()
+        ? obj.currencySymbol.trim()
+        : empty.currencySymbol,
+    monthlyBudget:
+      typeof obj.monthlyBudget === 'number' && Number.isFinite(obj.monthlyBudget) && obj.monthlyBudget > 0
+        ? obj.monthlyBudget
+        : null,
+    categoryBudgets:
+      obj.categoryBudgets && typeof obj.categoryBudgets === 'object' && !Array.isArray(obj.categoryBudgets)
+        ? obj.categoryBudgets
+        : empty.categoryBudgets,
+    transactions: Array.isArray(obj.transactions) ? obj.transactions : empty.transactions,
+    recurringBills: Array.isArray(obj.recurringBills) ? obj.recurringBills : empty.recurringBills,
   };
 }
 
@@ -217,6 +273,7 @@ function deserializeLifeState(raw: string | null | undefined): LifeState {
           )
         : empty.bookmarkedReflectionIds,
       trips: Array.isArray(parsed.trips) ? parsed.trips : empty.trips,
+      finance: deserializeFinanceState(parsed.finance),
     };
   } catch {
     return createSeedLifeState();
@@ -521,6 +578,108 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     [applyTripMutation],
   );
 
+  // --- Finance ---
+  const addTransaction = useCallback(
+    (input: AddFinanceTransactionInput): LifeActionResult => {
+      const result = addFinanceTransaction(stateRef.current.finance, input);
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+      commit((prev) => ({ ...prev, finance: result.state }));
+      return { ok: true };
+    },
+    [commit],
+  );
+
+  const updateTransaction = useCallback(
+    (txId: string, patch: UpdateFinanceTransactionPatch) => {
+      commit((prev) => ({
+        ...prev,
+        finance: updateFinanceTransaction(prev.finance, txId, patch),
+      }));
+    },
+    [commit],
+  );
+
+  const deleteTransaction = useCallback(
+    (txId: string) => {
+      commit((prev) => ({
+        ...prev,
+        finance: deleteFinanceTransaction(prev.finance, txId),
+      }));
+    },
+    [commit],
+  );
+
+  const setMonthlyBudget = useCallback(
+    (amount: number | null) => {
+      commit((prev) => ({
+        ...prev,
+        finance: setMonthlyBudgetDomain(prev.finance, amount),
+      }));
+    },
+    [commit],
+  );
+
+  const setCategoryBudget = useCallback(
+    (categoryId: FinanceCategoryId, amount: number | null) => {
+      commit((prev) => ({
+        ...prev,
+        finance: setCategoryBudgetDomain(prev.finance, categoryId, amount),
+      }));
+    },
+    [commit],
+  );
+
+  const setFinanceCurrency = useCallback(
+    (symbol: string) => {
+      commit((prev) => ({
+        ...prev,
+        finance: setFinanceCurrencyDomain(prev.finance, symbol),
+      }));
+    },
+    [commit],
+  );
+
+  const addRecurringBill = useCallback(
+    (input: AddRecurringBillInput): LifeActionResult => {
+      const result = addRecurringBillDomain(stateRef.current.finance, input);
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+      commit((prev) => ({ ...prev, finance: result.state }));
+      return { ok: true };
+    },
+    [commit],
+  );
+
+  const deleteRecurringBill = useCallback(
+    (billId: string) => {
+      commit((prev) => ({
+        ...prev,
+        finance: deleteRecurringBillDomain(prev.finance, billId),
+      }));
+    },
+    [commit],
+  );
+
+  const logRecurringBill = useCallback(
+    (billId: string, yearMonth: string): LifeActionResult => {
+      const result = logRecurringBillForMonth(
+        stateRef.current.finance,
+        billId,
+        yearMonth,
+        todayDayKey,
+      );
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+      commit((prev) => ({ ...prev, finance: result.state }));
+      return { ok: true };
+    },
+    [commit, todayDayKey],
+  );
+
   const value = useMemo<LifeContextValue>(() => {
     const dailyReflection = getDailyReflection(todayDayKey, 'all');
     const todaySalah = state.salahByDay[todayDayKey] ?? createEmptyDaySalah();
@@ -575,6 +734,17 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
       addTripExpense,
       deleteTripExpense,
       recordTripSettlement,
+
+      finance: state.finance,
+      addTransaction,
+      updateTransaction,
+      deleteTransaction,
+      setMonthlyBudget,
+      setCategoryBudget,
+      setFinanceCurrency,
+      addRecurringBill,
+      deleteRecurringBill,
+      logRecurringBill,
     };
   }, [
     hydrated,
@@ -605,6 +775,15 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     addTripExpense,
     deleteTripExpense,
     recordTripSettlement,
+    addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    setMonthlyBudget,
+    setCategoryBudget,
+    setFinanceCurrency,
+    addRecurringBill,
+    deleteRecurringBill,
+    logRecurringBill,
   ]);
 
   return <LifeContext.Provider value={value}>{children}</LifeContext.Provider>;

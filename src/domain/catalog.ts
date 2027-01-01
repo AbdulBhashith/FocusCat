@@ -489,11 +489,10 @@ export const SHOP_MAP: Record<ShopItemId, ShopItem> = SHOP_CATALOG.reduce(
 );
 
 export const TIMER_PRESETS: readonly TimerPreset[] = [
+  { id: 'focus-45', label: '45m', minutes: 45, mode: 'focus', fishHint: 45 },
   { id: 'focus-25', label: '25m', minutes: 25, mode: 'focus', fishHint: 25 },
   { id: 'focus-15', label: '15m', minutes: 15, mode: 'focus', fishHint: 15 },
-  { id: 'focus-45', label: '45m', minutes: 45, mode: 'focus', fishHint: 45 },
   { id: 'focus-5', label: '5m', minutes: 5, mode: 'focus', fishHint: 5 },
-  { id: 'sprint-1', label: '1m', minutes: 1, mode: 'focus', fishHint: 1 },
 ];
 
 export const BREAK_PRESETS: readonly TimerPreset[] = [
@@ -511,6 +510,6 @@ export const TASK_SUGGESTIONS: readonly string[] = [
   'Chores',
 ];
 
-export const DEFAULT_PRESET = TIMER_PRESETS[0];
+export const DEFAULT_PRESET = TIMER_PRESETS[1];
 export const STARTER_FISH = 35;
 export const STATE_VERSION = 2;

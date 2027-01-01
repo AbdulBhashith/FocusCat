@@ -35,11 +35,15 @@ import {
   DAILY_REFLECTIONS,
   FAST_TYPE_META,
   PRAYER_META,
+  formatYearMonth,
   getDailyReflection,
   getDaySalahCount,
   getLast7DaysSalah,
+  getMonthFastingCalendar,
+  getMonthSalahCalendar,
   getRandomReflection,
   getRecentFasts,
+  shiftYearMonth,
   type DailyReflection,
   type FastStatus,
   type FastType,
@@ -161,6 +165,8 @@ export default function DeenScreen() {
 
   const [activeTab, setActiveTab] = useState<DeenTab>(() => normalizeTabParam(params.tab));
   const [selectedDayKey, setSelectedDayKey] = useState<string>(todayDayKey);
+  const currentYearMonth = todayDayKey.slice(0, 7);
+  const [calendarMonth, setCalendarMonth] = useState<string>(currentYearMonth);
 
   // Reflection state
   const [reflectionFilter, setReflectionFilter] = useState<ReflectionKindFilter>('all');
@@ -189,6 +195,12 @@ export default function DeenScreen() {
       );
     }
   }, [todayDayKey, dailyReflection, reflectionFilter, isShuffled]);
+
+  // Sync calendarMonth automatically when selectedDayKey enters a different month
+  useEffect(() => {
+    const nextMonth = selectedDayKey.slice(0, 7);
+    setCalendarMonth((prev) => (prev === nextMonth ? prev : nextMonth));
+  }, [selectedDayKey]);
 
   // Sync fast draft inputs when switching day or when entry changes externally
   useEffect(() => {
@@ -222,6 +234,22 @@ export default function DeenScreen() {
   const last7Days = useMemo(
     () => getLast7DaysSalah(salahByDay, todayDayKey),
     [salahByDay, todayDayKey],
+  );
+
+  const monthSalah = useMemo(
+    () => getMonthSalahCalendar(salahByDay, calendarMonth, todayDayKey),
+    [salahByDay, calendarMonth, todayDayKey],
+  );
+
+  const monthFast = useMemo(
+    () => getMonthFastingCalendar(fastingByDay, calendarMonth, todayDayKey),
+    [fastingByDay, calendarMonth, todayDayKey],
+  );
+
+  const canGoNextMonth = calendarMonth < currentYearMonth;
+  const calendarMonthLabel = useMemo(
+    () => formatYearMonth(calendarMonth),
+    [calendarMonth],
   );
 
   const recentFasts = useMemo(() => getRecentFasts(fastingByDay, 12), [fastingByDay]);
@@ -279,6 +307,19 @@ export default function DeenScreen() {
     if (isSelectedToday) return;
     haptics.select();
     setSelectedDayKey(todayDayKey);
+  };
+
+  const handleStepMonth = (delta: number) => {
+    const next = shiftYearMonth(calendarMonth, delta);
+    if (next > currentYearMonth) return;
+    haptics.select();
+    setCalendarMonth(next);
+  };
+
+  const handleSelectCalendarDay = (dayKey: string | null, isFuture: boolean) => {
+    if (!dayKey || isFuture) return;
+    haptics.select();
+    setSelectedDayKey(dayKey);
   };
 
   const handleTogglePrayerMain = (prayer: PrayerName, currentStatus: PrayerStatus) => {
@@ -351,8 +392,551 @@ export default function DeenScreen() {
     if (status === 'prayed') return colors.sage;
     if (status === 'late') return colors.honey;
     if (status === 'qada') return colors.lavender;
-    return isNight ? '#443731' : colors.borderStrong;
+    return isNight ? '#4A3F3A' : colors.borderStrong;
   };
+
+  const getFastTypeDotColor = (type: FastType): string => {
+    switch (type) {
+      case 'ramadan':
+        return colors.peach;
+      case 'sunnah_mon_thu':
+        return colors.sage;
+      case 'ayyam_al_beed':
+        return colors.sky;
+      case 'qada':
+        return colors.lavender;
+      case 'nafl':
+        return colors.blush;
+    }
+  };
+
+  // High-contrast label colors on soft accent surfaces (Day & Night safe)
+  const sageLabelColor = isNight ? colors.sage : '#2C6A3F';
+  const honeyLabelColor = isNight ? colors.honey : '#7A5408';
+  const lavenderLabelColor = isNight ? colors.lavender : colors.lavenderDark;
+  const skyLabelColor = isNight ? colors.sky : colors.skyDark;
+
+  const renderCalendarHeader = (title: string) => (
+    <View style={styles.calHeader}>
+      <Text style={[styles.calTitle, { color: colors.ink }]} numberOfLines={1}>
+        {title}
+      </Text>
+      <View
+        style={[
+          styles.calNavRow,
+          { backgroundColor: colors.creamMuted, borderColor: colors.border },
+        ]}
+      >
+        <Pressable
+          onPress={() => handleStepMonth(-1)}
+          style={({ pressed }) => [
+            styles.calNavBtn,
+            { opacity: pressed ? 0.65 : 1 },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Previous month"
+        >
+          <ChevronLeft size={15} color={colors.ink} strokeWidth={2.6} />
+        </Pressable>
+        <Text
+          style={[styles.calMonthLabel, { color: colors.ink }]}
+          numberOfLines={1}
+        >
+          {calendarMonthLabel}
+        </Text>
+        <Pressable
+          onPress={() => handleStepMonth(1)}
+          disabled={!canGoNextMonth}
+          style={({ pressed }) => [
+            styles.calNavBtn,
+            { opacity: !canGoNextMonth ? 0.35 : pressed ? 0.65 : 1 },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Next month"
+        >
+          <ChevronRight size={15} color={colors.ink} strokeWidth={2.6} />
+        </Pressable>
+      </View>
+    </View>
+  );
+
+  const renderMonthSalahCalendar = () => (
+    <SoftCard
+      tint={colors.creamCard}
+      lipHeight={3}
+      contentStyle={styles.calCardContent}
+    >
+      {renderCalendarHeader('Monthly Tracker')}
+
+      {/* 4 Mini Stats Pills */}
+      <View style={styles.calStatsRow}>
+        <View
+          style={[
+            styles.calStatPill,
+            { backgroundColor: colors.sageSoft, borderColor: colors.sage },
+          ]}
+        >
+          <Text style={[styles.calStatValue, { color: sageLabelColor }]}>
+            {monthSalah.onTimePrayers}
+          </Text>
+          <Text style={[styles.calStatLabel, { color: sageLabelColor }]}>
+            On-time
+          </Text>
+        </View>
+
+        <View
+          style={[
+            styles.calStatPill,
+            { backgroundColor: colors.honeySoft, borderColor: colors.honey },
+          ]}
+        >
+          <Text style={[styles.calStatValue, { color: honeyLabelColor }]}>
+            {monthSalah.latePrayers}
+          </Text>
+          <Text style={[styles.calStatLabel, { color: honeyLabelColor }]}>
+            Late
+          </Text>
+        </View>
+
+        <View
+          style={[
+            styles.calStatPill,
+            { backgroundColor: colors.lavenderSoft, borderColor: colors.lavender },
+          ]}
+        >
+          <Text style={[styles.calStatValue, { color: lavenderLabelColor }]}>
+            {monthSalah.qadaPrayers}
+          </Text>
+          <Text style={[styles.calStatLabel, { color: lavenderLabelColor }]}>
+            Qada
+          </Text>
+        </View>
+
+        <View
+          style={[
+            styles.calStatPill,
+            { backgroundColor: colors.skySoft, borderColor: colors.sky },
+          ]}
+        >
+          <Text style={[styles.calStatValue, { color: skyLabelColor }]}>
+            {monthSalah.completeAnyDays}
+          </Text>
+          <Text style={[styles.calStatLabel, { color: skyLabelColor }]}>
+            5/5 Days
+          </Text>
+        </View>
+      </View>
+
+      {/* Weekday Header Row */}
+      <View style={styles.calWeekdayRow}>
+        {WEEKDAY_INITIALS.map((letter, idx) => (
+          <View key={`salah-wd-${idx}`} style={styles.calWeekdayCell}>
+            <Text style={[styles.calWeekdayText, { color: colors.inkMuted }]}>
+              {letter}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      {/* 7-Column Calendar Grid */}
+      <View style={styles.calGrid}>
+        {monthSalah.cells.map((cell, idx) => {
+          if (!cell.dayKey || cell.dayNumber === null) {
+            return <View key={`salah-empty-${idx}`} style={styles.calCellWrap} />;
+          }
+
+          const isSelected = cell.dayKey === selectedDayKey;
+          const isToday = cell.isToday;
+
+          let cellBg = isNight ? colors.creamDeep : colors.creamMuted;
+          let cellBorder = 'transparent';
+          let cellTextColor = colors.inkSoft;
+
+          if (cell.tone === 'ontime') {
+            cellBg = colors.sageSoft;
+            cellBorder = colors.sage;
+            cellTextColor = sageLabelColor;
+          } else if (cell.tone === 'late') {
+            cellBg = colors.honeySoft;
+            cellBorder = colors.honey;
+            cellTextColor = honeyLabelColor;
+          } else if (cell.tone === 'qada') {
+            cellBg = colors.lavenderSoft;
+            cellBorder = colors.lavender;
+            cellTextColor = lavenderLabelColor;
+          } else if (cell.tone === 'partial') {
+            cellBg = colors.creamCard;
+            cellBorder = colors.borderStrong;
+            cellTextColor = colors.ink;
+          }
+
+          if (isSelected && cell.tone === 'empty') {
+            cellBg = colors.peachTint;
+          }
+
+          const finalBorderWidth = isSelected || isToday ? 2 : cell.tone !== 'empty' ? 1.2 : 1;
+          const finalBorderColor = isSelected
+            ? isToday
+              ? colors.peach
+              : colors.ink
+            : isToday
+              ? colors.peach
+              : cellBorder;
+
+          return (
+            <View key={cell.dayKey} style={styles.calCellWrap}>
+              <Pressable
+                onPress={() => handleSelectCalendarDay(cell.dayKey, cell.isFuture)}
+                disabled={cell.isFuture}
+                style={({ pressed }) => [
+                  styles.calCell,
+                  styles.calSalahCell,
+                  {
+                    backgroundColor: cellBg,
+                    borderWidth: finalBorderWidth,
+                    borderColor: finalBorderColor,
+                    opacity: cell.isFuture ? 0.36 : pressed ? 0.72 : 1,
+                  },
+                  isSelected && [
+                    styles.calCellSelected,
+                    { shadowColor: colors.shadowColor },
+                  ],
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected, disabled: cell.isFuture }}
+                accessibilityLabel={`${cell.dayKey}, ${cell.prayedCount} on-time, ${cell.lateCount} late, ${cell.qadaCount} qada`}
+              >
+                {isToday ? (
+                  <View
+                    style={[
+                      styles.calTodayPip,
+                      { backgroundColor: colors.peach },
+                    ]}
+                  />
+                ) : null}
+                <Text
+                  style={[
+                    styles.calDayNum,
+                    {
+                      color: cell.isFuture ? colors.inkMuted : cellTextColor,
+                    },
+                    (isSelected || isToday || cell.tone === 'ontime') &&
+                      styles.calDayNumStrong,
+                  ]}
+                >
+                  {cell.dayNumber}
+                </Text>
+
+                {cell.totalLogged > 0 ? (
+                  <View style={styles.calDotsRow}>
+                    {PRAYER_META.map((meta) => (
+                      <View
+                        key={meta.name}
+                        style={[
+                          styles.calMiniDot,
+                          {
+                            backgroundColor: getPrayerDotColor(
+                              cell.statuses[meta.name],
+                            ),
+                          },
+                        ]}
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <View style={styles.calDotsPlaceholder} />
+                )}
+              </Pressable>
+            </View>
+          );
+        })}
+      </View>
+
+      {/* Legend Row */}
+      <View style={[styles.calLegendRow, { borderTopColor: colors.border }]}>
+        <View style={styles.calLegendItem}>
+          <View
+            style={[
+              styles.calLegendSwatch,
+              { backgroundColor: colors.sageSoft, borderColor: colors.sage },
+            ]}
+          />
+          <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+            On-time
+          </Text>
+        </View>
+        <View style={styles.calLegendItem}>
+          <View
+            style={[
+              styles.calLegendSwatch,
+              { backgroundColor: colors.honeySoft, borderColor: colors.honey },
+            ]}
+          />
+          <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+            Late
+          </Text>
+        </View>
+        <View style={styles.calLegendItem}>
+          <View
+            style={[
+              styles.calLegendSwatch,
+              { backgroundColor: colors.lavenderSoft, borderColor: colors.lavender },
+            ]}
+          />
+          <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+            Qada
+          </Text>
+        </View>
+        <View style={styles.calLegendItem}>
+          <View
+            style={[
+              styles.calLegendSwatch,
+              { backgroundColor: colors.creamCard, borderColor: colors.borderStrong },
+            ]}
+          />
+          <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+            Partial
+          </Text>
+        </View>
+        <View style={styles.calLegendItem}>
+          <View
+            style={[
+              styles.calLegendSwatch,
+              styles.calLegendTodayRing,
+              { borderColor: colors.peach },
+            ]}
+          />
+          <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+            Today
+          </Text>
+        </View>
+      </View>
+    </SoftCard>
+  );
+
+  const renderMonthFastingCalendar = () => (
+    <SoftCard
+      tint={colors.creamCard}
+      lipHeight={3}
+      contentStyle={styles.calCardContent}
+    >
+      {renderCalendarHeader('Monthly Fasting Calendar')}
+
+      {/* 3 Mini Stats Pills */}
+      <View style={styles.calStatsRow}>
+        <View
+          style={[
+            styles.calStatPill,
+            { backgroundColor: colors.sageSoft, borderColor: colors.sage },
+          ]}
+        >
+          <Text style={[styles.calStatValue, { color: sageLabelColor }]}>
+            {monthFast.fastedDays}
+          </Text>
+          <Text style={[styles.calStatLabel, { color: sageLabelColor }]}>
+            Fasted
+          </Text>
+        </View>
+
+        <View
+          style={[
+            styles.calStatPill,
+            { backgroundColor: colors.honeySoft, borderColor: colors.honey },
+          ]}
+        >
+          <Text style={[styles.calStatValue, { color: honeyLabelColor }]}>
+            {monthFast.intentionDays}
+          </Text>
+          <Text style={[styles.calStatLabel, { color: honeyLabelColor }]}>
+            Intentions
+          </Text>
+        </View>
+
+        <View
+          style={[
+            styles.calStatPill,
+            { backgroundColor: colors.skySoft, borderColor: colors.sky },
+          ]}
+        >
+          <Text style={[styles.calStatValue, { color: skyLabelColor }]}>
+            {totalFastCount}
+          </Text>
+          <Text style={[styles.calStatLabel, { color: skyLabelColor }]}>
+            Total Fasts
+          </Text>
+        </View>
+      </View>
+
+      {/* Weekday Header Row */}
+      <View style={styles.calWeekdayRow}>
+        {WEEKDAY_INITIALS.map((letter, idx) => (
+          <View key={`fast-wd-${idx}`} style={styles.calWeekdayCell}>
+            <Text style={[styles.calWeekdayText, { color: colors.inkMuted }]}>
+              {letter}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      {/* 7-Column Calendar Grid */}
+      <View style={styles.calGrid}>
+        {monthFast.cells.map((cell, idx) => {
+          if (!cell.dayKey || cell.dayNumber === null) {
+            return <View key={`fast-empty-${idx}`} style={styles.calCellWrap} />;
+          }
+
+          const isSelected = cell.dayKey === selectedDayKey;
+          const isToday = cell.isToday;
+
+          let cellBg = isNight ? colors.creamDeep : colors.creamMuted;
+          let cellBorder = 'transparent';
+          let cellTextColor = colors.inkSoft;
+
+          if (cell.status === 'fasted') {
+            cellBg = colors.sageSoft;
+            cellBorder = colors.sage;
+            cellTextColor = sageLabelColor;
+          } else if (cell.status === 'intention') {
+            cellBg = colors.honeySoft;
+            cellBorder = colors.honey;
+            cellTextColor = honeyLabelColor;
+          }
+
+          if (isSelected && cell.status === 'none') {
+            cellBg = colors.peachTint;
+          }
+
+          const finalBorderWidth =
+            isSelected || isToday ? 2 : cell.status !== 'none' ? 1.2 : 1;
+          const finalBorderColor = isSelected
+            ? isToday
+              ? colors.peach
+              : colors.ink
+            : isToday
+              ? colors.peach
+              : cellBorder;
+
+          return (
+            <View key={cell.dayKey} style={styles.calCellWrap}>
+              <Pressable
+                onPress={() => handleSelectCalendarDay(cell.dayKey, cell.isFuture)}
+                disabled={cell.isFuture}
+                style={({ pressed }) => [
+                  styles.calCell,
+                  styles.calFastCell,
+                  {
+                    backgroundColor: cellBg,
+                    borderWidth: finalBorderWidth,
+                    borderColor: finalBorderColor,
+                    opacity: cell.isFuture ? 0.36 : pressed ? 0.72 : 1,
+                  },
+                  isSelected && [
+                    styles.calCellSelected,
+                    { shadowColor: colors.shadowColor },
+                  ],
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected, disabled: cell.isFuture }}
+                accessibilityLabel={`${cell.dayKey}, ${
+                  cell.status === 'none'
+                    ? 'no fast logged'
+                    : `${cell.status}${cell.type ? ` (${getFastTypeLabel(cell.type)})` : ''}`
+                }`}
+              >
+                {isToday ? (
+                  <View
+                    style={[
+                      styles.calTodayPip,
+                      { backgroundColor: colors.peach },
+                    ]}
+                  />
+                ) : null}
+                <Text
+                  style={[
+                    styles.calDayNum,
+                    {
+                      color: cell.isFuture ? colors.inkMuted : cellTextColor,
+                    },
+                    (isSelected || isToday || cell.status === 'fasted') &&
+                      styles.calDayNumStrong,
+                  ]}
+                >
+                  {cell.dayNumber}
+                </Text>
+
+                {cell.status !== 'none' && cell.type ? (
+                  <View
+                    style={[
+                      styles.calTypeDot,
+                      { backgroundColor: getFastTypeDotColor(cell.type) },
+                    ]}
+                  />
+                ) : (
+                  <View style={styles.calTypeDotPlaceholder} />
+                )}
+              </Pressable>
+            </View>
+          );
+        })}
+      </View>
+
+      {/* Status + Fast-Type Legend */}
+      <View style={[styles.calLegendBlock, { borderTopColor: colors.border }]}>
+        <View style={styles.calLegendGroup}>
+          <View style={styles.calLegendItem}>
+            <View
+              style={[
+                styles.calLegendSwatch,
+                { backgroundColor: colors.sageSoft, borderColor: colors.sage },
+              ]}
+            />
+            <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+              Fasted
+            </Text>
+          </View>
+          <View style={styles.calLegendItem}>
+            <View
+              style={[
+                styles.calLegendSwatch,
+                { backgroundColor: colors.honeySoft, borderColor: colors.honey },
+              ]}
+            />
+            <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+              Intention
+            </Text>
+          </View>
+          <View style={styles.calLegendItem}>
+            <View
+              style={[
+                styles.calLegendSwatch,
+                styles.calLegendTodayRing,
+                { borderColor: colors.peach },
+              ]}
+            />
+            <Text style={[styles.calLegendText, { color: colors.inkSoft }]}>
+              Today
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.calLegendGroup}>
+          {FAST_TYPE_META.map((meta) => (
+            <View key={meta.type} style={styles.calLegendItem}>
+              <View
+                style={[
+                  styles.calLegendTypeDot,
+                  { backgroundColor: getFastTypeDotColor(meta.type) },
+                ]}
+              />
+              <Text style={[styles.calLegendTypeText, { color: colors.inkMuted }]}>
+                {meta.label}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    </SoftCard>
+  );
 
   const renderDateSwitcher = () => (
     <View
@@ -920,6 +1504,9 @@ export default function DeenScreen() {
                 </View>
               </SoftCard>
 
+              {/* Monthly Salah Tracker Calendar */}
+              {renderMonthSalahCalendar()}
+
               {/* 5 Prayer Tactile Cards */}
               <View style={styles.prayerList}>
                 {PRAYER_META.map((meta) => {
@@ -1214,6 +1801,9 @@ export default function DeenScreen() {
                   </Text>
                 </SoftCard>
               </View>
+
+              {/* Monthly Fasting Calendar */}
+              {renderMonthFastingCalendar()}
 
               {renderDateSwitcher()}
 
@@ -2013,6 +2603,200 @@ const styles = StyleSheet.create({
   },
   weekFraction: {
     fontFamily: fonts.bold,
+    fontSize: 10,
+  },
+
+  // Monthly Calendar Cards (Salah & Fasting)
+  calCardContent: {
+    padding: spacing.md,
+    gap: spacing.sm + 2,
+  },
+  calHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    flexWrap: 'wrap',
+  },
+  calTitle: {
+    fontFamily: fonts.extraBold,
+    fontSize: 15,
+    flexShrink: 1,
+  },
+  calNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    paddingHorizontal: 3,
+    paddingVertical: 2,
+    gap: 2,
+  },
+  calNavBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calMonthLabel: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+    paddingHorizontal: 4,
+    minWidth: 96,
+    textAlign: 'center',
+  },
+  calStatsRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  calStatPill: {
+    flex: 1,
+    borderRadius: radii.sm + 2,
+    borderWidth: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
+  },
+  calStatValue: {
+    fontFamily: fonts.black,
+    fontSize: 16,
+    lineHeight: 19,
+  },
+  calStatLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+  },
+  calWeekdayRow: {
+    flexDirection: 'row',
+    marginTop: 2,
+  },
+  calWeekdayCell: {
+    width: '14.2857%',
+    alignItems: 'center',
+    paddingVertical: 2,
+  },
+  calWeekdayText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 11,
+  },
+  calGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  calCellWrap: {
+    width: '14.2857%',
+    padding: 2,
+  },
+  calCell: {
+    width: '100%',
+    borderRadius: radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 1,
+    position: 'relative',
+  },
+  calSalahCell: {
+    height: 44,
+    gap: 4,
+  },
+  calFastCell: {
+    height: 42,
+    gap: 3,
+  },
+  calCellSelected: {
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  calTodayPip: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    width: 4,
+    height: 4,
+    borderRadius: radii.pill,
+  },
+  calDayNum: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    lineHeight: 15,
+  },
+  calDayNumStrong: {
+    fontFamily: fonts.black,
+  },
+  calDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1.5,
+  },
+  calMiniDot: {
+    width: 4,
+    height: 4,
+    borderRadius: radii.pill,
+  },
+  calDotsPlaceholder: {
+    height: 4,
+  },
+  calTypeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.pill,
+  },
+  calTypeDotPlaceholder: {
+    height: 6,
+  },
+  calLegendRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+  },
+  calLegendBlock: {
+    gap: 7,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+  },
+  calLegendGroup: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  calLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  calLegendSwatch: {
+    width: 10,
+    height: 10,
+    borderRadius: 3,
+    borderWidth: 1,
+  },
+  calLegendTodayRing: {
+    backgroundColor: 'transparent',
+    borderWidth: 1.8,
+  },
+  calLegendText: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+  },
+  calLegendTypeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.pill,
+  },
+  calLegendTypeText: {
+    fontFamily: fonts.semiBold,
     fontSize: 10,
   },
 

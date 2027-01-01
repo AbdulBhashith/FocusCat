@@ -70,6 +70,13 @@ describe('timer helpers', () => {
     assert.equal(breakReward.minutesAdded, 0);
     assert.equal(breakReward.baseFish, 2);
 
+    // Presets must be focus-only ordered 45m, 25m, 15m, 5m (no 1m chip)
+    assert.deepEqual(
+      TIMER_PRESETS.map((p) => p.label),
+      ['45m', '25m', '15m', '5m'],
+    );
+    assert.equal(TIMER_PRESETS.every((p) => p.mode === 'focus'), true);
+
     // Regression check: 5m focus preset matches custom 5m focus (5 fish, NOT 2!)
     const focus5Preset = TIMER_PRESETS.find((p) => p.id === 'focus-5');
     assert.ok(focus5Preset);

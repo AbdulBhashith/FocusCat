@@ -554,3 +554,274 @@ export function getRecentFasts(
     .sort((a, b) => (a.dayKey > b.dayKey ? -1 : a.dayKey < b.dayKey ? 1 : 0))
     .slice(0, Math.max(0, limit));
 }
+
+// ---------------------------------------------------------------------------
+// Monthly Calendar Helpers (Salah & Fasting)
+// ---------------------------------------------------------------------------
+
+const MONTH_NAMES: readonly string[] = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+function parseYearMonth(yearMonth: string): { year: number; month: number } {
+  const parts = yearMonth.split('-').map(Number);
+  const year = Number.isFinite(parts[0]) ? parts[0] : 1970;
+  const rawMonth = Number.isFinite(parts[1]) ? parts[1] : 1;
+  const month = Math.min(12, Math.max(1, Math.trunc(rawMonth)));
+  return { year, month };
+}
+
+function makeDayKey(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+export function shiftYearMonth(yearMonth: string, deltaMonths: number): string {
+  const { year, month } = parseYearMonth(yearMonth);
+  const shifted = new Date(year, month - 1 + deltaMonths, 1);
+  return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function formatYearMonth(yearMonth: string): string {
+  const { year, month } = parseYearMonth(yearMonth);
+  return `${MONTH_NAMES[month - 1]} ${year}`;
+}
+
+export type SalahDayTone = 'empty' | 'ontime' | 'late' | 'qada' | 'partial';
+
+export interface SalahCalendarCell {
+  dayKey: string | null;
+  dayNumber: number | null;
+  isToday: boolean;
+  isFuture: boolean;
+  prayedCount: number;
+  lateCount: number;
+  qadaCount: number;
+  totalLogged: number;
+  statuses: Record<PrayerName, PrayerStatus>;
+  tone: SalahDayTone;
+}
+
+export interface SalahMonthSummary {
+  yearMonth: string;
+  daysInMonth: number;
+  leadingEmptyCells: number;
+  cells: SalahCalendarCell[];
+  onTimePrayers: number;
+  latePrayers: number;
+  qadaPrayers: number;
+  sunnahCount: number;
+  completeOnTimeDays: number;
+  completeAnyDays: number;
+}
+
+function createEmptyPrayerStatuses(): Record<PrayerName, PrayerStatus> {
+  return {
+    fajr: 'pending',
+    dhuhr: 'pending',
+    asr: 'pending',
+    maghrib: 'pending',
+    isha: 'pending',
+  };
+}
+
+export function getMonthSalahCalendar(
+  salahByDay: Record<string, DaySalahLog>,
+  yearMonth: string,
+  todayDayKey: string,
+): SalahMonthSummary {
+  const { year, month } = parseYearMonth(yearMonth);
+  const normalizedYearMonth = `${year}-${String(month).padStart(2, '0')}`;
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const leadingEmptyCells = new Date(year, month - 1, 1).getDay();
+
+  const cells: SalahCalendarCell[] = [];
+  for (let i = 0; i < leadingEmptyCells; i += 1) {
+    cells.push({
+      dayKey: null,
+      dayNumber: null,
+      isToday: false,
+      isFuture: false,
+      prayedCount: 0,
+      lateCount: 0,
+      qadaCount: 0,
+      totalLogged: 0,
+      statuses: createEmptyPrayerStatuses(),
+      tone: 'empty',
+    });
+  }
+
+  let onTimePrayers = 0;
+  let latePrayers = 0;
+  let qadaPrayers = 0;
+  let sunnahCount = 0;
+  let completeOnTimeDays = 0;
+  let completeAnyDays = 0;
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const dayKey = makeDayKey(year, month, day);
+    const log = salahByDay[dayKey];
+    const statuses = createEmptyPrayerStatuses();
+
+    let prayedCount = 0;
+    let lateCount = 0;
+    let qadaCount = 0;
+
+    if (log) {
+      for (const meta of PRAYER_META) {
+        const entry = log[meta.name];
+        const status: PrayerStatus = entry?.status ?? 'pending';
+        statuses[meta.name] = status;
+        if (status === 'prayed') prayedCount += 1;
+        else if (status === 'late') lateCount += 1;
+        else if (status === 'qada') qadaCount += 1;
+        if (entry?.sunnah) sunnahCount += 1;
+      }
+    }
+
+    const totalLogged = prayedCount + lateCount + qadaCount;
+    let tone: SalahDayTone = 'empty';
+    if (qadaCount > 0) {
+      tone = 'qada';
+    } else if (prayedCount === 5) {
+      tone = 'ontime';
+    } else if (prayedCount + lateCount === 5 && lateCount > 0) {
+      tone = 'late';
+    } else if (totalLogged > 0) {
+      tone = 'partial';
+    }
+
+    onTimePrayers += prayedCount;
+    latePrayers += lateCount;
+    qadaPrayers += qadaCount;
+    if (prayedCount === 5) completeOnTimeDays += 1;
+    if (prayedCount + lateCount === 5) completeAnyDays += 1;
+
+    cells.push({
+      dayKey,
+      dayNumber: day,
+      isToday: dayKey === todayDayKey,
+      isFuture: dayKey > todayDayKey,
+      prayedCount,
+      lateCount,
+      qadaCount,
+      totalLogged,
+      statuses,
+      tone,
+    });
+  }
+
+  return {
+    yearMonth: normalizedYearMonth,
+    daysInMonth,
+    leadingEmptyCells,
+    cells,
+    onTimePrayers,
+    latePrayers,
+    qadaPrayers,
+    sunnahCount,
+    completeOnTimeDays,
+    completeAnyDays,
+  };
+}
+
+export interface FastingCalendarCell {
+  dayKey: string | null;
+  dayNumber: number | null;
+  isToday: boolean;
+  isFuture: boolean;
+  status: FastStatus;
+  type: FastType | null;
+  note?: string;
+}
+
+export interface FastingMonthSummary {
+  yearMonth: string;
+  daysInMonth: number;
+  leadingEmptyCells: number;
+  cells: FastingCalendarCell[];
+  fastedDays: number;
+  intentionDays: number;
+  byType: Partial<Record<FastType, number>>;
+}
+
+export function getMonthFastingCalendar(
+  fastingByDay: Record<string, FastEntry>,
+  yearMonth: string,
+  todayDayKey: string,
+): FastingMonthSummary {
+  const { year, month } = parseYearMonth(yearMonth);
+  const normalizedYearMonth = `${year}-${String(month).padStart(2, '0')}`;
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const leadingEmptyCells = new Date(year, month - 1, 1).getDay();
+
+  const cells: FastingCalendarCell[] = [];
+  for (let i = 0; i < leadingEmptyCells; i += 1) {
+    cells.push({
+      dayKey: null,
+      dayNumber: null,
+      isToday: false,
+      isFuture: false,
+      status: 'none',
+      type: null,
+    });
+  }
+
+  let fastedDays = 0;
+  let intentionDays = 0;
+  const byType: Partial<Record<FastType, number>> = {};
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const dayKey = makeDayKey(year, month, day);
+    const entry = fastingByDay[dayKey];
+    const hasEntry = Boolean(entry && entry.status !== 'none');
+
+    if (hasEntry && entry) {
+      if (entry.status === 'fasted') {
+        fastedDays += 1;
+        byType[entry.type] = (byType[entry.type] ?? 0) + 1;
+      } else if (entry.status === 'intention') {
+        intentionDays += 1;
+      }
+
+      cells.push({
+        dayKey,
+        dayNumber: day,
+        isToday: dayKey === todayDayKey,
+        isFuture: dayKey > todayDayKey,
+        status: entry.status,
+        type: entry.type,
+        ...(entry.note ? { note: entry.note } : {}),
+      });
+    } else {
+      cells.push({
+        dayKey,
+        dayNumber: day,
+        isToday: dayKey === todayDayKey,
+        isFuture: dayKey > todayDayKey,
+        status: 'none',
+        type: null,
+      });
+    }
+  }
+
+  return {
+    yearMonth: normalizedYearMonth,
+    daysInMonth,
+    leadingEmptyCells,
+    cells,
+    fastedDays,
+    intentionDays,
+    byType,
+  };
+}

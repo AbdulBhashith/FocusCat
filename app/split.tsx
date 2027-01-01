@@ -1,23 +1,47 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   AlertCircle,
+  ArrowDownLeft,
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
+  Banknote,
   Bed,
+  BookOpen,
+  Briefcase,
   Car,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  Gift,
+  HeartPulse,
+  Home,
+  Landmark,
+  Pencil,
+  PieChart,
+  Plane,
   Plus,
   Receipt,
+  Repeat,
+  RotateCcw,
+  Search,
   Share2,
   ShoppingBag,
+  ShoppingCart,
+  SlidersHorizontal,
   Sparkles,
   Ticket,
   Trash2,
+  TrendingDown,
+  TrendingUp,
   UserPlus,
   Users,
   Utensils,
+  Wallet,
   X,
+  Zap,
 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -37,6 +61,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SoftCard } from '@/components/ui/SoftCard';
 import { TactileButton } from '@/components/ui/TactileButton';
+import { formatYearMonth, shiftYearMonth } from '@/domain/deen';
+import {
+  FINANCE_ACCOUNTS,
+  FINANCE_CATEGORIES,
+  FINANCE_CATEGORY_MAP,
+  computeMonthFinanceSummary,
+  formatMonthFinanceReport,
+  type FinanceAccount,
+  type FinanceCategoryId,
+  type FinanceTransaction,
+  type RecurringBill,
+  type TransactionType,
+} from '@/domain/finance';
+import { shiftDayKey } from '@/domain/notes';
 import {
   SPLIT_CURRENCIES,
   computeTripBalances,
@@ -51,6 +89,9 @@ import { useLife } from '@/store/LifeContext';
 import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
+type ScreenMode = 'finance' | 'split';
+type FinanceTab = 'transactions' | 'categories' | 'budgets' | 'bills';
+type TxFilter = 'all' | 'income' | 'expense';
 type SubTab = 'expenses' | 'balances' | 'members';
 
 const CATEGORY_OPTIONS: readonly {
@@ -80,11 +121,33 @@ const SHORT_MONTHS = [
   'Dec',
 ];
 
+const EXPENSE_CATEGORIES = FINANCE_CATEGORIES.filter((c) => c.type === 'expense');
+const INCOME_CATEGORIES = FINANCE_CATEGORIES.filter((c) => c.type === 'income');
+
+function withCommas(numStr: string): string {
+  const [whole, dec] = numStr.split('.');
+  const formattedWhole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return dec !== undefined ? `${formattedWhole}.${dec}` : formattedWhole;
+}
+
 function formatMoney(symbol: string, amount: number): string {
   const abs = Math.abs(roundMoney(amount));
-  const formatted = Number.isInteger(abs) ? String(abs) : abs.toFixed(2);
+  const raw = Number.isInteger(abs) ? String(abs) : abs.toFixed(2);
   const sep = symbol.length > 1 ? ' ' : '';
-  return `${symbol}${sep}${formatted}`;
+  return `${symbol}${sep}${withCommas(raw)}`;
+}
+
+function formatSignedMoney(symbol: string, amount: number): string {
+  const rounded = roundMoney(amount);
+  if (Math.abs(rounded) < 0.005) return formatMoney(symbol, 0);
+  return `${rounded > 0 ? '+' : '-'}${formatMoney(symbol, Math.abs(rounded))}`;
+}
+
+function formatShortMonthFromYM(yearMonth: string): string {
+  const parts = yearMonth.split('-').map(Number);
+  const m = parts[1];
+  if (!Number.isFinite(m) || m < 1 || m > 12) return yearMonth;
+  return SHORT_MONTHS[m - 1] ?? yearMonth;
 }
 
 function formatDayLabel(dayKey: string, todayDayKey: string): string {
@@ -101,6 +164,15 @@ function formatDayLabel(dayKey: string, todayDayKey: string): string {
   }
   const monthLabel = SHORT_MONTHS[m - 1] ?? String(m);
   return `${monthLabel} ${d}`;
+}
+
+function isValidDayKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return false;
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
 }
 
 function getInitials(name: string): string {
@@ -123,6 +195,10 @@ function sanitizeAmountInput(raw: string): string {
 function parseAmountInput(raw: string): number {
   const num = Number.parseFloat(raw);
   return Number.isFinite(num) ? num : 0;
+}
+
+function getAccountLabel(account: FinanceAccount): string {
+  return FINANCE_ACCOUNTS.find((a) => a.id === account)?.label ?? account;
 }
 
 function CategoryIcon({
@@ -150,8 +226,102 @@ function CategoryIcon({
   }
 }
 
-export default function SplitExpensesScreen() {
+function FinanceCategoryIcon({
+  categoryId,
+  size = 18,
+  color,
+}: {
+  categoryId: FinanceCategoryId;
+  size?: number;
+  color: string;
+}) {
+  switch (categoryId) {
+    case 'salary':
+      return <Briefcase size={size} color={color} strokeWidth={2.2} />;
+    case 'freelance':
+      return <Sparkles size={size} color={color} strokeWidth={2.2} />;
+    case 'gift':
+      return <Gift size={size} color={color} strokeWidth={2.2} />;
+    case 'bonus':
+      return <TrendingUp size={size} color={color} strokeWidth={2.2} />;
+    case 'refund':
+      return <RotateCcw size={size} color={color} strokeWidth={2.2} />;
+    case 'income_other':
+      return <ArrowDownLeft size={size} color={color} strokeWidth={2.2} />;
+    case 'food':
+      return <Utensils size={size} color={color} strokeWidth={2.2} />;
+    case 'groceries':
+      return <ShoppingCart size={size} color={color} strokeWidth={2.2} />;
+    case 'rent':
+      return <Home size={size} color={color} strokeWidth={2.2} />;
+    case 'bills':
+      return <Zap size={size} color={color} strokeWidth={2.2} />;
+    case 'transport':
+      return <Car size={size} color={color} strokeWidth={2.2} />;
+    case 'shopping':
+      return <ShoppingBag size={size} color={color} strokeWidth={2.2} />;
+    case 'health':
+      return <HeartPulse size={size} color={color} strokeWidth={2.2} />;
+    case 'entertainment':
+      return <Ticket size={size} color={color} strokeWidth={2.2} />;
+    case 'education':
+      return <BookOpen size={size} color={color} strokeWidth={2.2} />;
+    case 'travel':
+      return <Plane size={size} color={color} strokeWidth={2.2} />;
+    case 'expense_other':
+    default:
+      return <Receipt size={size} color={color} strokeWidth={2.2} />;
+  }
+}
+
+function FinanceAccountIcon({
+  account,
+  size = 16,
+  color,
+}: {
+  account: FinanceAccount;
+  size?: number;
+  color: string;
+}) {
+  switch (account) {
+    case 'cash':
+      return <Banknote size={size} color={color} strokeWidth={2.2} />;
+    case 'bank':
+      return <Landmark size={size} color={color} strokeWidth={2.2} />;
+    case 'card':
+      return <CreditCard size={size} color={color} strokeWidth={2.2} />;
+  }
+}
+
+function budgetColorForPct(
+  pct: number,
+  colors: { sage: string; sageDark: string; honey: string; honeyDark: string; blush: string; blushDark: string; danger: string; dangerDark: string },
+  isNight: boolean,
+): { bar: string; ink: string; softKey: 'sage' | 'honey' | 'danger' } {
+  if (pct >= 100) {
+    return {
+      bar: colors.danger,
+      ink: isNight ? colors.danger : colors.dangerDark,
+      softKey: 'danger',
+    };
+  }
+  if (pct >= 80) {
+    return {
+      bar: colors.honey,
+      ink: isNight ? colors.honey : colors.honeyDark,
+      softKey: 'honey',
+    };
+  }
+  return {
+    bar: colors.sage,
+    ink: isNight ? colors.sage : colors.sageDark,
+    softKey: 'sage',
+  };
+}
+
+export default function FinanceAndSplitScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string }>();
   const { colors, isNight } = useTheme();
   const {
     trips,
@@ -163,17 +333,500 @@ export default function SplitExpensesScreen() {
     addTripExpense,
     deleteTripExpense,
     recordTripSettlement,
+    finance,
+    addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    setMonthlyBudget,
+    setCategoryBudget,
+    setFinanceCurrency,
+    addRecurringBill,
+    deleteRecurringBill,
+    logRecurringBill,
   } = useLife();
 
-  const [selectedTripId, setSelectedTripId] = useState<string | null>(
-    () => trips[0]?.id ?? null,
+  // Top mode switcher: Finance (default) | Split
+  const [mode, setMode] = useState<ScreenMode>(() =>
+    params.tab === 'split' ? 'split' : 'finance',
   );
-  const [subTab, setSubTab] = useState<SubTab>('expenses');
+
+  useEffect(() => {
+    if (params.tab === 'split') setMode('split');
+    else if (params.tab === 'finance') setMode('finance');
+  }, [params.tab]);
+
+  // Shared Feedback Banner
   const [feedbackBanner, setFeedbackBanner] = useState<{
     kind: 'success' | 'error';
     message: string;
   } | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
+
+  const showToast = (kind: 'success' | 'error', message: string) => {
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    setFeedbackBanner({ kind, message });
+    feedbackTimerRef.current = setTimeout(() => {
+      setFeedbackBanner(null);
+    }, 3400);
+  };
+
+  // High-contrast ink helpers for Day/Night semantic chips
+  const sageInk = isNight ? colors.sage : colors.sageDark;
+  const blushInk = isNight ? colors.blush : colors.blushDark;
+  const peachInk = isNight ? colors.peach : colors.peachDark;
+  const skyInk = isNight ? colors.sky : colors.skyDark;
+  const honeyInk = isNight ? colors.honey : colors.honeyDark;
+  const dangerInk = isNight ? colors.danger : colors.dangerDark;
+
+  // =========================================================================
+  // PERSONAL FINANCE STATE & HANDLERS
+  // =========================================================================
+  const [activeMonth, setActiveMonth] = useState<string>(() => todayDayKey.slice(0, 7));
+  const [financeTab, setFinanceTab] = useState<FinanceTab>('transactions');
+  const [txSearch, setTxSearch] = useState('');
+  const [txFilter, setTxFilter] = useState<TxFilter>('all');
+
+  // Inline overall budget editor (in Budgets tab)
+  const [inlineBudgetInput, setInlineBudgetInput] = useState<string>(() =>
+    finance.monthlyBudget ? String(finance.monthlyBudget) : '',
+  );
+  useEffect(() => {
+    setInlineBudgetInput(finance.monthlyBudget ? String(finance.monthlyBudget) : '');
+  }, [finance.monthlyBudget]);
+
+  // Currency picker modal
+  const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
+
+  // Add / Edit Transaction Modal
+  const [showTxModal, setShowTxModal] = useState(false);
+  const [editingTx, setEditingTx] = useState<FinanceTransaction | null>(null);
+  const [txType, setTxType] = useState<TransactionType>('expense');
+  const [txAmount, setTxAmount] = useState('');
+  const [txTitle, setTxTitle] = useState('');
+  const [txCategoryId, setTxCategoryId] = useState<FinanceCategoryId>('food');
+  const [txAccount, setTxAccount] = useState<FinanceAccount>('bank');
+  const [txDate, setTxDate] = useState(todayDayKey);
+  const [txNote, setTxNote] = useState('');
+  const [txError, setTxError] = useState<string | null>(null);
+
+  // Budget Editor Modal (for Overall or Category)
+  const [budgetModalTarget, setBudgetModalTarget] = useState<
+    | { kind: 'overall' }
+    | { kind: 'category'; categoryId: FinanceCategoryId; label: string; colorHex: string }
+    | null
+  >(null);
+  const [budgetModalValue, setBudgetModalValue] = useState('');
+  const [budgetModalError, setBudgetModalError] = useState<string | null>(null);
+  const budgetInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+
+  // Add Recurring Bill Modal
+  const [showBillModal, setShowBillModal] = useState(false);
+  const [billTitle, setBillTitle] = useState('');
+  const [billType, setBillType] = useState<TransactionType>('expense');
+  const [billAmount, setBillAmount] = useState('');
+  const [billCategoryId, setBillCategoryId] = useState<FinanceCategoryId>('bills');
+  const [billAccount, setBillAccount] = useState<FinanceAccount>('bank');
+  const [billDueDay, setBillDueDay] = useState('1');
+  const [billError, setBillError] = useState<string | null>(null);
+
+  const financeSummary = useMemo(
+    () => computeMonthFinanceSummary(finance, activeMonth),
+    [finance, activeMonth],
+  );
+
+  const monthTransactions = useMemo(() => {
+    return finance.transactions
+      .filter((tx) => tx.dayKey.startsWith(activeMonth))
+      .sort((a, b) => {
+        if (a.dayKey !== b.dayKey) return b.dayKey.localeCompare(a.dayKey);
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+  }, [finance.transactions, activeMonth]);
+
+  const filteredTransactions = useMemo(() => {
+    const q = txSearch.trim().toLowerCase();
+    return monthTransactions.filter((tx) => {
+      if (txFilter !== 'all' && tx.type !== txFilter) return false;
+      if (!q) return true;
+      const catLabel = FINANCE_CATEGORY_MAP[tx.categoryId]?.label.toLowerCase() ?? '';
+      const accLabel = getAccountLabel(tx.account).toLowerCase();
+      return (
+        tx.title.toLowerCase().includes(q) ||
+        (tx.note?.toLowerCase().includes(q) ?? false) ||
+        catLabel.includes(q) ||
+        accLabel.includes(q)
+      );
+    });
+  }, [monthTransactions, txSearch, txFilter]);
+
+  const incomeBreakdown = useMemo(() => {
+    const totals = new Map<FinanceCategoryId, number>();
+    let totalIncome = 0;
+    for (const tx of monthTransactions) {
+      if (tx.type !== 'income') continue;
+      totals.set(tx.categoryId, (totals.get(tx.categoryId) ?? 0) + tx.amount);
+      totalIncome += tx.amount;
+    }
+    return Array.from(totals.entries())
+      .map(([categoryId, amount]) => {
+        const meta = FINANCE_CATEGORY_MAP[categoryId];
+        return {
+          categoryId,
+          label: meta?.label ?? categoryId,
+          colorHex: meta?.colorHex ?? colors.sage,
+          amount: roundMoney(amount),
+          pct: totalIncome > 0 ? Math.round((amount / totalIncome) * 100) : 0,
+        };
+      })
+      .sort((a, b) => b.amount - a.amount);
+  }, [monthTransactions, colors.sage]);
+
+  const expenseBreakdownSpent = useMemo(
+    () => financeSummary.categoryBreakdown.filter((item) => item.spent > 0),
+    [financeSummary.categoryBreakdown],
+  );
+
+  const spentByExpenseCategory = useMemo(() => {
+    const map = new Map<FinanceCategoryId, number>();
+    for (const item of financeSummary.categoryBreakdown) {
+      map.set(item.categoryId, item.spent);
+    }
+    return map;
+  }, [financeSummary.categoryBreakdown]);
+
+  const txModalCategories = useMemo(
+    () => (txType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES),
+    [txType],
+  );
+
+  const billModalCategories = useMemo(
+    () => (billType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES),
+    [billType],
+  );
+
+  const handleShareFinanceReport = async () => {
+    haptics.tap();
+    try {
+      await Share.share({
+        message: formatMonthFinanceReport(finance, activeMonth),
+        title: `Finance Report — ${formatYearMonth(activeMonth)}`,
+      });
+    } catch {
+      // Dismissed or unavailable
+    }
+  };
+
+  const openAddTxModal = (defaultType: TransactionType = 'expense') => {
+    haptics.tap();
+    setEditingTx(null);
+    setTxType(defaultType);
+    setTxAmount('');
+    setTxTitle('');
+    setTxCategoryId(defaultType === 'income' ? 'salary' : 'food');
+    setTxAccount('bank');
+    setTxDate(todayDayKey.startsWith(activeMonth) ? todayDayKey : `${activeMonth}-01`);
+    setTxNote('');
+    setTxError(null);
+    setShowTxModal(true);
+  };
+
+  const openEditTxModal = (tx: FinanceTransaction) => {
+    haptics.select();
+    setEditingTx(tx);
+    setTxType(tx.type);
+    setTxAmount(String(tx.amount));
+    setTxTitle(tx.title);
+    setTxCategoryId(tx.categoryId);
+    setTxAccount(tx.account);
+    setTxDate(tx.dayKey);
+    setTxNote(tx.note ?? '');
+    setTxError(null);
+    setShowTxModal(true);
+  };
+
+  const handleSwitchTxType = (next: TransactionType) => {
+    haptics.select();
+    setTxType(next);
+    const meta = FINANCE_CATEGORY_MAP[txCategoryId];
+    if (!meta || meta.type !== next) {
+      setTxCategoryId(next === 'income' ? 'salary' : 'food');
+    }
+    setTxError(null);
+  };
+
+  const handleSaveTransaction = () => {
+    const amount = roundMoney(parseAmountInput(txAmount));
+    if (amount <= 0) {
+      setTxError('Please enter an amount greater than 0.');
+      haptics.warning();
+      return;
+    }
+
+    const trimmedDate = txDate.trim();
+    if (!isValidDayKey(trimmedDate)) {
+      setTxError('Use a valid date in YYYY-MM-DD format.');
+      haptics.warning();
+      return;
+    }
+
+    const fallbackLabel = FINANCE_CATEGORY_MAP[txCategoryId]?.label ?? 'Transaction';
+    const finalTitle = txTitle.trim() || fallbackLabel;
+
+    if (editingTx) {
+      updateTransaction(editingTx.id, {
+        type: txType,
+        amount,
+        title: finalTitle,
+        categoryId: txCategoryId,
+        account: txAccount,
+        dayKey: trimmedDate,
+        note: txNote.trim(),
+      });
+      setShowTxModal(false);
+      haptics.success();
+      showToast('success', `Updated "${finalTitle}"`);
+      return;
+    }
+
+    const res = addTransaction({
+      type: txType,
+      amount,
+      title: finalTitle,
+      categoryId: txCategoryId,
+      account: txAccount,
+      dayKey: trimmedDate,
+      note: txNote.trim() || undefined,
+    });
+
+    if (!res.ok) {
+      setTxError(res.error ?? 'Could not save entry.');
+      haptics.warning();
+      return;
+    }
+
+    const entryMonth = trimmedDate.slice(0, 7);
+    if (entryMonth !== activeMonth) {
+      setActiveMonth(entryMonth);
+    }
+    setShowTxModal(false);
+    haptics.success();
+    showToast(
+      'success',
+      `Added ${txType === 'income' ? '+' : '-'}${formatMoney(finance.currencySymbol, amount)}`,
+    );
+  };
+
+  const handleDeleteTx = (tx: FinanceTransaction, closeModal = false) => {
+    haptics.warning();
+    Alert.alert(
+      'Delete Entry?',
+      `Remove "${tx.title}" (${formatMoney(finance.currencySymbol, tx.amount)})?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteTransaction(tx.id);
+            if (closeModal) setShowTxModal(false);
+            haptics.tap();
+            showToast('success', `Deleted "${tx.title}"`);
+          },
+        },
+      ],
+    );
+  };
+
+  const openOverallBudgetModal = () => {
+    haptics.select();
+    setBudgetModalTarget({ kind: 'overall' });
+    setBudgetModalValue(finance.monthlyBudget ? String(finance.monthlyBudget) : '');
+    setBudgetModalError(null);
+  };
+
+  const openCategoryBudgetModal = (categoryId: FinanceCategoryId) => {
+    const meta = FINANCE_CATEGORY_MAP[categoryId];
+    if (!meta) return;
+    haptics.select();
+    const existing = finance.categoryBudgets[categoryId];
+    setBudgetModalTarget({
+      kind: 'category',
+      categoryId,
+      label: meta.label,
+      colorHex: meta.colorHex,
+    });
+    setBudgetModalValue(existing ? String(existing) : '');
+    setBudgetModalError(null);
+  };
+
+  const handleSaveBudgetModal = () => {
+    if (!budgetModalTarget) return;
+    const raw = budgetModalValue.trim();
+    const parsed = raw ? roundMoney(parseAmountInput(raw)) : 0;
+    if (raw && parsed <= 0) {
+      setBudgetModalError('Enter a positive amount, or tap Clear to remove.');
+      haptics.warning();
+      return;
+    }
+    const nextVal = parsed > 0 ? parsed : null;
+    if (budgetModalTarget.kind === 'overall') {
+      setMonthlyBudget(nextVal);
+      showToast(
+        'success',
+        nextVal
+          ? `Monthly budget set to ${formatMoney(finance.currencySymbol, nextVal)}`
+          : 'Monthly budget cleared',
+      );
+    } else {
+      setCategoryBudget(budgetModalTarget.categoryId, nextVal);
+      showToast(
+        'success',
+        nextVal
+          ? `${budgetModalTarget.label} budget: ${formatMoney(finance.currencySymbol, nextVal)}`
+          : `${budgetModalTarget.label} budget cleared`,
+      );
+    }
+    haptics.success();
+    setBudgetModalTarget(null);
+  };
+
+  const handleClearBudgetModal = () => {
+    if (!budgetModalTarget) return;
+    haptics.tap();
+    if (budgetModalTarget.kind === 'overall') {
+      setMonthlyBudget(null);
+      showToast('success', 'Monthly budget cleared');
+    } else {
+      setCategoryBudget(budgetModalTarget.categoryId, null);
+      showToast('success', `${budgetModalTarget.label} budget cleared`);
+    }
+    setBudgetModalTarget(null);
+  };
+
+  const handleSaveInlineOverallBudget = () => {
+    const raw = inlineBudgetInput.trim();
+    if (!raw) {
+      setMonthlyBudget(null);
+      haptics.tap();
+      showToast('success', 'Monthly budget cleared');
+      return;
+    }
+    const amount = roundMoney(parseAmountInput(raw));
+    if (amount <= 0) {
+      haptics.warning();
+      showToast('error', 'Budget must be greater than 0.');
+      return;
+    }
+    setMonthlyBudget(amount);
+    haptics.success();
+    showToast('success', `Monthly budget set to ${formatMoney(finance.currencySymbol, amount)}`);
+  };
+
+  const openAddBillModal = () => {
+    haptics.tap();
+    setBillTitle('');
+    setBillType('expense');
+    setBillAmount('');
+    setBillCategoryId('bills');
+    setBillAccount('bank');
+    setBillDueDay('5');
+    setBillError(null);
+    setShowBillModal(true);
+  };
+
+  const handleSwitchBillType = (next: TransactionType) => {
+    haptics.select();
+    setBillType(next);
+    const meta = FINANCE_CATEGORY_MAP[billCategoryId];
+    if (!meta || meta.type !== next) {
+      setBillCategoryId(next === 'income' ? 'salary' : 'bills');
+    }
+    setBillError(null);
+  };
+
+  const handleSaveBill = () => {
+    const title = billTitle.trim();
+    if (!title) {
+      setBillError('Please enter a bill name (e.g. Rent, Internet).');
+      haptics.warning();
+      return;
+    }
+    const amount = roundMoney(parseAmountInput(billAmount));
+    if (amount <= 0) {
+      setBillError('Amount must be greater than 0.');
+      haptics.warning();
+      return;
+    }
+    const dueNum = Number.parseInt(billDueDay.replace(/[^0-9]/g, ''), 10);
+    const dueDayOfMonth = Number.isFinite(dueNum) ? Math.min(31, Math.max(1, dueNum)) : 1;
+
+    const res = addRecurringBill({
+      title,
+      type: billType,
+      amount,
+      categoryId: billCategoryId,
+      account: billAccount,
+      dueDayOfMonth,
+    });
+
+    if (!res.ok) {
+      setBillError(res.error ?? 'Could not save recurring bill.');
+      haptics.warning();
+      return;
+    }
+
+    setShowBillModal(false);
+    haptics.success();
+    showToast('success', `Added recurring bill "${title}"`);
+  };
+
+  const handleLogBill = (bill: RecurringBill) => {
+    const res = logRecurringBill(bill.id, activeMonth);
+    if (!res.ok) {
+      haptics.warning();
+      showToast('error', res.error ?? 'Could not log bill.');
+      return;
+    }
+    haptics.success();
+    showToast(
+      'success',
+      `Logged "${bill.title}" for ${formatShortMonthFromYM(activeMonth)}`,
+    );
+  };
+
+  const handleDeleteBill = (bill: RecurringBill) => {
+    haptics.warning();
+    Alert.alert(
+      'Delete Recurring Bill?',
+      `Remove "${bill.title}" from your recurring bills? Past logged transactions will stay.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteRecurringBill(bill.id);
+            haptics.tap();
+            showToast('success', `Deleted "${bill.title}"`);
+          },
+        },
+      ],
+    );
+  };
+
+  // =========================================================================
+  // SPLIT WITH FRIENDS STATE & HANDLERS (100% preserved!)
+  // =========================================================================
+  const [selectedTripId, setSelectedTripId] = useState<string | null>(
+    () => trips[0]?.id ?? null,
+  );
+  const [subTab, setSubTab] = useState<SubTab>('expenses');
 
   // Members sub-tab inline input
   const [newMemberName, setNewMemberName] = useState('');
@@ -200,21 +853,6 @@ export default function SplitExpensesScreen() {
   const [expNote, setExpNote] = useState('');
   const [expError, setExpError] = useState<string | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-    };
-  }, []);
-
-  const showToast = (kind: 'success' | 'error', message: string) => {
-    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-    setFeedbackBanner({ kind, message });
-    feedbackTimerRef.current = setTimeout(() => {
-      setFeedbackBanner(null);
-    }, 3400);
-  };
-
-  // Resolve active trip safely even if trips are added/deleted
   const activeTrip: SplitTrip | null = useMemo(() => {
     if (trips.length === 0) return null;
     if (selectedTripId) {
@@ -232,7 +870,6 @@ export default function SplitExpensesScreen() {
     }
   }, [activeTrip, selectedTripId]);
 
-  // Clear member inline error when switching trips
   useEffect(() => {
     setMemberError(null);
   }, [activeTrip?.id]);
@@ -287,18 +924,11 @@ export default function SplitExpensesScreen() {
     [colors, isNight],
   );
 
-  // High-contrast ink helper for Day/Night semantic chips
-  const sageInk = isNight ? colors.sage : colors.sageDark;
-  const blushInk = isNight ? colors.blush : colors.blushDark;
-  const peachInk = isNight ? colors.peach : colors.peachDark;
-  const skyInk = isNight ? colors.sky : colors.skyDark;
-  const dangerInk = isNight ? colors.danger : colors.dangerDark;
-
-  // --- Handlers: Create / Delete / Share Trip ---
+  // --- Split Handlers ---
   const openCreateTripModal = () => {
     haptics.tap();
     setTripNameInput('');
-    setTripCurrency('₹');
+    setTripCurrency(finance.currencySymbol || '₹');
     setTripFriendsRaw('');
     setTripFriendChips([]);
     setCreateTripError(null);
@@ -360,7 +990,7 @@ export default function SplitExpensesScreen() {
         title: `${activeTrip.name} — Split Summary`,
       });
     } catch {
-      // User dismissed or platform share unavailable
+      // Dismissed or unavailable
     }
   };
 
@@ -386,7 +1016,6 @@ export default function SplitExpensesScreen() {
     );
   };
 
-  // --- Handlers: Members ---
   const handleQuickAddFriend = () => {
     haptics.select();
     setSubTab('members');
@@ -430,7 +1059,6 @@ export default function SplitExpensesScreen() {
     showToast('success', `Removed ${memberName}`);
   };
 
-  // --- Handlers: Add / Delete Expense ---
   const openAddExpenseModal = () => {
     if (!activeTrip) return;
     haptics.tap();
@@ -450,12 +1078,9 @@ export default function SplitExpensesScreen() {
   const toggleParticipant = (memberId: string) => {
     haptics.select();
     setExpError(null);
-    setExpParticipantIds((prev) => {
-      if (prev.includes(memberId)) {
-        return prev.filter((id) => id !== memberId);
-      }
-      return [...prev, memberId];
-    });
+    setExpParticipantIds((prev) =>
+      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId],
+    );
   };
 
   const selectAllParticipants = () => {
@@ -554,7 +1179,6 @@ export default function SplitExpensesScreen() {
     ]);
   };
 
-  // --- Handlers: Settle Up ---
   const handleSettleUp = (
     fromId: string,
     fromName: string,
@@ -593,7 +1217,6 @@ export default function SplitExpensesScreen() {
     );
   };
 
-  // Sorted expenses newest first
   const sortedExpenses = useMemo(() => {
     if (!activeTrip) return [];
     return [...activeTrip.expenses].sort((a, b) =>
@@ -608,7 +1231,7 @@ export default function SplitExpensesScreen() {
     );
   }, [activeTrip]);
 
-  const renderMyNetDisplay = () => {
+  const myNetMeta = useMemo(() => {
     if (!activeTrip || !report) return null;
     if (Math.abs(report.myNet) < 0.01) {
       return {
@@ -633,9 +1256,7 @@ export default function SplitExpensesScreen() {
       color: blushInk,
       bg: colors.blushSoft,
     };
-  };
-
-  const myNetMeta = renderMyNetDisplay();
+  }, [activeTrip, report, skyInk, sageInk, blushInk, colors.skySoft, colors.sageSoft, colors.blushSoft]);
 
   const equalPerPersonPreview = useMemo(() => {
     if (expSplitMode !== 'equal' || expParticipantIds.length === 0 || expTotalNumber <= 0) {
@@ -643,6 +1264,16 @@ export default function SplitExpensesScreen() {
     }
     return roundMoney(expTotalNumber / expParticipantIds.length);
   }, [expSplitMode, expParticipantIds.length, expTotalNumber]);
+
+  // Overall budget visual styling
+  const overallBudgetTone = useMemo(() => {
+    if (!financeSummary.budgetStatus) return null;
+    return budgetColorForPct(financeSummary.budgetStatus.pct, colors, isNight);
+  }, [financeSummary.budgetStatus, colors, isNight]);
+
+  const yesterdayDayKey = useMemo(() => shiftDayKey(todayDayKey, -1), [todayDayKey]);
+
+  const isCurrentMonth = activeMonth === todayDayKey.slice(0, 7);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
@@ -668,20 +1299,94 @@ export default function SplitExpensesScreen() {
 
         <View style={styles.headerTextWrap}>
           <Text style={[styles.headerTitle, { color: colors.ink }]} numberOfLines={1}>
-            Split Expenses
+            Finance &amp; Split
           </Text>
           <Text style={[styles.headerSubtitle, { color: colors.inkMuted }]} numberOfLines={1}>
-            Trips, who paid & who owes whom
+            Budgets, cashflow &amp; friend trips
           </Text>
         </View>
 
         <TactileButton
-          label="New Trip"
+          label={mode === 'finance' ? 'Entry' : 'Trip'}
           size="sm"
-          variant="peach"
+          variant={mode === 'finance' ? 'sage' : 'peach'}
           icon={<Plus size={14} color={colors.inkInverse} strokeWidth={2.8} />}
-          onPress={openCreateTripModal}
+          onPress={() => {
+            if (mode === 'finance') openAddTxModal('expense');
+            else openCreateTripModal();
+          }}
         />
+      </View>
+
+      {/* Top 2-Way Mode Switcher */}
+      <View style={styles.modeWrap}>
+        <View
+          style={[
+            styles.modeBar,
+            {
+              backgroundColor: colors.creamMuted,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Pressable
+            onPress={() => {
+              haptics.select();
+              setMode('finance');
+            }}
+            style={[
+              styles.modePill,
+              mode === 'finance' && {
+                backgroundColor: colors.creamCard,
+                borderColor: colors.borderStrong,
+                borderWidth: 1.5,
+              },
+            ]}
+          >
+            <Wallet
+              size={15}
+              color={mode === 'finance' ? sageInk : colors.inkMuted}
+              strokeWidth={2.4}
+            />
+            <Text
+              style={[
+                styles.modeLabel,
+                { color: mode === 'finance' ? colors.ink : colors.inkMuted },
+              ]}
+            >
+              Finance
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              haptics.select();
+              setMode('split');
+            }}
+            style={[
+              styles.modePill,
+              mode === 'split' && {
+                backgroundColor: colors.creamCard,
+                borderColor: colors.borderStrong,
+                borderWidth: 1.5,
+              },
+            ]}
+          >
+            <Users
+              size={15}
+              color={mode === 'split' ? peachInk : colors.inkMuted}
+              strokeWidth={2.4}
+            />
+            <Text
+              style={[
+                styles.modeLabel,
+                { color: mode === 'split' ? colors.ink : colors.inkMuted },
+              ]}
+            >
+              Split ({trips.length})
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       {/* Feedback Banner */}
@@ -728,255 +1433,364 @@ export default function SplitExpensesScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Empty State */}
-        {!activeTrip || !report ? (
-          <View style={styles.emptyWrap}>
-            <SoftCard contentStyle={styles.emptyCard} lipHeight={5}>
+        {/* ================================================================= */}
+        {/* MODE 1: PERSONAL FINANCE MANAGER                                  */}
+        {/* ================================================================= */}
+        {mode === 'finance' ? (
+          <>
+            {/* Month Switcher + Currency + Share Row */}
+            <View style={styles.monthBarRow}>
               <View
                 style={[
-                  styles.emptyIconCircle,
+                  styles.monthSwitcher,
                   {
-                    backgroundColor: colors.peachSoft,
-                    borderColor: colors.peach,
+                    backgroundColor: colors.creamCard,
+                    borderColor: colors.border,
                   },
                 ]}
               >
-                <Users size={40} color={peachInk} strokeWidth={2} />
-              </View>
-              <Text style={[styles.emptyTitle, { color: colors.ink }]}>
-                No trips yet
-              </Text>
-              <Text style={[styles.emptyBody, { color: colors.inkSoft }]}>
-                Track trip costs, meals, stays & settle up with zero confusion.
-              </Text>
-              <TactileButton
-                label="Create First Trip"
-                variant="peach"
-                size="lg"
-                fullWidth
-                icon={<Sparkles size={18} color={colors.inkInverse} strokeWidth={2.3} />}
-                onPress={openCreateTripModal}
-              />
-            </SoftCard>
-          </View>
-        ) : (
-          <>
-            {/* Trip Selector Pills + Quick Share / Delete */}
-            <View style={styles.selectorRow}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.tripPillsContent}
-                style={styles.flex}
-              >
-                {trips.map((t) => {
-                  const selected = t.id === activeTrip.id;
-                  return (
-                    <Pressable
-                      key={t.id}
-                      onPress={() => {
-                        haptics.select();
-                        setSelectedTripId(t.id);
-                      }}
-                      style={[
-                        styles.tripPill,
-                        {
-                          backgroundColor: selected ? colors.peach : colors.creamCard,
-                          borderColor: selected ? colors.peachDark : colors.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.tripPillText,
-                          { color: selected ? colors.inkInverse : colors.inkSoft },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {t.name}
-                      </Text>
-                      <View
-                        style={[
-                          styles.tripPillCurr,
-                          {
-                            backgroundColor: selected
-                              ? 'rgba(255,255,255,0.24)'
-                              : colors.creamMuted,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.tripPillCurrText,
-                            { color: selected ? colors.inkInverse : colors.inkMuted },
-                          ]}
-                        >
-                          {t.currencySymbol}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+                <Pressable
+                  onPress={() => {
+                    haptics.select();
+                    setActiveMonth((m) => shiftYearMonth(m, -1));
+                  }}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous month"
+                  style={[styles.monthNavBtn, { backgroundColor: colors.creamMuted }]}
+                >
+                  <ChevronLeft size={17} color={colors.ink} strokeWidth={2.5} />
+                </Pressable>
 
-              <View style={styles.selectorActions}>
                 <Pressable
-                  onPress={handleShareTrip}
-                  accessibilityRole="button"
-                  accessibilityLabel="Share trip summary"
-                  style={[
-                    styles.iconActionBtn,
-                    {
-                      backgroundColor: colors.skySoft,
-                      borderColor: colors.border,
-                    },
-                  ]}
+                  onPress={() => {
+                    if (!isCurrentMonth) {
+                      haptics.select();
+                      setActiveMonth(todayDayKey.slice(0, 7));
+                    }
+                  }}
+                  style={styles.monthLabelWrap}
                 >
-                  <Share2 size={16} color={skyInk} strokeWidth={2.3} />
+                  <Text
+                    style={[styles.monthLabelText, { color: colors.ink }]}
+                    numberOfLines={1}
+                  >
+                    {formatYearMonth(activeMonth)}
+                  </Text>
                 </Pressable>
+
                 <Pressable
-                  onPress={handleDeleteTrip}
+                  onPress={() => {
+                    haptics.select();
+                    setActiveMonth((m) => shiftYearMonth(m, 1));
+                  }}
+                  hitSlop={6}
                   accessibilityRole="button"
-                  accessibilityLabel="Delete trip"
-                  style={[
-                    styles.iconActionBtn,
-                    {
-                      backgroundColor: colors.dangerSoft,
-                      borderColor: colors.border,
-                    },
-                  ]}
+                  accessibilityLabel="Next month"
+                  style={[styles.monthNavBtn, { backgroundColor: colors.creamMuted }]}
                 >
-                  <Trash2 size={16} color={dangerInk} strokeWidth={2.3} />
+                  <ChevronRight size={17} color={colors.ink} strokeWidth={2.5} />
                 </Pressable>
               </View>
+
+              <Pressable
+                onPress={() => {
+                  haptics.select();
+                  setShowCurrencyPicker(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Change currency"
+                style={[
+                  styles.currencyChip,
+                  {
+                    backgroundColor: colors.honeySoft,
+                    borderColor: colors.borderStrong,
+                  },
+                ]}
+              >
+                <Text style={[styles.currencyChipText, { color: honeyInk }]}>
+                  {finance.currencySymbol}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleShareFinanceReport}
+                accessibilityRole="button"
+                accessibilityLabel="Share monthly report"
+                style={[
+                  styles.iconActionBtn,
+                  {
+                    backgroundColor: colors.skySoft,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Share2 size={16} color={skyInk} strokeWidth={2.3} />
+              </Pressable>
             </View>
 
-            {/* Active Trip Overview Card */}
+            {/* Hero Cashflow Card */}
             <SoftCard
-              tint={colors.peachTint}
-              borderColor={colors.peach}
-              lipColor={colors.peachDark}
+              tint={isNight ? colors.creamCard : colors.sageSoft}
+              borderColor={isNight ? colors.borderStrong : colors.sage}
+              lipColor={isNight ? colors.lipNeutral : colors.sageDark}
               lipHeight={5}
-              contentStyle={styles.overviewCard}
+              contentStyle={styles.heroCard}
             >
-              <View style={styles.overviewHeader}>
+              <View style={styles.heroTopRow}>
                 <View style={styles.flex}>
-                  <Text style={[styles.overviewTitle, { color: colors.ink }]} numberOfLines={2}>
-                    {activeTrip.name}
-                  </Text>
-                  <Text style={[styles.overviewMeta, { color: colors.inkSoft }]}>
-                    {activeTrip.members.length}{' '}
-                    {activeTrip.members.length === 1 ? 'member' : 'members'} •{' '}
-                    {activeTrip.expenses.length}{' '}
-                    {activeTrip.expenses.length === 1 ? 'expense' : 'expenses'}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.currencyBadge,
-                    {
-                      backgroundColor: colors.creamCard,
-                      borderColor: colors.borderStrong,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.currencyBadgeText, { color: peachInk }]}>
-                    {activeTrip.currencySymbol}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Stats Row */}
-              <View style={styles.statsRow}>
-                <View
-                  style={[
-                    styles.statBox,
-                    {
-                      backgroundColor: colors.creamCard,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.statLabel, { color: colors.inkMuted }]}>
-                    TOTAL SPENT
+                  <Text style={[styles.heroEyebrow, { color: colors.inkMuted }]}>
+                    NET BALANCE • {formatShortMonthFromYM(activeMonth).toUpperCase()}
                   </Text>
                   <Text
-                    style={[styles.statValue, { color: colors.ink }]}
+                    style={[
+                      styles.heroBigValue,
+                      {
+                        color:
+                          financeSummary.net > 0.005
+                            ? sageInk
+                            : financeSummary.net < -0.005
+                              ? blushInk
+                              : colors.ink,
+                      },
+                    ]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
-                    {formatMoney(activeTrip.currencySymbol, report.totalSpent)}
+                    {formatSignedMoney(finance.currencySymbol, financeSummary.net)}
                   </Text>
                 </View>
 
-                {myNetMeta ? (
+                {financeSummary.savingsRate !== null ? (
                   <View
                     style={[
-                      styles.statBox,
+                      styles.savingsPill,
                       {
-                        backgroundColor: myNetMeta.bg,
-                        borderColor: colors.border,
+                        backgroundColor:
+                          financeSummary.net >= 0 ? colors.creamCard : colors.blushSoft,
+                        borderColor:
+                          financeSummary.net >= 0 ? colors.sage : colors.blush,
                       },
                     ]}
                   >
-                    <Text style={[styles.statLabel, { color: myNetMeta.color }]}>
-                      {myNetMeta.label.toUpperCase()}
-                    </Text>
+                    <TrendingUp
+                      size={13}
+                      color={financeSummary.net >= 0 ? sageInk : blushInk}
+                      strokeWidth={2.5}
+                    />
                     <Text
-                      style={[styles.statValue, { color: myNetMeta.color }]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
+                      style={[
+                        styles.savingsPillText,
+                        { color: financeSummary.net >= 0 ? sageInk : blushInk },
+                      ]}
                     >
-                      {myNetMeta.value}
+                      {financeSummary.savingsRate}% saved
                     </Text>
                   </View>
                 ) : null}
               </View>
 
-              {/* Member Avatars Row */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.avatarsRow}
-              >
-                {activeTrip.members.map((m) => (
-                  <View
-                    key={m.id}
+              {/* 3-Stat Row */}
+              <View style={styles.heroStatsRow}>
+                <View
+                  style={[
+                    styles.heroStatBox,
+                    { backgroundColor: colors.creamCard, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.heroStatLabelRow}>
+                    <ArrowDownLeft size={12} color={sageInk} strokeWidth={2.7} />
+                    <Text style={[styles.heroStatLabel, { color: sageInk }]}>INCOME</Text>
+                  </View>
+                  <Text
+                    style={[styles.heroStatValue, { color: sageInk }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {formatMoney(finance.currencySymbol, financeSummary.income)}
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.heroStatBox,
+                    { backgroundColor: colors.creamCard, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.heroStatLabelRow}>
+                    <ArrowUpRight size={12} color={blushInk} strokeWidth={2.7} />
+                    <Text style={[styles.heroStatLabel, { color: blushInk }]}>EXPENSE</Text>
+                  </View>
+                  <Text
+                    style={[styles.heroStatValue, { color: blushInk }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {formatMoney(finance.currencySymbol, financeSummary.expense)}
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.heroStatBox,
+                    { backgroundColor: colors.creamCard, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.heroStatLabelRow}>
+                    <Wallet size={12} color={skyInk} strokeWidth={2.5} />
+                    <Text style={[styles.heroStatLabel, { color: skyInk }]}>WALLET</Text>
+                  </View>
+                  <Text
                     style={[
-                      styles.avatarChip,
+                      styles.heroStatValue,
+                      {
+                        color:
+                          financeSummary.allTimeBalance < -0.005 ? blushInk : colors.ink,
+                      },
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
+                    {formatMoney(
+                      finance.currencySymbol,
+                      Math.abs(financeSummary.allTimeBalance),
+                    )}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Overall Monthly Budget Progress Bar */}
+              {financeSummary.budgetStatus && overallBudgetTone ? (
+                <Pressable
+                  onPress={openOverallBudgetModal}
+                  style={[
+                    styles.budgetBarCard,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.labelRowBetween}>
+                    <Text style={[styles.budgetBarTitle, { color: colors.ink }]}>
+                      Monthly Budget •{' '}
+                      <Text style={{ color: overallBudgetTone.ink }}>
+                        {financeSummary.budgetStatus.pct}%
+                      </Text>
+                    </Text>
+                    <Text
+                      style={[
+                        styles.budgetBarMeta,
+                        { color: overallBudgetTone.ink },
+                      ]}
+                    >
+                      {financeSummary.budgetStatus.isOver
+                        ? `Over ${formatMoney(
+                            finance.currencySymbol,
+                            financeSummary.budgetStatus.spent -
+                              financeSummary.budgetStatus.budget,
+                          )}`
+                        : `${formatMoney(
+                            finance.currencySymbol,
+                            financeSummary.budgetStatus.remaining,
+                          )} left`}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.progressTrack,
+                      { backgroundColor: colors.creamMuted },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.progressFill,
+                        {
+                          width: `${Math.min(100, Math.max(0, financeSummary.budgetStatus.pct))}%`,
+                          backgroundColor: overallBudgetTone.bar,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={[styles.budgetBarSub, { color: colors.inkMuted }]}>
+                    {formatMoney(finance.currencySymbol, financeSummary.budgetStatus.spent)} of{' '}
+                    {formatMoney(finance.currencySymbol, financeSummary.budgetStatus.budget)} • Tap to edit
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={openOverallBudgetModal}
+                  style={[
+                    styles.setBudgetBtn,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: isNight ? colors.borderStrong : colors.sage,
+                    },
+                  ]}
+                >
+                  <SlidersHorizontal size={14} color={sageInk} strokeWidth={2.4} />
+                  <Text style={[styles.setBudgetBtnText, { color: sageInk }]}>
+                    Set monthly budget
+                  </Text>
+                </Pressable>
+              )}
+            </SoftCard>
+
+            {/* Account Balances Strip */}
+            <View style={styles.accountsRow}>
+              {FINANCE_ACCOUNTS.map((acc) => {
+                const bal = financeSummary.accountBalances[acc.id];
+                const isNeg = bal < -0.005;
+                const iconColor =
+                  acc.id === 'cash' ? sageInk : acc.id === 'bank' ? skyInk : colors.lavenderDark;
+                const iconBg =
+                  acc.id === 'cash'
+                    ? colors.sageSoft
+                    : acc.id === 'bank'
+                      ? colors.skySoft
+                      : colors.lavenderSoft;
+                return (
+                  <View
+                    key={acc.id}
+                    style={[
+                      styles.accountCard,
                       {
                         backgroundColor: colors.creamCard,
                         borderColor: colors.border,
                       },
                     ]}
                   >
-                    <View style={[styles.avatarCircle, { backgroundColor: m.colorHex }]}>
-                      <Text style={styles.avatarInitials}>{getInitials(m.name)}</Text>
+                    <View style={[styles.accountIconWrap, { backgroundColor: iconBg }]}>
+                      <FinanceAccountIcon
+                        account={acc.id}
+                        size={14}
+                        color={isNight && acc.id === 'card' ? colors.lavender : iconColor}
+                      />
                     </View>
-                    <Text style={[styles.avatarName, { color: colors.ink }]} numberOfLines={1}>
-                      {m.name}
+                    <Text
+                      style={[styles.accountLabel, { color: colors.inkMuted }]}
+                      numberOfLines={1}
+                    >
+                      {acc.label}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.accountBalance,
+                        { color: isNeg ? blushInk : colors.ink },
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
+                      {isNeg ? '-' : ''}
+                      {formatMoney(finance.currencySymbol, Math.abs(bal))}
                     </Text>
                   </View>
-                ))}
-                <Pressable
-                  onPress={handleQuickAddFriend}
-                  style={[
-                    styles.addFriendChip,
-                    {
-                      backgroundColor: colors.creamCard,
-                      borderColor: colors.peach,
-                    },
-                  ]}
-                >
-                  <UserPlus size={14} color={peachInk} strokeWidth={2.5} />
-                  <Text style={[styles.addFriendChipText, { color: peachInk }]}>
-                    + Friend
-                  </Text>
-                </Pressable>
-              </ScrollView>
-            </SoftCard>
+                );
+              })}
+            </View>
 
-            {/* 3-Way Segmented Pill Switcher */}
+            {/* 4-Way Compact Finance Sub-Switcher */}
             <View
               style={[
                 styles.segmentBar,
@@ -988,21 +1802,22 @@ export default function SplitExpensesScreen() {
             >
               {(
                 [
-                  { id: 'expenses', label: 'Expenses', count: activeTrip.expenses.length },
-                  { id: 'balances', label: 'Balances', count: report.transfers.length },
-                  { id: 'members', label: 'Members', count: activeTrip.members.length },
+                  { id: 'transactions', label: 'Entries' },
+                  { id: 'categories', label: 'Categories' },
+                  { id: 'budgets', label: 'Budgets' },
+                  { id: 'bills', label: 'Bills' },
                 ] as const
               ).map((tab) => {
-                const active = subTab === tab.id;
+                const active = financeTab === tab.id;
                 return (
                   <Pressable
                     key={tab.id}
                     onPress={() => {
                       haptics.select();
-                      setSubTab(tab.id);
+                      setFinanceTab(tab.id);
                     }}
                     style={[
-                      styles.segmentItem,
+                      styles.segmentItemCompact,
                       active && {
                         backgroundColor: colors.creamCard,
                         borderColor: colors.borderStrong,
@@ -1012,344 +1827,466 @@ export default function SplitExpensesScreen() {
                   >
                     <Text
                       style={[
-                        styles.segmentLabel,
+                        styles.segmentLabelCompact,
                         { color: active ? colors.ink : colors.inkMuted },
                       ]}
                       numberOfLines={1}
                     >
                       {tab.label}
                     </Text>
-                    {tab.count > 0 ? (
-                      <View
-                        style={[
-                          styles.segmentCount,
-                          {
-                            backgroundColor: active ? colors.peachSoft : colors.creamDeep,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.segmentCountText,
-                            { color: active ? peachInk : colors.inkMuted },
-                          ]}
-                        >
-                          {tab.count}
-                        </Text>
-                      </View>
-                    ) : null}
                   </Pressable>
                 );
               })}
             </View>
 
-            {/* SUB-TAB 1: EXPENSES */}
-            {subTab === 'expenses' ? (
+            {/* SUB-TAB 1: TRANSACTIONS */}
+            {financeTab === 'transactions' ? (
               <View style={styles.section}>
-                <TactileButton
-                  label="Add Expense"
-                  variant="peach"
-                  size="md"
-                  fullWidth
-                  icon={<Plus size={18} color={colors.inkInverse} strokeWidth={2.8} />}
-                  onPress={openAddExpenseModal}
-                />
+                {/* Quick Add Income / Expense Pair */}
+                <View style={styles.quickActionRow}>
+                  <TactileButton
+                    label="Add Expense"
+                    variant="blush"
+                    size="sm"
+                    style={styles.flex}
+                    icon={<ArrowUpRight size={15} color={colors.inkInverse} strokeWidth={2.7} />}
+                    onPress={() => openAddTxModal('expense')}
+                  />
+                  <TactileButton
+                    label="Add Income"
+                    variant="sage"
+                    size="sm"
+                    style={styles.flex}
+                    icon={<ArrowDownLeft size={15} color={colors.inkInverse} strokeWidth={2.7} />}
+                    onPress={() => openAddTxModal('income')}
+                  />
+                </View>
 
-                {sortedExpenses.length === 0 ? (
+                {/* Search + Filter Pills */}
+                <View
+                  style={[
+                    styles.searchWrap,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                    },
+                  ]}
+                >
+                  <Search size={16} color={colors.inkMuted} strokeWidth={2.3} />
+                  <TextInput
+                    value={txSearch}
+                    onChangeText={setTxSearch}
+                    placeholder="Search title, note, category..."
+                    placeholderTextColor={colors.inkMuted}
+                    style={[styles.searchInput, { color: colors.ink }]}
+                  />
+                  {txSearch.length > 0 ? (
+                    <Pressable onPress={() => setTxSearch('')} hitSlop={8}>
+                      <X size={15} color={colors.inkMuted} strokeWidth={2.5} />
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                <View style={styles.filterRow}>
+                  {(['all', 'income', 'expense'] as const).map((f) => {
+                    const active = txFilter === f;
+                    const activeBg =
+                      f === 'income'
+                        ? colors.sageSoft
+                        : f === 'expense'
+                          ? colors.blushSoft
+                          : colors.peachSoft;
+                    const activeBorder =
+                      f === 'income'
+                        ? colors.sage
+                        : f === 'expense'
+                          ? colors.blush
+                          : colors.peach;
+                    const activeInk =
+                      f === 'income' ? sageInk : f === 'expense' ? blushInk : peachInk;
+                    return (
+                      <Pressable
+                        key={f}
+                        onPress={() => {
+                          haptics.select();
+                          setTxFilter(f);
+                        }}
+                        style={[
+                          styles.filterPill,
+                          {
+                            backgroundColor: active ? activeBg : colors.creamCard,
+                            borderColor: active ? activeBorder : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.filterPillText,
+                            { color: active ? activeInk : colors.inkMuted },
+                          ]}
+                        >
+                          {f === 'all' ? 'All' : f === 'income' ? 'Income' : 'Expense'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                  <View style={styles.flex} />
+                  <Text style={[styles.countHint, { color: colors.inkMuted }]}>
+                    {filteredTransactions.length}{' '}
+                    {filteredTransactions.length === 1 ? 'entry' : 'entries'}
+                  </Text>
+                </View>
+
+                {/* Transaction List or Cozy Empty State */}
+                {monthTransactions.length === 0 ? (
                   <SoftCard contentStyle={styles.subEmptyCard} lipHeight={4}>
-                    <Receipt size={30} color={colors.inkMuted} strokeWidth={2} />
+                    <View
+                      style={[
+                        styles.emptyIconSmall,
+                        { backgroundColor: colors.sageSoft, borderColor: colors.sage },
+                      ]}
+                    >
+                      <Wallet size={28} color={sageInk} strokeWidth={2.1} />
+                    </View>
                     <Text style={[styles.subEmptyTitle, { color: colors.ink }]}>
-                      No expenses recorded yet
+                      No entries in {formatShortMonthFromYM(activeMonth)}
                     </Text>
                     <Text style={[styles.subEmptyBody, { color: colors.inkMuted }]}>
-                      Tap &quot;Add Expense&quot; to log dinner, cab rides, stays or tickets.
+                      Log your income, meals, bills, and savings to see where your money goes.
+                    </Text>
+                    <TactileButton
+                      label="Add First Transaction"
+                      variant="sage"
+                      size="md"
+                      fullWidth
+                      icon={<Plus size={16} color={colors.inkInverse} strokeWidth={2.8} />}
+                      onPress={() => openAddTxModal('expense')}
+                      style={{ marginTop: 6 }}
+                    />
+                  </SoftCard>
+                ) : filteredTransactions.length === 0 ? (
+                  <SoftCard contentStyle={styles.subEmptyCard} lipHeight={3}>
+                    <Search size={26} color={colors.inkMuted} strokeWidth={2} />
+                    <Text style={[styles.subEmptyTitle, { color: colors.ink }]}>
+                      No matching entries
+                    </Text>
+                    <Text style={[styles.subEmptyBody, { color: colors.inkMuted }]}>
+                      Try clearing your search or switching the filter pill.
                     </Text>
                   </SoftCard>
                 ) : (
                   <View style={styles.listGap}>
-                    {sortedExpenses.map((exp) => {
-                      const cat = categoryPalette[exp.category] ?? categoryPalette.other;
-                      const payer = memberById.get(exp.paidById)?.name ?? 'Unknown';
-                      const splitCount = exp.participantIds.length;
-                      const splitLabel = exp.splitMode === 'exact' ? 'exact' : 'equal';
+                    {filteredTransactions.map((tx) => {
+                      const meta = FINANCE_CATEGORY_MAP[tx.categoryId];
+                      const catHex = meta?.colorHex ?? colors.peach;
+                      const isIncome = tx.type === 'income';
                       return (
-                        <SoftCard
-                          key={exp.id}
-                          contentStyle={styles.expenseCard}
-                          lipHeight={4}
+                        <Pressable
+                          key={tx.id}
+                          onPress={() => openEditTxModal(tx)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Edit ${tx.title}`}
                         >
-                          <View
-                            style={[
-                              styles.expenseIcon,
-                              {
-                                backgroundColor: cat.bg,
-                                borderColor: colors.border,
-                              },
-                            ]}
-                          >
-                            <CategoryIcon category={exp.category} size={20} color={cat.fg} />
-                          </View>
-
-                          <View style={styles.flex}>
-                            <Text
-                              style={[styles.expenseTitle, { color: colors.ink }]}
-                              numberOfLines={1}
-                            >
-                              {exp.title}
-                            </Text>
-                            <Text
-                              style={[styles.expenseMeta, { color: colors.inkSoft }]}
-                              numberOfLines={1}
-                            >
-                              Paid by {payer} • Split {splitCount} {splitCount === 1 ? 'way' : 'ways'} ({splitLabel})
-                            </Text>
-                            <Text style={[styles.expenseDate, { color: colors.inkMuted }]}>
-                              {formatDayLabel(exp.dayKey, todayDayKey)}
-                              {exp.note ? ` • ${exp.note}` : ''}
-                            </Text>
-                          </View>
-
-                          <View style={styles.expenseRight}>
-                            <Text style={[styles.expenseAmount, { color: colors.ink }]}>
-                              {formatMoney(activeTrip.currencySymbol, exp.amount)}
-                            </Text>
-                            <Pressable
-                              onPress={() => handleDeleteExpense(exp.id, exp.title)}
-                              hitSlop={8}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Delete ${exp.title}`}
+                          <SoftCard contentStyle={styles.txCard} lipHeight={3}>
+                            <View
                               style={[
-                                styles.expenseDeleteBtn,
-                                { backgroundColor: colors.dangerSoft },
+                                styles.txIconBadge,
+                                {
+                                  backgroundColor: `${catHex}${isNight ? '30' : '22'}`,
+                                  borderColor: `${catHex}55`,
+                                },
                               ]}
                             >
-                              <Trash2 size={13} color={dangerInk} strokeWidth={2.3} />
-                            </Pressable>
-                          </View>
-                        </SoftCard>
+                              <FinanceCategoryIcon
+                                categoryId={tx.categoryId}
+                                size={19}
+                                color={catHex}
+                              />
+                            </View>
+
+                            <View style={styles.flex}>
+                              <Text
+                                style={[styles.txTitle, { color: colors.ink }]}
+                                numberOfLines={1}
+                              >
+                                {tx.title}
+                              </Text>
+                              <Text
+                                style={[styles.txMeta, { color: colors.inkSoft }]}
+                                numberOfLines={1}
+                              >
+                                {meta?.label ?? tx.categoryId} • {getAccountLabel(tx.account)} •{' '}
+                                {formatDayLabel(tx.dayKey, todayDayKey)}
+                              </Text>
+                              {tx.note ? (
+                                <Text
+                                  style={[styles.txNote, { color: colors.inkMuted }]}
+                                  numberOfLines={1}
+                                >
+                                  {tx.note}
+                                </Text>
+                              ) : null}
+                            </View>
+
+                            <View style={styles.txRight}>
+                              <Text
+                                style={[
+                                  styles.txAmount,
+                                  { color: isIncome ? sageInk : blushInk },
+                                ]}
+                              >
+                                {isIncome ? '+' : '-'}
+                                {formatMoney(finance.currencySymbol, tx.amount)}
+                              </Text>
+                              <Pressable
+                                onPress={() => handleDeleteTx(tx)}
+                                hitSlop={8}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Delete ${tx.title}`}
+                                style={[
+                                  styles.expenseDeleteBtn,
+                                  { backgroundColor: colors.dangerSoft },
+                                ]}
+                              >
+                                <Trash2 size={13} color={dangerInk} strokeWidth={2.3} />
+                              </Pressable>
+                            </View>
+                          </SoftCard>
+                        </Pressable>
                       );
                     })}
                   </View>
                 )}
+              </View>
+            ) : null}
 
-                {/* Recorded Settlements (compact section) */}
-                {sortedSettlements.length > 0 ? (
-                  <View style={styles.settlementsWrap}>
-                    <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
-                      RECORDED SETTLEMENTS
+            {/* SUB-TAB 2: CATEGORIES */}
+            {financeTab === 'categories' ? (
+              <View style={styles.section}>
+                <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
+                  SPENDING BREAKDOWN • {formatShortMonthFromYM(activeMonth).toUpperCase()}
+                </Text>
+
+                {expenseBreakdownSpent.length === 0 ? (
+                  <SoftCard contentStyle={styles.subEmptyCard} lipHeight={4}>
+                    <PieChart size={28} color={colors.inkMuted} strokeWidth={2} />
+                    <Text style={[styles.subEmptyTitle, { color: colors.ink }]}>
+                      No expenses to chart yet
                     </Text>
-                    <View style={styles.settlementList}>
-                      {sortedSettlements.map((s) => {
-                        const fromName = memberById.get(s.fromId)?.name ?? 'Someone';
-                        const toName = memberById.get(s.toId)?.name ?? 'Someone';
-                        return (
+                    <Text style={[styles.subEmptyBody, { color: colors.inkMuted }]}>
+                      Add expenses in {formatShortMonthFromYM(activeMonth)} to see category shares.
+                    </Text>
+                  </SoftCard>
+                ) : (
+                  <SoftCard contentStyle={styles.breakdownCard} lipHeight={4}>
+                    {expenseBreakdownSpent.map((item, idx) => {
+                      const bTone =
+                        item.budgetPct !== null
+                          ? budgetColorForPct(item.budgetPct, colors, isNight)
+                          : null;
+                      return (
+                        <Pressable
+                          key={item.categoryId}
+                          onPress={() => openCategoryBudgetModal(item.categoryId)}
+                          style={[
+                            styles.catBreakdownRow,
+                            idx > 0 && {
+                              borderTopWidth: 1,
+                              borderTopColor: colors.border,
+                              paddingTop: 12,
+                            },
+                          ]}
+                        >
+                          <View style={styles.catBreakdownTop}>
+                            <View
+                              style={[
+                                styles.catMiniIcon,
+                                {
+                                  backgroundColor: `${item.colorHex}${isNight ? '30' : '22'}`,
+                                },
+                              ]}
+                            >
+                              <FinanceCategoryIcon
+                                categoryId={item.categoryId}
+                                size={15}
+                                color={item.colorHex}
+                              />
+                            </View>
+                            <View style={styles.flex}>
+                              <Text
+                                style={[styles.catBreakdownLabel, { color: colors.ink }]}
+                                numberOfLines={1}
+                              >
+                                {item.label}
+                              </Text>
+                            </View>
+                            <View style={styles.catBreakdownRight}>
+                              <Text style={[styles.catBreakdownAmt, { color: colors.ink }]}>
+                                {formatMoney(finance.currencySymbol, item.spent)}
+                              </Text>
+                              <Text style={[styles.catBreakdownPct, { color: colors.inkMuted }]}>
+                                {item.pctOfExpense}% of spend
+                              </Text>
+                            </View>
+                          </View>
+
+                          {/* Spend Share Bar */}
                           <View
-                            key={s.id}
                             style={[
-                              styles.settlementRow,
-                              {
-                                backgroundColor: colors.sageSoft,
-                                borderColor: colors.border,
-                              },
+                              styles.progressTrack,
+                              { backgroundColor: colors.creamMuted },
                             ]}
                           >
-                            <CheckCircle2 size={15} color={sageInk} strokeWidth={2.4} />
+                            <View
+                              style={[
+                                styles.progressFill,
+                                {
+                                  width: `${Math.min(100, Math.max(4, item.pctOfExpense))}%`,
+                                  backgroundColor: item.colorHex,
+                                },
+                              ]}
+                            />
+                          </View>
+
+                          {/* Optional Category Budget Indicator Bar */}
+                          {item.budget !== null && item.budgetPct !== null && bTone ? (
+                            <View style={{ gap: 4, marginTop: 2 }}>
+                              <View style={styles.labelRowBetween}>
+                                <Text style={[styles.tinyMeta, { color: bTone.ink }]}>
+                                  Budget: {formatMoney(finance.currencySymbol, item.spent)} /{' '}
+                                  {formatMoney(finance.currencySymbol, item.budget)} ({item.budgetPct}%)
+                                </Text>
+                                <Text style={[styles.tinyMeta, { color: colors.inkMuted }]}>
+                                  Tap to edit
+                                </Text>
+                              </View>
+                              <View
+                                style={[
+                                  styles.progressTrackThin,
+                                  { backgroundColor: colors.creamMuted },
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    styles.progressFill,
+                                    {
+                                      width: `${Math.min(100, Math.max(0, item.budgetPct))}%`,
+                                      backgroundColor: bTone.bar,
+                                    },
+                                  ]}
+                                />
+                              </View>
+                            </View>
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                  </SoftCard>
+                )}
+
+                {/* Top Income Sources */}
+                {incomeBreakdown.length > 0 ? (
+                  <>
+                    <Text
+                      style={[
+                        styles.miniSectionHeading,
+                        { color: colors.inkMuted, marginTop: 4 },
+                      ]}
+                    >
+                      INCOME SOURCES • {formatShortMonthFromYM(activeMonth).toUpperCase()}
+                    </Text>
+                    <SoftCard contentStyle={styles.breakdownCard} lipHeight={4}>
+                      {incomeBreakdown.map((item, idx) => (
+                        <View
+                          key={item.categoryId}
+                          style={[
+                            styles.catBreakdownRow,
+                            idx > 0 && {
+                              borderTopWidth: 1,
+                              borderTopColor: colors.border,
+                              paddingTop: 12,
+                            },
+                          ]}
+                        >
+                          <View style={styles.catBreakdownTop}>
+                            <View
+                              style={[
+                                styles.catMiniIcon,
+                                {
+                                  backgroundColor: `${item.colorHex}${isNight ? '30' : '22'}`,
+                                },
+                              ]}
+                            >
+                              <FinanceCategoryIcon
+                                categoryId={item.categoryId}
+                                size={15}
+                                color={item.colorHex}
+                              />
+                            </View>
                             <Text
-                              style={[styles.settlementText, { color: colors.ink }]}
+                              style={[styles.catBreakdownLabel, styles.flex, { color: colors.ink }]}
                               numberOfLines={1}
                             >
-                              {fromName} paid {toName}{' '}
-                              <Text style={{ fontFamily: fonts.black, color: sageInk }}>
-                                {formatMoney(activeTrip.currencySymbol, s.amount)}
-                              </Text>{' '}
-                              • Settled
+                              {item.label}
                             </Text>
-                            <Text style={[styles.settlementDate, { color: colors.inkMuted }]}>
-                              {formatDayLabel(s.dayKey, todayDayKey)}
-                            </Text>
+                            <View style={styles.catBreakdownRight}>
+                              <Text style={[styles.catBreakdownAmt, { color: sageInk }]}>
+                                +{formatMoney(finance.currencySymbol, item.amount)}
+                              </Text>
+                              <Text style={[styles.catBreakdownPct, { color: colors.inkMuted }]}>
+                                {item.pct}% of income
+                              </Text>
+                            </View>
                           </View>
-                        );
-                      })}
-                    </View>
-                  </View>
+                          <View
+                            style={[
+                              styles.progressTrack,
+                              { backgroundColor: colors.creamMuted },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.progressFill,
+                                {
+                                  width: `${Math.min(100, Math.max(4, item.pct))}%`,
+                                  backgroundColor: item.colorHex,
+                                },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                      ))}
+                    </SoftCard>
+                  </>
                 ) : null}
               </View>
             ) : null}
 
-            {/* SUB-TAB 2: BALANCES ("Who owes whom") */}
-            {subTab === 'balances' ? (
+            {/* SUB-TAB 3: BUDGETS */}
+            {financeTab === 'budgets' ? (
               <View style={styles.section}>
                 <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
-                  WHO OWES WHOM
+                  OVERALL MONTHLY BUDGET
                 </Text>
-
-                {report.transfers.length === 0 ? (
-                  <SoftCard
-                    tint={colors.sageSoft}
-                    borderColor={colors.sage}
-                    lipColor={colors.sageDark}
-                    contentStyle={styles.settledCard}
-                  >
+                <SoftCard contentStyle={styles.overallBudgetCard} lipHeight={4}>
+                  <View style={styles.inlineInputRow}>
                     <View
                       style={[
-                        styles.settledIconCircle,
-                        { backgroundColor: colors.creamCard },
+                        styles.prefixBadge,
+                        { backgroundColor: colors.creamMuted, borderColor: colors.borderStrong },
                       ]}
                     >
-                      <CheckCircle2 size={32} color={sageInk} strokeWidth={2.4} />
+                      <Text style={[styles.prefixBadgeText, { color: colors.ink }]}>
+                        {finance.currencySymbol}
+                      </Text>
                     </View>
-                    <Text style={[styles.settledTitle, { color: colors.ink }]}>
-                      All settled up!
-                    </Text>
-                    <Text style={[styles.settledBody, { color: colors.inkSoft }]}>
-                      Everyone is square on {activeTrip.name}. Zero transfers needed.
-                    </Text>
-                  </SoftCard>
-                ) : (
-                  <View style={styles.listGap}>
-                    {report.transfers.map((tr) => (
-                      <SoftCard
-                        key={`${tr.fromId}-${tr.toId}`}
-                        contentStyle={styles.transferCard}
-                        lipHeight={4}
-                      >
-                        <View style={styles.transferTop}>
-                          <View style={[styles.transferPill, { backgroundColor: colors.blushSoft }]}>
-                            <Text style={[styles.transferName, { color: blushInk }]} numberOfLines={1}>
-                              {tr.fromName}
-                            </Text>
-                          </View>
-                          <View style={styles.transferArrowWrap}>
-                            <Text style={[styles.owesLabel, { color: colors.inkMuted }]}>
-                              owes
-                            </Text>
-                            <ArrowRight size={14} color={colors.inkMuted} strokeWidth={2.5} />
-                          </View>
-                          <View style={[styles.transferPill, { backgroundColor: colors.sageSoft }]}>
-                            <Text style={[styles.transferName, { color: sageInk }]} numberOfLines={1}>
-                              {tr.toName}
-                            </Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.transferBottom}>
-                          <Text style={[styles.transferAmount, { color: colors.ink }]}>
-                            {formatMoney(activeTrip.currencySymbol, tr.amount)}
-                          </Text>
-                          <TactileButton
-                            label="Settle Up"
-                            variant="sage"
-                            size="sm"
-                            icon={<Check size={14} color={colors.inkInverse} strokeWidth={2.8} />}
-                            onPress={() =>
-                              handleSettleUp(
-                                tr.fromId,
-                                tr.fromName,
-                                tr.toId,
-                                tr.toName,
-                                tr.amount,
-                              )
-                            }
-                          />
-                        </View>
-                      </SoftCard>
-                    ))}
-                  </View>
-                )}
-
-                {/* Member Breakdown Card */}
-                <Text
-                  style={[
-                    styles.miniSectionHeading,
-                    { color: colors.inkMuted, marginTop: 6 },
-                  ]}
-                >
-                  MEMBER BREAKDOWN
-                </Text>
-                <SoftCard contentStyle={styles.breakdownCard} lipHeight={4}>
-                  {report.memberSummaries.map((m, idx) => {
-                    const isPositive = m.net > 0.009;
-                    const isNegative = m.net < -0.009;
-                    const netColor = isPositive
-                      ? sageInk
-                      : isNegative
-                        ? blushInk
-                        : colors.inkMuted;
-                    const netLabel = isPositive
-                      ? `+${formatMoney(activeTrip.currencySymbol, m.net)}`
-                      : isNegative
-                        ? `-${formatMoney(activeTrip.currencySymbol, m.net)}`
-                        : 'Settled';
-
-                    return (
-                      <View
-                        key={m.memberId}
-                        style={[
-                          styles.breakdownRow,
-                          idx > 0 && {
-                            borderTopWidth: 1,
-                            borderTopColor: colors.border,
-                            paddingTop: 12,
-                          },
-                        ]}
-                      >
-                        <View style={[styles.avatarCircleLg, { backgroundColor: m.colorHex }]}>
-                          <Text style={styles.avatarInitialsLg}>{getInitials(m.name)}</Text>
-                        </View>
-                        <View style={styles.flex}>
-                          <View style={styles.nameBadgeRow}>
-                            <Text style={[styles.breakdownName, { color: colors.ink }]} numberOfLines={1}>
-                              {m.name}
-                            </Text>
-                            {m.isMe ? (
-                              <View style={[styles.youBadge, { backgroundColor: colors.peachSoft }]}>
-                                <Text style={[styles.youBadgeText, { color: peachInk }]}>You</Text>
-                              </View>
-                            ) : null}
-                          </View>
-                          <Text style={[styles.breakdownMeta, { color: colors.inkMuted }]}>
-                            Paid {formatMoney(activeTrip.currencySymbol, m.paid)} • Share{' '}
-                            {formatMoney(activeTrip.currencySymbol, m.share)}
-                          </Text>
-                        </View>
-                        <Text style={[styles.breakdownNet, { color: netColor }]}>
-                          {netLabel}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </SoftCard>
-
-                <TactileButton
-                  label="Share Summary"
-                  variant="sky"
-                  size="md"
-                  fullWidth
-                  icon={<Share2 size={17} color={colors.inkInverse} strokeWidth={2.4} />}
-                  onPress={handleShareTrip}
-                />
-              </View>
-            ) : null}
-
-            {/* SUB-TAB 3: MEMBERS */}
-            {subTab === 'members' ? (
-              <View style={styles.section}>
-                <SoftCard contentStyle={styles.addMemberCard} lipHeight={4}>
-                  <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
-                    ADD A FRIEND
-                  </Text>
-                  <View style={styles.inlineInputRow}>
                     <TextInput
-                      ref={memberInputRef}
-                      value={newMemberName}
-                      onChangeText={(txt) => {
-                        setNewMemberName(txt);
-                        if (memberError) setMemberError(null);
-                      }}
-                      placeholder="Friend name..."
+                      ref={budgetInputRef}
+                      value={inlineBudgetInput}
+                      onChangeText={(txt) => setInlineBudgetInput(sanitizeAmountInput(txt))}
+                      placeholder="e.g. 25000"
                       placeholderTextColor={colors.inkMuted}
-                      returnKeyType="done"
-                      onSubmitEditing={handleAddMember}
+                      keyboardType="decimal-pad"
                       style={[
                         styles.input,
                         styles.flex,
@@ -1361,100 +2298,1876 @@ export default function SplitExpensesScreen() {
                       ]}
                     />
                     <TactileButton
-                      label="Add"
-                      variant="peach"
+                      label="Save"
                       size="sm"
-                      icon={<Plus size={15} color={colors.inkInverse} strokeWidth={2.8} />}
-                      onPress={handleAddMember}
+                      variant="sage"
+                      onPress={handleSaveInlineOverallBudget}
                     />
                   </View>
-                  {memberError ? (
-                    <View
-                      style={[
-                        styles.inlineError,
-                        { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
-                      ]}
-                    >
-                      <AlertCircle size={14} color={dangerInk} strokeWidth={2.4} />
-                      <Text style={[styles.inlineErrorText, { color: dangerInk }]}>
-                        {memberError}
-                      </Text>
+
+                  {financeSummary.budgetStatus && overallBudgetTone ? (
+                    <View style={styles.budgetStatusInner}>
+                      <View
+                        style={[
+                          styles.progressTrack,
+                          { backgroundColor: colors.creamMuted },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.progressFill,
+                            {
+                              width: `${Math.min(100, Math.max(0, financeSummary.budgetStatus.pct))}%`,
+                              backgroundColor: overallBudgetTone.bar,
+                            },
+                          ]}
+                        />
+                      </View>
+                      <View style={styles.labelRowBetween}>
+                        <Text style={[styles.tinyMeta, { color: overallBudgetTone.ink }]}>
+                          {formatMoney(finance.currencySymbol, financeSummary.budgetStatus.spent)}{' '}
+                          spent ({financeSummary.budgetStatus.pct}%) •{' '}
+                          {financeSummary.budgetStatus.isOver
+                            ? `Over by ${formatMoney(
+                                finance.currencySymbol,
+                                financeSummary.budgetStatus.spent -
+                                  financeSummary.budgetStatus.budget,
+                              )}`
+                            : `${formatMoney(
+                                finance.currencySymbol,
+                                financeSummary.budgetStatus.remaining,
+                              )} left`}
+                        </Text>
+                        <Pressable
+                          onPress={() => {
+                            haptics.tap();
+                            setMonthlyBudget(null);
+                            showToast('success', 'Monthly budget cleared');
+                          }}
+                          hitSlop={8}
+                        >
+                          <Text style={[styles.shortcutText, { color: dangerInk }]}>Clear</Text>
+                        </Pressable>
+                      </View>
                     </View>
-                  ) : null}
+                  ) : (
+                    <Text style={[styles.hintText, { color: colors.inkMuted }]}>
+                      Set an overall spending cap to track your monthly progress bar.
+                    </Text>
+                  )}
                 </SoftCard>
 
-                <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
-                  TRIP MEMBERS ({activeTrip.members.length})
+                <Text
+                  style={[styles.miniSectionHeading, { color: colors.inkMuted, marginTop: 4 }]}
+                >
+                  CATEGORY BUDGETS (TAP TO SET)
                 </Text>
 
                 <View style={styles.listGap}>
-                  {report.memberSummaries.map((m) => {
-                    const isPositive = m.net > 0.009;
-                    const isNegative = m.net < -0.009;
-                    const netColor = isPositive
-                      ? sageInk
-                      : isNegative
-                        ? blushInk
-                        : colors.inkMuted;
-                    const netLabel = isPositive
-                      ? `+${formatMoney(activeTrip.currencySymbol, m.net)}`
-                      : isNegative
-                        ? `-${formatMoney(activeTrip.currencySymbol, m.net)}`
-                        : 'Settled';
+                  {EXPENSE_CATEGORIES.map((cat) => {
+                    const spent = spentByExpenseCategory.get(cat.id) ?? 0;
+                    const budget = finance.categoryBudgets[cat.id] ?? null;
+                    const pct = budget && budget > 0 ? Math.round((spent / budget) * 100) : null;
+                    const bTone =
+                      pct !== null ? budgetColorForPct(pct, colors, isNight) : null;
 
                     return (
-                      <SoftCard
-                        key={m.memberId}
-                        contentStyle={styles.memberCard}
-                        lipHeight={4}
+                      <Pressable
+                        key={cat.id}
+                        onPress={() => openCategoryBudgetModal(cat.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Set budget for ${cat.label}`}
                       >
-                        <View style={[styles.avatarCircleLg, { backgroundColor: m.colorHex }]}>
-                          <Text style={styles.avatarInitialsLg}>{getInitials(m.name)}</Text>
-                        </View>
-                        <View style={styles.flex}>
-                          <View style={styles.nameBadgeRow}>
-                            <Text style={[styles.memberName, { color: colors.ink }]} numberOfLines={1}>
-                              {m.name}
-                            </Text>
-                            {m.isMe ? (
-                              <View style={[styles.youBadge, { backgroundColor: colors.peachSoft }]}>
-                                <Text style={[styles.youBadgeText, { color: peachInk }]}>You</Text>
+                        <SoftCard contentStyle={styles.catBudgetCard} lipHeight={3}>
+                          <View style={styles.catBreakdownTop}>
+                            <View
+                              style={[
+                                styles.catMiniIcon,
+                                {
+                                  backgroundColor: `${cat.colorHex}${isNight ? '30' : '22'}`,
+                                },
+                              ]}
+                            >
+                              <FinanceCategoryIcon
+                                categoryId={cat.id}
+                                size={16}
+                                color={cat.colorHex}
+                              />
+                            </View>
+                            <View style={styles.flex}>
+                              <Text style={[styles.catBudgetLabel, { color: colors.ink }]}>
+                                {cat.label}
+                              </Text>
+                              <Text style={[styles.tinyMeta, { color: colors.inkMuted }]}>
+                                Spent {formatMoney(finance.currencySymbol, spent)}
+                                {budget
+                                  ? ` of ${formatMoney(finance.currencySymbol, budget)}`
+                                  : ' • No limit'}
+                              </Text>
+                            </View>
+
+                            {bTone && pct !== null ? (
+                              <View
+                                style={[
+                                  styles.pctPill,
+                                  {
+                                    backgroundColor:
+                                      bTone.softKey === 'danger'
+                                        ? colors.dangerSoft
+                                        : bTone.softKey === 'honey'
+                                          ? colors.honeySoft
+                                          : colors.sageSoft,
+                                  },
+                                ]}
+                              >
+                                <Text style={[styles.pctPillText, { color: bTone.ink }]}>
+                                  {pct}%
+                                </Text>
                               </View>
-                            ) : null}
+                            ) : (
+                              <View
+                                style={[
+                                  styles.editChip,
+                                  { backgroundColor: colors.creamMuted },
+                                ]}
+                              >
+                                <Pencil size={12} color={colors.inkSoft} strokeWidth={2.4} />
+                                <Text style={[styles.editChipText, { color: colors.inkSoft }]}>
+                                  Set
+                                </Text>
+                              </View>
+                            )}
                           </View>
-                          <Text style={[styles.breakdownMeta, { color: colors.inkMuted }]}>
-                            Paid {formatMoney(activeTrip.currencySymbol, m.paid)} • Share{' '}
-                            {formatMoney(activeTrip.currencySymbol, m.share)}
-                          </Text>
-                          <Text style={[styles.memberNetSmall, { color: netColor }]}>
-                            Net: {netLabel}
-                          </Text>
-                        </View>
-                        {!m.isMe ? (
-                          <Pressable
-                            onPress={() => handleRemoveMember(m.memberId, m.name)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Remove ${m.name}`}
-                            style={[
-                              styles.removeMemberBtn,
-                              {
-                                backgroundColor: colors.dangerSoft,
-                                borderColor: colors.border,
-                              },
-                            ]}
-                          >
-                            <Trash2 size={15} color={dangerInk} strokeWidth={2.3} />
-                          </Pressable>
-                        ) : null}
-                      </SoftCard>
+
+                          {bTone && pct !== null ? (
+                            <View
+                              style={[
+                                styles.progressTrack,
+                                { backgroundColor: colors.creamMuted },
+                              ]}
+                            >
+                              <View
+                                style={[
+                                  styles.progressFill,
+                                  {
+                                    width: `${Math.min(100, Math.max(0, pct))}%`,
+                                    backgroundColor: bTone.bar,
+                                  },
+                                ]}
+                              />
+                            </View>
+                          ) : null}
+                        </SoftCard>
+                      </Pressable>
                     );
                   })}
                 </View>
               </View>
             ) : null}
+
+            {/* SUB-TAB 4: RECURRING BILLS */}
+            {financeTab === 'bills' ? (
+              <View style={styles.section}>
+                <TactileButton
+                  label="Add Recurring Bill"
+                  variant="peach"
+                  size="md"
+                  fullWidth
+                  icon={<Plus size={17} color={colors.inkInverse} strokeWidth={2.8} />}
+                  onPress={openAddBillModal}
+                />
+
+                {finance.recurringBills.length === 0 ? (
+                  <SoftCard contentStyle={styles.subEmptyCard} lipHeight={4}>
+                    <Repeat size={28} color={colors.inkMuted} strokeWidth={2} />
+                    <Text style={[styles.subEmptyTitle, { color: colors.ink }]}>
+                      No recurring bills saved
+                    </Text>
+                    <Text style={[styles.subEmptyBody, { color: colors.inkMuted }]}>
+                      Save rent, Wi-Fi, mobile plans, or subscriptions to log them in one tap each month.
+                    </Text>
+                  </SoftCard>
+                ) : (
+                  <View style={styles.listGap}>
+                    {finance.recurringBills.map((bill) => {
+                      const meta = FINANCE_CATEGORY_MAP[bill.categoryId];
+                      const catHex = meta?.colorHex ?? colors.peach;
+                      const isLogged = bill.lastLoggedMonth === activeMonth;
+                      const isIncome = bill.type === 'income';
+                      return (
+                        <SoftCard key={bill.id} contentStyle={styles.billCard} lipHeight={3}>
+                          <View style={styles.catBreakdownTop}>
+                            <View
+                              style={[
+                                styles.txIconBadge,
+                                {
+                                  backgroundColor: `${catHex}${isNight ? '30' : '22'}`,
+                                  borderColor: `${catHex}55`,
+                                },
+                              ]}
+                            >
+                              <FinanceCategoryIcon
+                                categoryId={bill.categoryId}
+                                size={18}
+                                color={catHex}
+                              />
+                            </View>
+
+                            <View style={styles.flex}>
+                              <Text
+                                style={[styles.txTitle, { color: colors.ink }]}
+                                numberOfLines={1}
+                              >
+                                {bill.title}
+                              </Text>
+                              <Text
+                                style={[styles.txMeta, { color: colors.inkSoft }]}
+                                numberOfLines={1}
+                              >
+                                Due day {bill.dueDayOfMonth} • {meta?.label ?? bill.categoryId} •{' '}
+                                {getAccountLabel(bill.account)}
+                              </Text>
+                            </View>
+
+                            <Text
+                              style={[
+                                styles.txAmount,
+                                { color: isIncome ? sageInk : blushInk },
+                              ]}
+                            >
+                              {isIncome ? '+' : '-'}
+                              {formatMoney(finance.currencySymbol, bill.amount)}
+                            </Text>
+                          </View>
+
+                          <View style={styles.billActionsRow}>
+                            {isLogged ? (
+                              <View
+                                style={[
+                                  styles.loggedPill,
+                                  {
+                                    backgroundColor: colors.sageSoft,
+                                    borderColor: colors.sage,
+                                  },
+                                ]}
+                              >
+                                <Check size={13} color={sageInk} strokeWidth={2.8} />
+                                <Text style={[styles.loggedPillText, { color: sageInk }]}>
+                                  Logged
+                                </Text>
+                              </View>
+                            ) : (
+                              <TactileButton
+                                label={`Log for ${formatShortMonthFromYM(activeMonth)}`}
+                                variant="sage"
+                                size="sm"
+                                onPress={() => handleLogBill(bill)}
+                              />
+                            )}
+                            <View style={styles.flex} />
+                            <Pressable
+                              onPress={() => handleDeleteBill(bill)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Delete ${bill.title}`}
+                              style={[
+                                styles.removeMemberBtn,
+                                {
+                                  backgroundColor: colors.dangerSoft,
+                                  borderColor: colors.border,
+                                },
+                              ]}
+                            >
+                              <Trash2 size={15} color={dangerInk} strokeWidth={2.3} />
+                            </Pressable>
+                          </View>
+                        </SoftCard>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            ) : null}
+          </>
+        ) : (
+          /* ================================================================= */
+          /* MODE 2: SPLIT WITH FRIENDS & TRIPS (100% preserved!)              */
+          /* ================================================================= */
+          <>
+            {!activeTrip || !report ? (
+              <View style={styles.emptyWrap}>
+                <SoftCard contentStyle={styles.emptyCard} lipHeight={5}>
+                  <View
+                    style={[
+                      styles.emptyIconCircle,
+                      {
+                        backgroundColor: colors.peachSoft,
+                        borderColor: colors.peach,
+                      },
+                    ]}
+                  >
+                    <Users size={40} color={peachInk} strokeWidth={2} />
+                  </View>
+                  <Text style={[styles.emptyTitle, { color: colors.ink }]}>
+                    No trips yet
+                  </Text>
+                  <Text style={[styles.emptyBody, { color: colors.inkSoft }]}>
+                    Track trip costs, meals, stays &amp; settle up with zero confusion.
+                  </Text>
+                  <TactileButton
+                    label="Create First Trip"
+                    variant="peach"
+                    size="lg"
+                    fullWidth
+                    icon={<Sparkles size={18} color={colors.inkInverse} strokeWidth={2.3} />}
+                    onPress={openCreateTripModal}
+                  />
+                </SoftCard>
+              </View>
+            ) : (
+              <>
+                {/* Trip Selector Pills + Quick Share / Delete */}
+                <View style={styles.selectorRow}>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.tripPillsContent}
+                    style={styles.flex}
+                  >
+                    {trips.map((t) => {
+                      const selected = t.id === activeTrip.id;
+                      return (
+                        <Pressable
+                          key={t.id}
+                          onPress={() => {
+                            haptics.select();
+                            setSelectedTripId(t.id);
+                          }}
+                          style={[
+                            styles.tripPill,
+                            {
+                              backgroundColor: selected ? colors.peach : colors.creamCard,
+                              borderColor: selected ? colors.peachDark : colors.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.tripPillText,
+                              { color: selected ? colors.inkInverse : colors.inkSoft },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {t.name}
+                          </Text>
+                          <View
+                            style={[
+                              styles.tripPillCurr,
+                              {
+                                backgroundColor: selected
+                                  ? 'rgba(255,255,255,0.24)'
+                                  : colors.creamMuted,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.tripPillCurrText,
+                                { color: selected ? colors.inkInverse : colors.inkMuted },
+                              ]}
+                            >
+                              {t.currencySymbol}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+
+                  <View style={styles.selectorActions}>
+                    <Pressable
+                      onPress={handleShareTrip}
+                      accessibilityRole="button"
+                      accessibilityLabel="Share trip summary"
+                      style={[
+                        styles.iconActionBtn,
+                        {
+                          backgroundColor: colors.skySoft,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Share2 size={16} color={skyInk} strokeWidth={2.3} />
+                    </Pressable>
+                    <Pressable
+                      onPress={handleDeleteTrip}
+                      accessibilityRole="button"
+                      accessibilityLabel="Delete trip"
+                      style={[
+                        styles.iconActionBtn,
+                        {
+                          backgroundColor: colors.dangerSoft,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Trash2 size={16} color={dangerInk} strokeWidth={2.3} />
+                    </Pressable>
+                  </View>
+                </View>
+
+                {/* Active Trip Overview Card */}
+                <SoftCard
+                  tint={colors.peachTint}
+                  borderColor={colors.peach}
+                  lipColor={colors.peachDark}
+                  lipHeight={5}
+                  contentStyle={styles.overviewCard}
+                >
+                  <View style={styles.overviewHeader}>
+                    <View style={styles.flex}>
+                      <Text
+                        style={[styles.overviewTitle, { color: colors.ink }]}
+                        numberOfLines={2}
+                      >
+                        {activeTrip.name}
+                      </Text>
+                      <Text style={[styles.overviewMeta, { color: colors.inkSoft }]}>
+                        {activeTrip.members.length}{' '}
+                        {activeTrip.members.length === 1 ? 'member' : 'members'} •{' '}
+                        {activeTrip.expenses.length}{' '}
+                        {activeTrip.expenses.length === 1 ? 'expense' : 'expenses'}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.currencyBadge,
+                        {
+                          backgroundColor: colors.creamCard,
+                          borderColor: colors.borderStrong,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.currencyBadgeText, { color: peachInk }]}>
+                        {activeTrip.currencySymbol}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.statsRow}>
+                    <View
+                      style={[
+                        styles.statBox,
+                        {
+                          backgroundColor: colors.creamCard,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.statLabel, { color: colors.inkMuted }]}>
+                        TOTAL SPENT
+                      </Text>
+                      <Text
+                        style={[styles.statValue, { color: colors.ink }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {formatMoney(activeTrip.currencySymbol, report.totalSpent)}
+                      </Text>
+                    </View>
+
+                    {myNetMeta ? (
+                      <View
+                        style={[
+                          styles.statBox,
+                          {
+                            backgroundColor: myNetMeta.bg,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.statLabel, { color: myNetMeta.color }]}>
+                          {myNetMeta.label.toUpperCase()}
+                        </Text>
+                        <Text
+                          style={[styles.statValue, { color: myNetMeta.color }]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {myNetMeta.value}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.avatarsRow}
+                  >
+                    {activeTrip.members.map((m) => (
+                      <View
+                        key={m.id}
+                        style={[
+                          styles.avatarChip,
+                          {
+                            backgroundColor: colors.creamCard,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <View style={[styles.avatarCircle, { backgroundColor: m.colorHex }]}>
+                          <Text style={styles.avatarInitials}>{getInitials(m.name)}</Text>
+                        </View>
+                        <Text style={[styles.avatarName, { color: colors.ink }]} numberOfLines={1}>
+                          {m.name}
+                        </Text>
+                      </View>
+                    ))}
+                    <Pressable
+                      onPress={handleQuickAddFriend}
+                      style={[
+                        styles.addFriendChip,
+                        {
+                          backgroundColor: colors.creamCard,
+                          borderColor: colors.peach,
+                        },
+                      ]}
+                    >
+                      <UserPlus size={14} color={peachInk} strokeWidth={2.5} />
+                      <Text style={[styles.addFriendChipText, { color: peachInk }]}>
+                        + Friend
+                      </Text>
+                    </Pressable>
+                  </ScrollView>
+                </SoftCard>
+
+                {/* 3-Way Segmented Pill Switcher */}
+                <View
+                  style={[
+                    styles.segmentBar,
+                    {
+                      backgroundColor: colors.creamMuted,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  {(
+                    [
+                      { id: 'expenses', label: 'Expenses', count: activeTrip.expenses.length },
+                      { id: 'balances', label: 'Balances', count: report.transfers.length },
+                      { id: 'members', label: 'Members', count: activeTrip.members.length },
+                    ] as const
+                  ).map((tab) => {
+                    const active = subTab === tab.id;
+                    return (
+                      <Pressable
+                        key={tab.id}
+                        onPress={() => {
+                          haptics.select();
+                          setSubTab(tab.id);
+                        }}
+                        style={[
+                          styles.segmentItem,
+                          active && {
+                            backgroundColor: colors.creamCard,
+                            borderColor: colors.borderStrong,
+                            borderWidth: 1.5,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentLabel,
+                            { color: active ? colors.ink : colors.inkMuted },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {tab.label}
+                        </Text>
+                        {tab.count > 0 ? (
+                          <View
+                            style={[
+                              styles.segmentCount,
+                              {
+                                backgroundColor: active ? colors.peachSoft : colors.creamDeep,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.segmentCountText,
+                                { color: active ? peachInk : colors.inkMuted },
+                              ]}
+                            >
+                              {tab.count}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {/* SPLIT SUB-TAB 1: EXPENSES */}
+                {subTab === 'expenses' ? (
+                  <View style={styles.section}>
+                    <TactileButton
+                      label="Add Expense"
+                      variant="peach"
+                      size="md"
+                      fullWidth
+                      icon={<Plus size={18} color={colors.inkInverse} strokeWidth={2.8} />}
+                      onPress={openAddExpenseModal}
+                    />
+
+                    {sortedExpenses.length === 0 ? (
+                      <SoftCard contentStyle={styles.subEmptyCard} lipHeight={4}>
+                        <Receipt size={30} color={colors.inkMuted} strokeWidth={2} />
+                        <Text style={[styles.subEmptyTitle, { color: colors.ink }]}>
+                          No expenses recorded yet
+                        </Text>
+                        <Text style={[styles.subEmptyBody, { color: colors.inkMuted }]}>
+                          Tap &quot;Add Expense&quot; to log dinner, cab rides, stays or tickets.
+                        </Text>
+                      </SoftCard>
+                    ) : (
+                      <View style={styles.listGap}>
+                        {sortedExpenses.map((exp) => {
+                          const cat = categoryPalette[exp.category] ?? categoryPalette.other;
+                          const payer = memberById.get(exp.paidById)?.name ?? 'Unknown';
+                          const splitCount = exp.participantIds.length;
+                          const splitLabel = exp.splitMode === 'exact' ? 'exact' : 'equal';
+                          return (
+                            <SoftCard
+                              key={exp.id}
+                              contentStyle={styles.expenseCard}
+                              lipHeight={4}
+                            >
+                              <View
+                                style={[
+                                  styles.expenseIcon,
+                                  {
+                                    backgroundColor: cat.bg,
+                                    borderColor: colors.border,
+                                  },
+                                ]}
+                              >
+                                <CategoryIcon category={exp.category} size={20} color={cat.fg} />
+                              </View>
+
+                              <View style={styles.flex}>
+                                <Text
+                                  style={[styles.expenseTitle, { color: colors.ink }]}
+                                  numberOfLines={1}
+                                >
+                                  {exp.title}
+                                </Text>
+                                <Text
+                                  style={[styles.expenseMeta, { color: colors.inkSoft }]}
+                                  numberOfLines={1}
+                                >
+                                  Paid by {payer} • Split {splitCount}{' '}
+                                  {splitCount === 1 ? 'way' : 'ways'} ({splitLabel})
+                                </Text>
+                                <Text style={[styles.expenseDate, { color: colors.inkMuted }]}>
+                                  {formatDayLabel(exp.dayKey, todayDayKey)}
+                                  {exp.note ? ` • ${exp.note}` : ''}
+                                </Text>
+                              </View>
+
+                              <View style={styles.expenseRight}>
+                                <Text style={[styles.expenseAmount, { color: colors.ink }]}>
+                                  {formatMoney(activeTrip.currencySymbol, exp.amount)}
+                                </Text>
+                                <Pressable
+                                  onPress={() => handleDeleteExpense(exp.id, exp.title)}
+                                  hitSlop={8}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Delete ${exp.title}`}
+                                  style={[
+                                    styles.expenseDeleteBtn,
+                                    { backgroundColor: colors.dangerSoft },
+                                  ]}
+                                >
+                                  <Trash2 size={13} color={dangerInk} strokeWidth={2.3} />
+                                </Pressable>
+                              </View>
+                            </SoftCard>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    {sortedSettlements.length > 0 ? (
+                      <View style={styles.settlementsWrap}>
+                        <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
+                          RECORDED SETTLEMENTS
+                        </Text>
+                        <View style={styles.settlementList}>
+                          {sortedSettlements.map((s) => {
+                            const fromName = memberById.get(s.fromId)?.name ?? 'Someone';
+                            const toName = memberById.get(s.toId)?.name ?? 'Someone';
+                            return (
+                              <View
+                                key={s.id}
+                                style={[
+                                  styles.settlementRow,
+                                  {
+                                    backgroundColor: colors.sageSoft,
+                                    borderColor: colors.border,
+                                  },
+                                ]}
+                              >
+                                <CheckCircle2 size={15} color={sageInk} strokeWidth={2.4} />
+                                <Text
+                                  style={[styles.settlementText, { color: colors.ink }]}
+                                  numberOfLines={1}
+                                >
+                                  {fromName} paid {toName}{' '}
+                                  <Text style={{ fontFamily: fonts.black, color: sageInk }}>
+                                    {formatMoney(activeTrip.currencySymbol, s.amount)}
+                                  </Text>{' '}
+                                  • Settled
+                                </Text>
+                                <Text style={[styles.settlementDate, { color: colors.inkMuted }]}>
+                                  {formatDayLabel(s.dayKey, todayDayKey)}
+                                </Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                {/* SPLIT SUB-TAB 2: BALANCES */}
+                {subTab === 'balances' ? (
+                  <View style={styles.section}>
+                    <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
+                      WHO OWES WHOM
+                    </Text>
+
+                    {report.transfers.length === 0 ? (
+                      <SoftCard
+                        tint={colors.sageSoft}
+                        borderColor={colors.sage}
+                        lipColor={colors.sageDark}
+                        contentStyle={styles.settledCard}
+                      >
+                        <View
+                          style={[
+                            styles.settledIconCircle,
+                            { backgroundColor: colors.creamCard },
+                          ]}
+                        >
+                          <CheckCircle2 size={32} color={sageInk} strokeWidth={2.4} />
+                        </View>
+                        <Text style={[styles.settledTitle, { color: colors.ink }]}>
+                          All settled up!
+                        </Text>
+                        <Text style={[styles.settledBody, { color: colors.inkSoft }]}>
+                          Everyone is square on {activeTrip.name}. Zero transfers needed.
+                        </Text>
+                      </SoftCard>
+                    ) : (
+                      <View style={styles.listGap}>
+                        {report.transfers.map((tr) => (
+                          <SoftCard
+                            key={`${tr.fromId}-${tr.toId}`}
+                            contentStyle={styles.transferCard}
+                            lipHeight={4}
+                          >
+                            <View style={styles.transferTop}>
+                              <View
+                                style={[
+                                  styles.transferPill,
+                                  { backgroundColor: colors.blushSoft },
+                                ]}
+                              >
+                                <Text
+                                  style={[styles.transferName, { color: blushInk }]}
+                                  numberOfLines={1}
+                                >
+                                  {tr.fromName}
+                                </Text>
+                              </View>
+                              <View style={styles.transferArrowWrap}>
+                                <Text style={[styles.owesLabel, { color: colors.inkMuted }]}>
+                                  owes
+                                </Text>
+                                <ArrowRight size={14} color={colors.inkMuted} strokeWidth={2.5} />
+                              </View>
+                              <View
+                                style={[
+                                  styles.transferPill,
+                                  { backgroundColor: colors.sageSoft },
+                                ]}
+                              >
+                                <Text
+                                  style={[styles.transferName, { color: sageInk }]}
+                                  numberOfLines={1}
+                                >
+                                  {tr.toName}
+                                </Text>
+                              </View>
+                            </View>
+
+                            <View style={styles.transferBottom}>
+                              <Text style={[styles.transferAmount, { color: colors.ink }]}>
+                                {formatMoney(activeTrip.currencySymbol, tr.amount)}
+                              </Text>
+                              <TactileButton
+                                label="Settle Up"
+                                variant="sage"
+                                size="sm"
+                                icon={<Check size={14} color={colors.inkInverse} strokeWidth={2.8} />}
+                                onPress={() =>
+                                  handleSettleUp(
+                                    tr.fromId,
+                                    tr.fromName,
+                                    tr.toId,
+                                    tr.toName,
+                                    tr.amount,
+                                  )
+                                }
+                              />
+                            </View>
+                          </SoftCard>
+                        ))}
+                      </View>
+                    )}
+
+                    <Text
+                      style={[
+                        styles.miniSectionHeading,
+                        { color: colors.inkMuted, marginTop: 6 },
+                      ]}
+                    >
+                      MEMBER BREAKDOWN
+                    </Text>
+                    <SoftCard contentStyle={styles.breakdownCard} lipHeight={4}>
+                      {report.memberSummaries.map((m, idx) => {
+                        const isPositive = m.net > 0.009;
+                        const isNegative = m.net < -0.009;
+                        const netColor = isPositive
+                          ? sageInk
+                          : isNegative
+                            ? blushInk
+                            : colors.inkMuted;
+                        const netLabel = isPositive
+                          ? `+${formatMoney(activeTrip.currencySymbol, m.net)}`
+                          : isNegative
+                            ? `-${formatMoney(activeTrip.currencySymbol, m.net)}`
+                            : 'Settled';
+
+                        return (
+                          <View
+                            key={m.memberId}
+                            style={[
+                              styles.breakdownRow,
+                              idx > 0 && {
+                                borderTopWidth: 1,
+                                borderTopColor: colors.border,
+                                paddingTop: 12,
+                              },
+                            ]}
+                          >
+                            <View style={[styles.avatarCircleLg, { backgroundColor: m.colorHex }]}>
+                              <Text style={styles.avatarInitialsLg}>{getInitials(m.name)}</Text>
+                            </View>
+                            <View style={styles.flex}>
+                              <View style={styles.nameBadgeRow}>
+                                <Text
+                                  style={[styles.breakdownName, { color: colors.ink }]}
+                                  numberOfLines={1}
+                                >
+                                  {m.name}
+                                </Text>
+                                {m.isMe ? (
+                                  <View
+                                    style={[
+                                      styles.youBadge,
+                                      { backgroundColor: colors.peachSoft },
+                                    ]}
+                                  >
+                                    <Text style={[styles.youBadgeText, { color: peachInk }]}>
+                                      You
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                              <Text style={[styles.breakdownMeta, { color: colors.inkMuted }]}>
+                                Paid {formatMoney(activeTrip.currencySymbol, m.paid)} • Share{' '}
+                                {formatMoney(activeTrip.currencySymbol, m.share)}
+                              </Text>
+                            </View>
+                            <Text style={[styles.breakdownNet, { color: netColor }]}>
+                              {netLabel}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </SoftCard>
+
+                    <TactileButton
+                      label="Share Summary"
+                      variant="sky"
+                      size="md"
+                      fullWidth
+                      icon={<Share2 size={17} color={colors.inkInverse} strokeWidth={2.4} />}
+                      onPress={handleShareTrip}
+                    />
+                  </View>
+                ) : null}
+
+                {/* SPLIT SUB-TAB 3: MEMBERS */}
+                {subTab === 'members' ? (
+                  <View style={styles.section}>
+                    <SoftCard contentStyle={styles.addMemberCard} lipHeight={4}>
+                      <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
+                        ADD A FRIEND
+                      </Text>
+                      <View style={styles.inlineInputRow}>
+                        <TextInput
+                          ref={memberInputRef}
+                          value={newMemberName}
+                          onChangeText={(txt) => {
+                            setNewMemberName(txt);
+                            if (memberError) setMemberError(null);
+                          }}
+                          placeholder="Friend name..."
+                          placeholderTextColor={colors.inkMuted}
+                          returnKeyType="done"
+                          onSubmitEditing={handleAddMember}
+                          style={[
+                            styles.input,
+                            styles.flex,
+                            {
+                              backgroundColor: colors.cream,
+                              borderColor: colors.borderStrong,
+                              color: colors.ink,
+                            },
+                          ]}
+                        />
+                        <TactileButton
+                          label="Add"
+                          variant="peach"
+                          size="sm"
+                          icon={<Plus size={15} color={colors.inkInverse} strokeWidth={2.8} />}
+                          onPress={handleAddMember}
+                        />
+                      </View>
+                      {memberError ? (
+                        <View
+                          style={[
+                            styles.inlineError,
+                            { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                          ]}
+                        >
+                          <AlertCircle size={14} color={dangerInk} strokeWidth={2.4} />
+                          <Text style={[styles.inlineErrorText, { color: dangerInk }]}>
+                            {memberError}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </SoftCard>
+
+                    <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
+                      TRIP MEMBERS ({activeTrip.members.length})
+                    </Text>
+
+                    <View style={styles.listGap}>
+                      {report.memberSummaries.map((m) => {
+                        const isPositive = m.net > 0.009;
+                        const isNegative = m.net < -0.009;
+                        const netColor = isPositive
+                          ? sageInk
+                          : isNegative
+                            ? blushInk
+                            : colors.inkMuted;
+                        const netLabel = isPositive
+                          ? `+${formatMoney(activeTrip.currencySymbol, m.net)}`
+                          : isNegative
+                            ? `-${formatMoney(activeTrip.currencySymbol, m.net)}`
+                            : 'Settled';
+
+                        return (
+                          <SoftCard
+                            key={m.memberId}
+                            contentStyle={styles.memberCard}
+                            lipHeight={4}
+                          >
+                            <View style={[styles.avatarCircleLg, { backgroundColor: m.colorHex }]}>
+                              <Text style={styles.avatarInitialsLg}>{getInitials(m.name)}</Text>
+                            </View>
+                            <View style={styles.flex}>
+                              <View style={styles.nameBadgeRow}>
+                                <Text
+                                  style={[styles.memberName, { color: colors.ink }]}
+                                  numberOfLines={1}
+                                >
+                                  {m.name}
+                                </Text>
+                                {m.isMe ? (
+                                  <View
+                                    style={[
+                                      styles.youBadge,
+                                      { backgroundColor: colors.peachSoft },
+                                    ]}
+                                  >
+                                    <Text style={[styles.youBadgeText, { color: peachInk }]}>
+                                      You
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                              <Text style={[styles.breakdownMeta, { color: colors.inkMuted }]}>
+                                Paid {formatMoney(activeTrip.currencySymbol, m.paid)} • Share{' '}
+                                {formatMoney(activeTrip.currencySymbol, m.share)}
+                              </Text>
+                              <Text style={[styles.memberNetSmall, { color: netColor }]}>
+                                Net: {netLabel}
+                              </Text>
+                            </View>
+                            {!m.isMe ? (
+                              <Pressable
+                                onPress={() => handleRemoveMember(m.memberId, m.name)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Remove ${m.name}`}
+                                style={[
+                                  styles.removeMemberBtn,
+                                  {
+                                    backgroundColor: colors.dangerSoft,
+                                    borderColor: colors.border,
+                                  },
+                                ]}
+                              >
+                                <Trash2 size={15} color={dangerInk} strokeWidth={2.3} />
+                              </Pressable>
+                            ) : null}
+                          </SoftCard>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+              </>
+            )}
           </>
         )}
       </ScrollView>
+
+      {/* =================================================================== */}
+      {/* FINANCE MODALS                                                      */}
+      {/* =================================================================== */}
+
+      {/* ADD / EDIT TRANSACTION MODAL */}
+      <Modal
+        visible={showTxModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowTxModal(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <Pressable style={styles.modalDismissLayer} onPress={() => setShowTxModal(false)} />
+          <View
+            style={[
+              styles.modalSheet,
+              styles.modalSheetTall,
+              {
+                backgroundColor: colors.cream,
+                borderColor: colors.borderStrong,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.ink }]}>
+                {editingTx ? 'Edit Entry' : 'New Entry'} ({finance.currencySymbol})
+              </Text>
+              <Pressable
+                onPress={() => setShowTxModal(false)}
+                accessibilityLabel="Close modal"
+                style={[styles.modalCloseBtn, { backgroundColor: colors.creamMuted }]}
+              >
+                <X size={18} color={colors.inkSoft} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalBody}
+            >
+              {txError ? (
+                <View
+                  style={[
+                    styles.inlineError,
+                    { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                  ]}
+                >
+                  <AlertCircle size={15} color={dangerInk} strokeWidth={2.4} />
+                  <Text style={[styles.inlineErrorText, { color: dangerInk }]}>{txError}</Text>
+                </View>
+              ) : null}
+
+              {/* Expense | Income Toggle */}
+              <View
+                style={[
+                  styles.splitToggle,
+                  { backgroundColor: colors.creamMuted, borderColor: colors.border },
+                ]}
+              >
+                {(['expense', 'income'] as const).map((t) => {
+                  const active = txType === t;
+                  const activeInk = t === 'income' ? sageInk : blushInk;
+                  return (
+                    <Pressable
+                      key={t}
+                      onPress={() => handleSwitchTxType(t)}
+                      style={[
+                        styles.splitToggleBtn,
+                        styles.toggleIconRow,
+                        active && {
+                          backgroundColor: colors.creamCard,
+                          borderColor: t === 'income' ? colors.sage : colors.blush,
+                          borderWidth: 1.5,
+                        },
+                      ]}
+                    >
+                      {t === 'income' ? (
+                        <TrendingUp
+                          size={14}
+                          color={active ? activeInk : colors.inkMuted}
+                          strokeWidth={2.5}
+                        />
+                      ) : (
+                        <TrendingDown
+                          size={14}
+                          color={active ? activeInk : colors.inkMuted}
+                          strokeWidth={2.5}
+                        />
+                      )}
+                      <Text
+                        style={[
+                          styles.splitToggleText,
+                          { color: active ? activeInk : colors.inkMuted },
+                        ]}
+                      >
+                        {t === 'expense' ? 'Expense' : 'Income'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {/* Amount */}
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                  Amount ({finance.currencySymbol})
+                </Text>
+                <TextInput
+                  value={txAmount}
+                  onChangeText={(txt) => {
+                    setTxAmount(sanitizeAmountInput(txt));
+                    if (txError) setTxError(null);
+                  }}
+                  placeholder="0.00"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="decimal-pad"
+                  style={[
+                    styles.input,
+                    styles.amountInput,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: txType === 'income' ? sageInk : blushInk,
+                    },
+                  ]}
+                />
+              </View>
+
+              {/* Title */}
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Title</Text>
+                <TextInput
+                  value={txTitle}
+                  onChangeText={(txt) => {
+                    setTxTitle(txt);
+                    if (txError) setTxError(null);
+                  }}
+                  placeholder={
+                    txType === 'income' ? 'e.g. Monthly Salary' : 'e.g. Coffee & Snacks'
+                  }
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              {/* Category Chips */}
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Category</Text>
+                <View style={styles.wrapRow}>
+                  {txModalCategories.map((cat) => {
+                    const active = txCategoryId === cat.id;
+                    return (
+                      <Pressable
+                        key={cat.id}
+                        onPress={() => {
+                          haptics.select();
+                          setTxCategoryId(cat.id);
+                        }}
+                        style={[
+                          styles.catPill,
+                          {
+                            backgroundColor: active
+                              ? `${cat.colorHex}${isNight ? '35' : '28'}`
+                              : colors.creamCard,
+                            borderColor: active ? cat.colorHex : colors.borderStrong,
+                          },
+                        ]}
+                      >
+                        <FinanceCategoryIcon
+                          categoryId={cat.id}
+                          size={14}
+                          color={active ? cat.colorHex : colors.inkMuted}
+                        />
+                        <Text
+                          style={[
+                            styles.catPillText,
+                            { color: active ? colors.ink : colors.inkSoft },
+                          ]}
+                        >
+                          {cat.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Account */}
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Account</Text>
+                <View style={styles.accountsPickerRow}>
+                  {FINANCE_ACCOUNTS.map((acc) => {
+                    const active = txAccount === acc.id;
+                    return (
+                      <Pressable
+                        key={acc.id}
+                        onPress={() => {
+                          haptics.select();
+                          setTxAccount(acc.id);
+                        }}
+                        style={[
+                          styles.accountPickerChip,
+                          {
+                            backgroundColor: active ? colors.skySoft : colors.creamCard,
+                            borderColor: active ? colors.sky : colors.borderStrong,
+                          },
+                        ]}
+                      >
+                        <FinanceAccountIcon
+                          account={acc.id}
+                          size={14}
+                          color={active ? skyInk : colors.inkMuted}
+                        />
+                        <Text
+                          style={[
+                            styles.catPillText,
+                            { color: active ? skyInk : colors.inkSoft },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {acc.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Date */}
+              <View style={styles.fieldGroup}>
+                <View style={styles.labelRowBetween}>
+                  <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                    Date (YYYY-MM-DD)
+                  </Text>
+                  <View style={styles.dateQuickRow}>
+                    <Pressable
+                      onPress={() => {
+                        haptics.select();
+                        setTxDate(todayDayKey);
+                        setTxError(null);
+                      }}
+                      style={[
+                        styles.dateQuickChip,
+                        {
+                          backgroundColor:
+                            txDate === todayDayKey ? colors.peachSoft : colors.creamMuted,
+                          borderColor:
+                            txDate === todayDayKey ? colors.peach : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.dateQuickText,
+                          { color: txDate === todayDayKey ? peachInk : colors.inkSoft },
+                        ]}
+                      >
+                        Today
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        haptics.select();
+                        setTxDate(yesterdayDayKey);
+                        setTxError(null);
+                      }}
+                      style={[
+                        styles.dateQuickChip,
+                        {
+                          backgroundColor:
+                            txDate === yesterdayDayKey ? colors.peachSoft : colors.creamMuted,
+                          borderColor:
+                            txDate === yesterdayDayKey ? colors.peach : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.dateQuickText,
+                          { color: txDate === yesterdayDayKey ? peachInk : colors.inkSoft },
+                        ]}
+                      >
+                        Yesterday
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+                <TextInput
+                  value={txDate}
+                  onChangeText={(txt) => {
+                    setTxDate(txt.replace(/[^0-9-]/g, '').slice(0, 10));
+                    if (txError) setTxError(null);
+                  }}
+                  placeholder="2027-01-01"
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                      fontVariant: ['tabular-nums'],
+                    },
+                  ]}
+                />
+              </View>
+
+              {/* Optional Note */}
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                  Note (optional)
+                </Text>
+                <TextInput
+                  value={txNote}
+                  onChangeText={setTxNote}
+                  placeholder="Add a memo..."
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.modalActionsRow}>
+                {editingTx ? (
+                  <Pressable
+                    onPress={() => handleDeleteTx(editingTx, true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete entry"
+                    style={[
+                      styles.modalDeleteBtn,
+                      {
+                        backgroundColor: colors.dangerSoft,
+                        borderColor: colors.danger,
+                      },
+                    ]}
+                  >
+                    <Trash2 size={18} color={dangerInk} strokeWidth={2.4} />
+                  </Pressable>
+                ) : null}
+                <TactileButton
+                  label={editingTx ? 'Update Entry' : 'Save Entry'}
+                  variant={txType === 'income' ? 'sage' : 'peach'}
+                  size="lg"
+                  style={styles.flex}
+                  onPress={handleSaveTransaction}
+                />
+              </View>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* BUDGET EDITOR MODAL */}
+      <Modal
+        visible={budgetModalTarget !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setBudgetModalTarget(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <Pressable
+            style={styles.modalDismissLayer}
+            onPress={() => setBudgetModalTarget(null)}
+          />
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: colors.cream,
+                borderColor: colors.borderStrong,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.ink }]}>
+                {budgetModalTarget?.kind === 'category'
+                  ? `${budgetModalTarget.label} Budget`
+                  : 'Monthly Overall Budget'}
+              </Text>
+              <Pressable
+                onPress={() => setBudgetModalTarget(null)}
+                accessibilityLabel="Close modal"
+                style={[styles.modalCloseBtn, { backgroundColor: colors.creamMuted }]}
+              >
+                <X size={18} color={colors.inkSoft} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <View style={styles.modalBody}>
+              {budgetModalError ? (
+                <View
+                  style={[
+                    styles.inlineError,
+                    { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                  ]}
+                >
+                  <AlertCircle size={15} color={dangerInk} strokeWidth={2.4} />
+                  <Text style={[styles.inlineErrorText, { color: dangerInk }]}>
+                    {budgetModalError}
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                  Monthly Limit ({finance.currencySymbol})
+                </Text>
+                <TextInput
+                  value={budgetModalValue}
+                  onChangeText={(txt) => {
+                    setBudgetModalValue(sanitizeAmountInput(txt));
+                    if (budgetModalError) setBudgetModalError(null);
+                  }}
+                  placeholder="e.g. 5000"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="decimal-pad"
+                  autoFocus
+                  style={[
+                    styles.input,
+                    styles.amountInput,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+                {budgetModalTarget?.kind === 'category' ? (
+                  <Text style={[styles.tinyMeta, { color: colors.inkMuted }]}>
+                    Spent in {formatShortMonthFromYM(activeMonth)}:{' '}
+                    {formatMoney(
+                      finance.currencySymbol,
+                      spentByExpenseCategory.get(budgetModalTarget.categoryId) ?? 0,
+                    )}
+                  </Text>
+                ) : null}
+              </View>
+
+              <View style={styles.modalActionsRow}>
+                <TactileButton
+                  label="Clear"
+                  variant="cream"
+                  size="md"
+                  onPress={handleClearBudgetModal}
+                />
+                <TactileButton
+                  label="Save Budget"
+                  variant="sage"
+                  size="md"
+                  style={styles.flex}
+                  onPress={handleSaveBudgetModal}
+                />
+              </View>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* ADD RECURRING BILL MODAL */}
+      <Modal
+        visible={showBillModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowBillModal(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <Pressable style={styles.modalDismissLayer} onPress={() => setShowBillModal(false)} />
+          <View
+            style={[
+              styles.modalSheet,
+              styles.modalSheetTall,
+              {
+                backgroundColor: colors.cream,
+                borderColor: colors.borderStrong,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.ink }]}>New Recurring Bill</Text>
+              <Pressable
+                onPress={() => setShowBillModal(false)}
+                accessibilityLabel="Close modal"
+                style={[styles.modalCloseBtn, { backgroundColor: colors.creamMuted }]}
+              >
+                <X size={18} color={colors.inkSoft} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalBody}
+            >
+              {billError ? (
+                <View
+                  style={[
+                    styles.inlineError,
+                    { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                  ]}
+                >
+                  <AlertCircle size={15} color={dangerInk} strokeWidth={2.4} />
+                  <Text style={[styles.inlineErrorText, { color: dangerInk }]}>{billError}</Text>
+                </View>
+              ) : null}
+
+              <View
+                style={[
+                  styles.splitToggle,
+                  { backgroundColor: colors.creamMuted, borderColor: colors.border },
+                ]}
+              >
+                {(['expense', 'income'] as const).map((t) => {
+                  const active = billType === t;
+                  const activeInk = t === 'income' ? sageInk : blushInk;
+                  return (
+                    <Pressable
+                      key={t}
+                      onPress={() => handleSwitchBillType(t)}
+                      style={[
+                        styles.splitToggleBtn,
+                        active && {
+                          backgroundColor: colors.creamCard,
+                          borderColor: t === 'income' ? colors.sage : colors.blush,
+                          borderWidth: 1.5,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.splitToggleText,
+                          { color: active ? activeInk : colors.inkMuted },
+                        ]}
+                      >
+                        {t === 'expense' ? 'Expense' : 'Income'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Bill Title</Text>
+                <TextInput
+                  value={billTitle}
+                  onChangeText={(txt) => {
+                    setBillTitle(txt);
+                    if (billError) setBillError(null);
+                  }}
+                  placeholder="e.g. Home Rent, Wi-Fi, Netflix"
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.billInlinePair}>
+                <View style={[styles.fieldGroup, styles.flex]}>
+                  <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                    Amount ({finance.currencySymbol})
+                  </Text>
+                  <TextInput
+                    value={billAmount}
+                    onChangeText={(txt) => {
+                      setBillAmount(sanitizeAmountInput(txt));
+                      if (billError) setBillError(null);
+                    }}
+                    placeholder="0.00"
+                    placeholderTextColor={colors.inkMuted}
+                    keyboardType="decimal-pad"
+                    style={[
+                      styles.input,
+                      styles.amountInput,
+                      {
+                        backgroundColor: colors.creamCard,
+                        borderColor: colors.borderStrong,
+                        color: colors.ink,
+                      },
+                    ]}
+                  />
+                </View>
+
+                <View style={[styles.fieldGroup, { width: 108 }]}>
+                  <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Due Day</Text>
+                  <TextInput
+                    value={billDueDay}
+                    onChangeText={(txt) => {
+                      const digits = txt.replace(/[^0-9]/g, '').slice(0, 2);
+                      setBillDueDay(digits);
+                    }}
+                    placeholder="1-31"
+                    placeholderTextColor={colors.inkMuted}
+                    keyboardType="number-pad"
+                    style={[
+                      styles.input,
+                      styles.amountInput,
+                      {
+                        backgroundColor: colors.creamCard,
+                        borderColor: colors.borderStrong,
+                        color: colors.ink,
+                        textAlign: 'center',
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Category</Text>
+                <View style={styles.wrapRow}>
+                  {billModalCategories.map((cat) => {
+                    const active = billCategoryId === cat.id;
+                    return (
+                      <Pressable
+                        key={cat.id}
+                        onPress={() => {
+                          haptics.select();
+                          setBillCategoryId(cat.id);
+                        }}
+                        style={[
+                          styles.catPill,
+                          {
+                            backgroundColor: active
+                              ? `${cat.colorHex}${isNight ? '35' : '28'}`
+                              : colors.creamCard,
+                            borderColor: active ? cat.colorHex : colors.borderStrong,
+                          },
+                        ]}
+                      >
+                        <FinanceCategoryIcon
+                          categoryId={cat.id}
+                          size={14}
+                          color={active ? cat.colorHex : colors.inkMuted}
+                        />
+                        <Text
+                          style={[
+                            styles.catPillText,
+                            { color: active ? colors.ink : colors.inkSoft },
+                          ]}
+                        >
+                          {cat.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Account</Text>
+                <View style={styles.accountsPickerRow}>
+                  {FINANCE_ACCOUNTS.map((acc) => {
+                    const active = billAccount === acc.id;
+                    return (
+                      <Pressable
+                        key={acc.id}
+                        onPress={() => {
+                          haptics.select();
+                          setBillAccount(acc.id);
+                        }}
+                        style={[
+                          styles.accountPickerChip,
+                          {
+                            backgroundColor: active ? colors.skySoft : colors.creamCard,
+                            borderColor: active ? colors.sky : colors.borderStrong,
+                          },
+                        ]}
+                      >
+                        <FinanceAccountIcon
+                          account={acc.id}
+                          size={14}
+                          color={active ? skyInk : colors.inkMuted}
+                        />
+                        <Text
+                          style={[
+                            styles.catPillText,
+                            { color: active ? skyInk : colors.inkSoft },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {acc.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <TactileButton
+                label="Save Recurring Bill"
+                variant="peach"
+                size="lg"
+                fullWidth
+                onPress={handleSaveBill}
+              />
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* CURRENCY PICKER MODAL */}
+      <Modal
+        visible={showCurrencyPicker}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setShowCurrencyPicker(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={styles.modalDismissLayer}
+            onPress={() => setShowCurrencyPicker(false)}
+          />
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: colors.cream,
+                borderColor: colors.borderStrong,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.ink }]}>Select Currency</Text>
+              <Pressable
+                onPress={() => setShowCurrencyPicker(false)}
+                accessibilityLabel="Close modal"
+                style={[styles.modalCloseBtn, { backgroundColor: colors.creamMuted }]}
+              >
+                <X size={18} color={colors.inkSoft} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <View style={styles.modalBody}>
+              <View style={styles.currencyGrid}>
+                {SPLIT_CURRENCIES.map((cur) => {
+                  const active = finance.currencySymbol === cur.symbol;
+                  return (
+                    <Pressable
+                      key={cur.code}
+                      onPress={() => {
+                        haptics.select();
+                        setFinanceCurrency(cur.symbol);
+                        setShowCurrencyPicker(false);
+                        showToast('success', `Currency set to ${cur.code} (${cur.symbol})`);
+                      }}
+                      style={[
+                        styles.currencyGridItem,
+                        {
+                          backgroundColor: active ? colors.honeySoft : colors.creamCard,
+                          borderColor: active ? colors.honeyDark : colors.borderStrong,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.currencyGridSymbol,
+                          { color: active ? honeyInk : colors.ink },
+                        ]}
+                      >
+                        {cur.symbol}
+                      </Text>
+                      <Text style={[styles.currencyGridCode, { color: colors.inkSoft }]}>
+                        {cur.code}
+                      </Text>
+                      <Text
+                        style={[styles.currencyGridLabel, { color: colors.inkMuted }]}
+                        numberOfLines={1}
+                      >
+                        {cur.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* =================================================================== */}
+      {/* SPLIT MODALS (100% preserved!)                                      */}
+      {/* =================================================================== */}
 
       {/* CREATE TRIP MODAL */}
       <Modal
@@ -1638,7 +4351,7 @@ export default function SplitExpensesScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* ADD EXPENSE MODAL */}
+      {/* ADD EXPENSE MODAL (SPLIT) */}
       <Modal
         visible={showAddExpense}
         animationType="slide"
@@ -1696,7 +4409,6 @@ export default function SplitExpensesScreen() {
                   </View>
                 ) : null}
 
-                {/* Title & Amount */}
                 <View style={styles.fieldGroup}>
                   <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>What was it?</Text>
                   <TextInput
@@ -1743,7 +4455,6 @@ export default function SplitExpensesScreen() {
                   />
                 </View>
 
-                {/* Category Icon Pills */}
                 <View style={styles.fieldGroup}>
                   <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Category</Text>
                   <View style={styles.wrapRow}>
@@ -1784,7 +4495,6 @@ export default function SplitExpensesScreen() {
                   </View>
                 </View>
 
-                {/* Paid By */}
                 <View style={styles.fieldGroup}>
                   <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Paid by</Text>
                   <View style={styles.wrapRow}>
@@ -1827,7 +4537,6 @@ export default function SplitExpensesScreen() {
                   </View>
                 </View>
 
-                {/* Split Mode Toggle */}
                 <View style={styles.fieldGroup}>
                   <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Split mode</Text>
                   <View
@@ -1839,14 +4548,14 @@ export default function SplitExpensesScreen() {
                       },
                     ]}
                   >
-                    {(['equal', 'exact'] as const).map((mode) => {
-                      const active = expSplitMode === mode;
+                    {(['equal', 'exact'] as const).map((modeOpt) => {
+                      const active = expSplitMode === modeOpt;
                       return (
                         <Pressable
-                          key={mode}
+                          key={modeOpt}
                           onPress={() => {
                             haptics.select();
-                            setExpSplitMode(mode);
+                            setExpSplitMode(modeOpt);
                             setExpError(null);
                           }}
                           style={[
@@ -1864,7 +4573,7 @@ export default function SplitExpensesScreen() {
                               { color: active ? colors.ink : colors.inkMuted },
                             ]}
                           >
-                            {mode === 'equal' ? 'Equal' : 'Exact'}
+                            {modeOpt === 'equal' ? 'Equal' : 'Exact'}
                           </Text>
                         </Pressable>
                       );
@@ -1872,7 +4581,6 @@ export default function SplitExpensesScreen() {
                   </View>
                 </View>
 
-                {/* Split Between Multi-Select */}
                 <View style={styles.fieldGroup}>
                   <View style={styles.labelRowBetween}>
                     <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
@@ -1923,7 +4631,6 @@ export default function SplitExpensesScreen() {
                     })}
                   </View>
 
-                  {/* Equal Live Preview */}
                   {expSplitMode === 'equal' && equalPerPersonPreview !== null ? (
                     <View
                       style={[
@@ -1942,7 +4649,6 @@ export default function SplitExpensesScreen() {
                     </View>
                   ) : null}
 
-                  {/* Exact Inputs + Remaining Validator */}
                   {expSplitMode === 'exact' ? (
                     <View
                       style={[
@@ -1976,8 +4682,7 @@ export default function SplitExpensesScreen() {
                               },
                             ]}
                           >
-                            Remaining:{' '}
-                            {exactSumInfo.remaining < 0 ? '-' : ''}
+                            Remaining: {exactSumInfo.remaining < 0 ? '-' : ''}
                             {activeTrip.currencySymbol}
                             {activeTrip.currencySymbol.length > 1 ? ' ' : ''}
                             {Math.abs(exactSumInfo.remaining).toFixed(2)}
@@ -2043,7 +4748,6 @@ export default function SplitExpensesScreen() {
                   ) : null}
                 </View>
 
-                {/* Optional Note */}
                 <View style={styles.fieldGroup}>
                   <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
                     Note (optional)
@@ -2089,7 +4793,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
+    paddingBottom: 8,
   },
   backBtn: {
     width: 40,
@@ -2113,6 +4817,30 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 1,
   },
+  modeWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: 8,
+  },
+  modeBar: {
+    flexDirection: 'row',
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    padding: 4,
+    gap: 4,
+  },
+  modePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 9,
+    borderRadius: radii.pill,
+  },
+  modeLabel: {
+    fontFamily: fonts.extraBold,
+    fontSize: 13.5,
+  },
   bannerWrap: {
     paddingHorizontal: spacing.lg,
     paddingBottom: 6,
@@ -2135,8 +4863,523 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.xs,
     paddingBottom: spacing.xxxl,
-    gap: 14,
+    gap: 13,
   },
+
+  // --- Finance Header / Hero ---
+  monthBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  monthSwitcher: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 4,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  monthNavBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthLabelWrap: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  monthLabelText: {
+    fontFamily: fonts.black,
+    fontSize: 14,
+  },
+  currencyChip: {
+    height: 38,
+    minWidth: 44,
+    paddingHorizontal: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  currencyChipText: {
+    fontFamily: fonts.black,
+    fontSize: 13.5,
+  },
+  heroCard: {
+    gap: 13,
+    padding: 16,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  heroEyebrow: {
+    fontFamily: fonts.extraBold,
+    fontSize: 10.5,
+    letterSpacing: 0.7,
+  },
+  heroBigValue: {
+    fontFamily: fonts.black,
+    fontSize: 31,
+    letterSpacing: -0.6,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  savingsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  savingsPillText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 11.5,
+    fontVariant: ['tabular-nums'],
+  },
+  heroStatsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  heroStatBox: {
+    flex: 1,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    paddingVertical: 9,
+    paddingHorizontal: 9,
+    gap: 2,
+  },
+  heroStatLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  heroStatLabel: {
+    fontFamily: fonts.extraBold,
+    fontSize: 9.5,
+    letterSpacing: 0.5,
+  },
+  heroStatValue: {
+    fontFamily: fonts.black,
+    fontSize: 14.5,
+    fontVariant: ['tabular-nums'],
+  },
+  budgetBarCard: {
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 7,
+  },
+  budgetBarTitle: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12.5,
+  },
+  budgetBarMeta: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  budgetBarSub: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+  },
+  progressTrackThin: {
+    height: 5,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: radii.pill,
+  },
+  setBudgetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+  },
+  setBudgetBtnText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12.5,
+  },
+
+  // --- Accounts Strip ---
+  accountsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  accountCard: {
+    flex: 1,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    gap: 3,
+  },
+  accountIconWrap: {
+    width: 26,
+    height: 26,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  accountLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+  },
+  accountBalance: {
+    fontFamily: fonts.black,
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+  },
+
+  // --- Sub-tabs ---
+  segmentBar: {
+    flexDirection: 'row',
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    padding: 4,
+    gap: 3,
+  },
+  segmentItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+    borderRadius: radii.pill,
+  },
+  segmentItemCompact: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: radii.pill,
+  },
+  segmentLabel: {
+    fontFamily: fonts.extraBold,
+    fontSize: 13,
+  },
+  segmentLabelCompact: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+  },
+  segmentCount: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: radii.pill,
+  },
+  segmentCountText: {
+    fontFamily: fonts.black,
+    fontSize: 10.5,
+    fontVariant: ['tabular-nums'],
+  },
+
+  // --- Finance Transactions ---
+  quickActionRow: {
+    flexDirection: 'row',
+    gap: 9,
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1.5,
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: Platform.OS === 'ios' ? 10 : 4,
+  },
+  searchInput: {
+    flex: 1,
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
+    paddingVertical: 4,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  filterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  filterPillText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+  },
+  countHint: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+  },
+  emptyIconSmall: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  txCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 12,
+  },
+  txIconBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  txTitle: {
+    fontFamily: fonts.black,
+    fontSize: 15,
+  },
+  txMeta: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    marginTop: 2,
+  },
+  txNote: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  txRight: {
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  txAmount: {
+    fontFamily: fonts.black,
+    fontSize: 15,
+    fontVariant: ['tabular-nums'],
+  },
+
+  // --- Finance Categories ---
+  catBreakdownRow: {
+    gap: 7,
+  },
+  catBreakdownTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  catMiniIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catBreakdownLabel: {
+    fontFamily: fonts.extraBold,
+    fontSize: 14,
+  },
+  catBreakdownRight: {
+    alignItems: 'flex-end',
+  },
+  catBreakdownAmt: {
+    fontFamily: fonts.black,
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+  },
+  catBreakdownPct: {
+    fontFamily: fonts.semiBold,
+    fontSize: 10.5,
+  },
+  tinyMeta: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+  },
+
+  // --- Finance Budgets ---
+  overallBudgetCard: {
+    gap: 11,
+    padding: 14,
+  },
+  prefixBadge: {
+    height: 44,
+    minWidth: 44,
+    paddingHorizontal: 10,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prefixBadgeText: {
+    fontFamily: fonts.black,
+    fontSize: 15,
+  },
+  budgetStatusInner: {
+    gap: 6,
+  },
+  catBudgetCard: {
+    gap: 9,
+    padding: 12,
+  },
+  catBudgetLabel: {
+    fontFamily: fonts.black,
+    fontSize: 14.5,
+  },
+  pctPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  pctPillText: {
+    fontFamily: fonts.black,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  editChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+  },
+  editChipText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 11.5,
+  },
+
+  // --- Finance Bills ---
+  billCard: {
+    gap: 11,
+    padding: 13,
+  },
+  billActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  loggedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  loggedPillText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12.5,
+  },
+  billInlinePair: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+
+  // --- Currency Grid ---
+  currencyGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 9,
+  },
+  currencyGridItem: {
+    width: '31%',
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    gap: 2,
+  },
+  currencyGridSymbol: {
+    fontFamily: fonts.black,
+    fontSize: 19,
+  },
+  currencyGridCode: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+  },
+  currencyGridLabel: {
+    fontFamily: fonts.semiBold,
+    fontSize: 10,
+    textAlign: 'center',
+  },
+
+  // --- Accounts Picker ---
+  accountsPickerRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  accountPickerChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+  },
+  dateQuickRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  dateQuickChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  dateQuickText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 11,
+  },
+  toggleIconRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  modalActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  modalDeleteBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // --- Shared & Split Styles ---
   emptyWrap: {
     paddingTop: spacing.xl,
   },
@@ -2205,8 +5448,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   iconActionBtn: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: 12,
     borderWidth: 1.5,
     alignItems: 'center',
@@ -2332,37 +5575,6 @@ const styles = StyleSheet.create({
   addFriendChipText: {
     fontFamily: fonts.extraBold,
     fontSize: 12.5,
-  },
-  segmentBar: {
-    flexDirection: 'row',
-    borderRadius: radii.pill,
-    borderWidth: 1.5,
-    padding: 4,
-    gap: 4,
-  },
-  segmentItem: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 9,
-    paddingHorizontal: 6,
-    borderRadius: radii.pill,
-  },
-  segmentLabel: {
-    fontFamily: fonts.extraBold,
-    fontSize: 13,
-  },
-  segmentCount: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: radii.pill,
-  },
-  segmentCountText: {
-    fontFamily: fonts.black,
-    fontSize: 10.5,
-    fontVariant: ['tabular-nums'],
   },
   section: {
     gap: 12,

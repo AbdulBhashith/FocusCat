@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SoftCard } from '@/components/ui/SoftCard';
 import { getDaySalahCount } from '@/domain/deen';
+import { computeMonthFinanceSummary } from '@/domain/finance';
 import { getNextOccurrence, sortUpcomingReminders } from '@/domain/notes';
 import { computeTripBalances } from '@/domain/split';
 import { useTheme } from '@/store/FocusCatContext';
@@ -38,6 +39,7 @@ export default function LifeHubScreen() {
     fastingByDay,
     monthlyFastCount,
     trips,
+    finance,
   } = useLife();
 
   const openTodos = useMemo(() => todos.filter((t) => !t.done).length, [todos]);
@@ -58,8 +60,24 @@ export default function LifeHubScreen() {
         ? 'Intention set'
         : `${monthlyFastCount} fasts this month`;
 
+  const financeSummary = useMemo(
+    () => computeMonthFinanceSummary(finance, todayDayKey.slice(0, 7)),
+    [finance, todayDayKey],
+  );
+
   const tripPreview = useMemo(() => {
-    if (trips.length === 0) return { label: 'Start a trip split', amount: null as string | null, positive: true };
+    if (financeSummary.txCount > 0) {
+      const sym = finance.currencySymbol;
+      const netAmt = `${sym}${Math.abs(financeSummary.net).toFixed(0)}`;
+      const parts = [`${sym}${financeSummary.expense.toFixed(0)} spent`];
+      if (trips.length > 0) parts.push(`${trips.length} ${trips.length === 1 ? 'trip' : 'trips'}`);
+      return {
+        label: parts.join(' • '),
+        amount: financeSummary.net >= 0 ? `+${netAmt}` : `-${netAmt}`,
+        positive: financeSummary.net >= 0,
+      };
+    }
+    if (trips.length === 0) return { label: 'Track income, expenses, budgets & trip splits', amount: null as string | null, positive: true };
     const latest = trips[0];
     const report = computeTripBalances(latest);
     if (Math.abs(report.myNet) < 0.01) {
@@ -69,7 +87,7 @@ export default function LifeHubScreen() {
     return report.myNet > 0
       ? { label: `${latest.name} • You get back`, amount: `+${amt}`, positive: true }
       : { label: `${latest.name} • You owe`, amount: amt, positive: false };
-  }, [trips]);
+  }, [financeSummary, finance.currencySymbol, trips]);
 
   const navigate = (path: '/notes' | '/deen' | '/split', tab?: string) => {
     haptics.select();
@@ -202,7 +220,7 @@ export default function LifeHubScreen() {
               <Users size={22} color={isNight ? colors.peach : colors.peachDark} strokeWidth={2.3} />
             </View>
             <View style={styles.flex}>
-              <Text style={[styles.rowTitle, { color: colors.ink }]}>Split with Friends</Text>
+              <Text style={[styles.rowTitle, { color: colors.ink }]}>Finance & Split</Text>
               <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
                 {tripPreview.label}
               </Text>
