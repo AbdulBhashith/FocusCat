@@ -5,14 +5,16 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 
-import { PawIcon } from '@/components/ui/Icons';
 import { TactileButton } from '@/components/ui/TactileButton';
+import { AVATAR_OPTIONS, UserAvatar } from '@/components/ui/UserAvatar';
+import type { AvatarId } from '@/domain/types';
 import { useTheme } from '@/store/FocusCatContext';
 import { fonts, radii } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
@@ -20,29 +22,35 @@ import { haptics } from '@/utils/haptics';
 interface WelcomeModalProps {
   visible: boolean;
   initialName?: string;
+  initialAvatarId?: AvatarId;
   isFirstLaunch?: boolean;
-  onSave: (name: string) => void;
+  onSave: (name: string, avatarId: AvatarId) => void;
   onSkip: () => void;
 }
 
 export function WelcomeModal({
   visible,
   initialName = '',
+  initialAvatarId = 'initials',
   isFirstLaunch = true,
   onSave,
   onSkip,
 }: WelcomeModalProps) {
   const { colors, isNight } = useTheme();
   const [name, setName] = useState(initialName);
+  const [avatarId, setAvatarId] = useState<AvatarId>(initialAvatarId);
 
   useEffect(() => {
-    if (visible) setName(initialName);
-  }, [visible, initialName]);
+    if (visible) {
+      setName(initialName);
+      setAvatarId(initialAvatarId);
+    }
+  }, [visible, initialName, initialAvatarId]);
 
   const handleSave = () => {
     const cleaned = name.trim().slice(0, 24);
     haptics.success();
-    onSave(cleaned);
+    onSave(cleaned, avatarId);
   };
 
   return (
@@ -83,17 +91,15 @@ export function WelcomeModal({
             </Pressable>
           ) : null}
 
-          <View style={[styles.iconWrap, { backgroundColor: colors.peachSoft }]}>
-            <PawIcon size={32} color={colors.peach} />
-          </View>
+          <UserAvatar avatarId={avatarId} userName={name} size={68} />
 
           <Text style={[styles.title, { color: colors.ink }]}>
-            {isFirstLaunch ? 'Welcome to FocusCat!' : 'Your Profile & Privacy'}
+            {isFirstLaunch ? 'Welcome to FocusCat!' : 'Your Profile & Avatar'}
           </Text>
           <Text style={[styles.subtitle, { color: colors.inkMuted }]}>
             {isFirstLaunch
-              ? 'What should Mochi call you? Just a friendly nickname — no account or login needed.'
-              : 'Update your display name shown across FocusCat.'}
+              ? 'Pick a display picture and a friendly name — no account or login needed.'
+              : 'Choose your display picture and edit your name.'}
           </Text>
 
           <TextInput
@@ -115,6 +121,55 @@ export function WelcomeModal({
             ]}
           />
 
+          <Text style={[styles.pickerLabel, { color: colors.inkMuted }]}>
+            CHOOSE DISPLAY PICTURE
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.avatarRow}
+          >
+            {AVATAR_OPTIONS.map((opt) => {
+              const selected = opt.id === avatarId;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => {
+                    haptics.select();
+                    setAvatarId(opt.id);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`${opt.label} display picture`}
+                  style={[
+                    styles.avatarChoice,
+                    {
+                      backgroundColor: selected ? colors.peachSoft : colors.cream,
+                      borderColor: selected ? colors.peach : colors.border,
+                    },
+                  ]}
+                >
+                  <UserAvatar avatarId={opt.id} userName={name} size={42} />
+                  <Text
+                    style={[
+                      styles.avatarChoiceLabel,
+                      {
+                        color: selected
+                          ? isNight
+                            ? colors.peach
+                            : colors.peachDark
+                          : colors.inkMuted,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
           <View
             style={[
               styles.privacyBox,
@@ -135,13 +190,12 @@ export function WelcomeModal({
                 { color: isNight ? colors.sage : colors.sageDark },
               ]}
             >
-              100% offline &amp; private. All your focus logs, notes, prayers, fasts, finance, and
-              trip splits stay only on your phone — nothing is uploaded anywhere.
+              100% offline &amp; private. Everything stays only on your phone — nothing is uploaded anywhere.
             </Text>
           </View>
 
           <TactileButton
-            label={isFirstLaunch ? "Let's Focus" : 'Save Name'}
+            label={isFirstLaunch ? "Let's Focus" : 'Save Profile'}
             onPress={handleSave}
             variant="peach"
             size="lg"
@@ -172,14 +226,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(18, 13, 10, 0.56)',
     justifyContent: 'center',
-    paddingHorizontal: 22,
+    paddingHorizontal: 18,
   },
   card: {
     borderRadius: radii.xl + 2,
     borderWidth: 1.5,
-    padding: 22,
+    padding: 20,
     alignItems: 'center',
-    gap: 12,
+    gap: 11,
   },
   closeBtn: {
     position: 'absolute',
@@ -192,23 +246,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 4,
-  },
   title: {
     fontFamily: fonts.black,
-    fontSize: 22,
+    fontSize: 21,
     textAlign: 'center',
   },
   subtitle: {
     fontFamily: fonts.semiBold,
-    fontSize: 13.5,
-    lineHeight: 19,
+    fontSize: 13,
+    lineHeight: 18,
     textAlign: 'center',
     paddingHorizontal: 4,
   },
@@ -217,11 +263,36 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderWidth: 1.5,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 11,
     fontFamily: fonts.extraBold,
     fontSize: 15,
     textAlign: 'center',
+  },
+  pickerLabel: {
+    alignSelf: 'flex-start',
+    fontFamily: fonts.extraBold,
+    fontSize: 10.5,
+    letterSpacing: 0.7,
     marginTop: 2,
+    marginLeft: 2,
+  },
+  avatarRow: {
+    gap: 8,
+    paddingVertical: 2,
+    paddingRight: 4,
+  },
+  avatarChoice: {
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    minWidth: 62,
+  },
+  avatarChoiceLabel: {
+    fontFamily: fonts.extraBold,
+    fontSize: 10,
   },
   privacyBox: {
     width: '100%',
@@ -229,7 +300,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: radii.md,
     borderWidth: 1.2,
   },
@@ -237,7 +308,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: fonts.bold,
     fontSize: 11.5,
-    lineHeight: 16,
+    lineHeight: 15.5,
   },
   skipBtn: {
     paddingVertical: 4,

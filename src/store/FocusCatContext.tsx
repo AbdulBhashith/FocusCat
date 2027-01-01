@@ -13,10 +13,12 @@ import { AppState } from 'react-native';
 
 import { BREAK_PRESETS, DEFAULT_PRESET, TIMER_PRESETS } from '@/domain/catalog';
 import {
+  clearAllSessions as clearAllSessionsDomain,
   completeSession,
   computeCatVitality,
   createInitialState,
   customizeCat as customizeCatDomain,
+  deleteSession as deleteSessionDomain,
   feedCat as feedCatDomain,
   getGardenCats,
   getTodaySummary,
@@ -38,6 +40,7 @@ import type {
   AccessoryId,
   ActionResult,
   AppearanceMode,
+  AvatarId,
   CatId,
   FocusCatState,
   FoodId,
@@ -88,7 +91,10 @@ interface FocusCatContextValue {
   setKeepScreenAwake: (enabled: boolean) => void;
   toggleKeepScreenAwake: () => void;
   setUserName: (name: string) => void;
-  completeOnboarding: (name?: string) => void;
+  setAvatarId: (avatarId: AvatarId) => void;
+  completeOnboarding: (name?: string, avatarId?: AvatarId) => void;
+  deleteSession: (sessionId: string) => void;
+  clearSessions: () => void;
 }
 
 const FocusCatContext = createContext<FocusCatContextValue | null>(null);
@@ -466,10 +472,39 @@ export function FocusCatProvider({
     });
   }, []);
 
-  const completeOnboarding = useCallback((name?: string) => {
+  const setAvatarId = useCallback((avatarId: AvatarId) => {
+    setState((prev) => {
+      const next = { ...prev, avatarId };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const completeOnboarding = useCallback((name?: string, avatarId?: AvatarId) => {
     setState((prev) => {
       const cleaned = typeof name === 'string' ? name.trim().slice(0, 24) : prev.userName;
-      const next = { ...prev, userName: cleaned, onboardingCompleted: true };
+      const next = {
+        ...prev,
+        userName: cleaned,
+        avatarId: avatarId ?? prev.avatarId,
+        onboardingCompleted: true,
+      };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const deleteSession = useCallback((sessionId: string) => {
+    setState((prev) => {
+      const next = deleteSessionDomain(prev, sessionId);
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const clearSessions = useCallback(() => {
+    setState((prev) => {
+      const next = clearAllSessionsDomain(prev);
       stateRef.current = next;
       return next;
     });
@@ -518,7 +553,10 @@ export function FocusCatProvider({
       setKeepScreenAwake,
       toggleKeepScreenAwake,
       setUserName,
+      setAvatarId,
       completeOnboarding,
+      deleteSession,
+      clearSessions,
     };
   }, [
     hydrated,
@@ -550,7 +588,10 @@ export function FocusCatProvider({
     setKeepScreenAwake,
     toggleKeepScreenAwake,
     setUserName,
+    setAvatarId,
     completeOnboarding,
+    deleteSession,
+    clearSessions,
   ]);
 
   return <FocusCatContext.Provider value={value}>{children}</FocusCatContext.Provider>;

@@ -88,6 +88,8 @@ export interface FinanceTransaction {
   note?: string;
   dayKey: string;
   createdAt: string;
+  linkedDebtId?: string;
+  linkedBillId?: string;
 }
 
 export interface RecurringBill {
@@ -117,6 +119,7 @@ export interface DebtRecord {
   settled: boolean;
   createdAt: string;
   settledAt?: string | null;
+  syncToFinance?: boolean;
 }
 
 export interface FinanceState {
@@ -137,6 +140,13 @@ export interface AddDebtInput {
   dayKey: string;
   dueDayKey?: string | null;
   note?: string;
+  syncToFinance?: boolean;
+  account?: FinanceAccount;
+}
+
+export interface DebtPaymentOptions {
+  account?: FinanceAccount;
+  dayKey?: string;
 }
 
 export interface DebtActionResult {
@@ -174,6 +184,8 @@ export interface AddFinanceTransactionInput {
   title: string;
   note?: string;
   dayKey: string;
+  linkedDebtId?: string;
+  linkedBillId?: string;
 }
 
 export type UpdateFinanceTransactionPatch = Partial<
@@ -305,6 +317,8 @@ export function addFinanceTransaction(
     ...(trimmedNote ? { note: trimmedNote } : {}),
     dayKey,
     createdAt: nowIso,
+    ...(input.linkedDebtId ? { linkedDebtId: input.linkedDebtId } : {}),
+    ...(input.linkedBillId ? { linkedBillId: input.linkedBillId } : {}),
   };
 
   return {
@@ -411,6 +425,8 @@ export function addRecurringBill(
   state: FinanceState,
   input: AddRecurringBillInput,
   nowIso = new Date().toISOString(),
+  todayDayKey?: string,
+  autoLogIfDue = true,
 ): RecurringBillResult {
   const title = input.title.trim();
   if (!title) {
@@ -447,13 +463,42 @@ export function addRecurringBill(
     createdAt: nowIso,
   };
 
+  let nextState: FinanceState = {
+    ...state,
+    recurringBills: [...state.recurringBills, bill],
+  };
+  let nextBill: RecurringBill = bill;
+
+  if (todayDayKey && autoLogIfDue !== false) {
+    const currentYearMonth = todayDayKey.slice(0, 7);
+    const todayDay = Number(todayDayKey.slice(8, 10));
+    const clampedDayKey = clampDayForYearMonth(currentYearMonth, dueDayOfMonth, todayDayKey);
+    const clampedDueDay = Number(clampedDayKey.slice(8, 10));
+    if (
+      currentYearMonth.length === 7 &&
+      Number.isFinite(todayDay) &&
+      todayDay >= 1 &&
+      Number.isFinite(clampedDueDay) &&
+      clampedDueDay <= todayDay
+    ) {
+      const logged = logRecurringBillForMonth(
+        nextState,
+        bill.id,
+        currentYearMonth,
+        todayDayKey,
+        nowIso,
+      );
+      if (logged.ok) {
+        nextState = logged.state;
+        nextBill = nextState.recurringBills.find((b) => b.id === bill.id) ?? bill;
+      }
+    }
+  }
+
   return {
     ok: true,
-    state: {
-      ...state,
-      recurringBills: [...state.recurringBills, bill],
-    },
-    bill,
+    state: nextState,
+    bill: nextBill,
   };
 }
 
@@ -513,6 +558,7 @@ export function logRecurringBillForMonth(
       title: bill.title,
       note: `Recurring • ${formatYearMonth(yearMonth)}`,
       dayKey,
+      linkedBillId: bill.id,
     },
     nowIso,
   );
@@ -531,6 +577,42 @@ export function logRecurringBillForMonth(
     },
     transaction: added.transaction,
   };
+}
+
+export function syncDueRecurringBills(
+  state: FinanceState,
+  todayDayKey: string,
+  nowIso = new Date().toISOString(),
+): { state: FinanceState; loggedCount: number } {
+  const currentYearMonth = todayDayKey.slice(0, 7);
+  const todayDay = Number(todayDayKey.slice(8, 10));
+  if (currentYearMonth.length !== 7 || !Number.isFinite(todayDay) || todayDay < 1) {
+    return { state, loggedCount: 0 };
+  }
+
+  let nextState = state;
+  let loggedCount = 0;
+
+  for (const bill of state.recurringBills) {
+    if (bill.lastLoggedMonth === currentYearMonth) continue;
+    const clampedDayKey = clampDayForYearMonth(currentYearMonth, bill.dueDayOfMonth, todayDayKey);
+    const clampedDueDay = Number(clampedDayKey.slice(8, 10));
+    if (!Number.isFinite(clampedDueDay) || clampedDueDay > todayDay) continue;
+
+    const result = logRecurringBillForMonth(
+      nextState,
+      bill.id,
+      currentYearMonth,
+      todayDayKey,
+      nowIso,
+    );
+    if (result.ok) {
+      nextState = result.state;
+      loggedCount += 1;
+    }
+  }
+
+  return { state: nextState, loggedCount };
 }
 
 export function computeMonthFinanceSummary(
@@ -737,6 +819,9 @@ export function addDebtRecord(
 
   const dueDayKey = input.dueDayKey?.trim() || null;
   const trimmedNote = input.note?.trim();
+  const reason = input.reason?.trim() ?? '';
+  const syncToFinance = input.syncToFinance !== false;
+  const account: FinanceAccount = input.account ?? 'bank';
 
   const debt: DebtRecord = {
     id: input.id ?? makeFinanceId('debt'),
@@ -744,21 +829,54 @@ export function addDebtRecord(
     personName,
     amount,
     paidAmount: 0,
-    reason: input.reason?.trim() ?? '',
+    reason,
     dayKey,
     dueDayKey,
     ...(trimmedNote ? { note: trimmedNote } : {}),
     settled: false,
     createdAt: nowIso,
     settledAt: null,
+    syncToFinance,
   };
+
+  let nextState: FinanceState = {
+    ...state,
+    debts: [debt, ...(state.debts ?? [])],
+  };
+
+  if (syncToFinance) {
+    const suffix = reason ? ` • ${reason}` : '';
+    const txResult = addFinanceTransaction(
+      nextState,
+      input.direction === 'owed_to_me'
+        ? {
+            type: 'expense',
+            amount,
+            categoryId: 'expense_other',
+            account,
+            title: `Lent to ${personName}${suffix}`,
+            dayKey,
+            linkedDebtId: debt.id,
+          }
+        : {
+            type: 'income',
+            amount,
+            categoryId: 'income_other',
+            account,
+            title: `Borrowed from ${personName}${suffix}`,
+            dayKey,
+            linkedDebtId: debt.id,
+          },
+      nowIso,
+    );
+    if (txResult.ok) {
+      nextState = txResult.state;
+    }
+  }
 
   return {
     ok: true,
-    state: {
-      ...state,
-      debts: [debt, ...(state.debts ?? [])],
-    },
+    state: nextState,
     debt,
   };
 }
@@ -768,6 +886,7 @@ export function recordDebtPayment(
   debtId: string,
   paymentAmount: number,
   nowIso = new Date().toISOString(),
+  options?: DebtPaymentOptions,
 ): DebtActionResult {
   const paymentCents = toCents(paymentAmount);
   if (!Number.isFinite(paymentAmount) || paymentCents <= 0) {
@@ -791,6 +910,7 @@ export function recordDebtPayment(
   const totalCents = Math.max(0, toCents(target.amount));
   const prevPaidCents = Math.max(0, toCents(target.paidAmount));
   const nextPaidCents = Math.min(totalCents, prevPaidCents + paymentCents);
+  const appliedCents = Math.max(0, nextPaidCents - prevPaidCents);
   const remainingCents = Math.max(0, totalCents - nextPaidCents);
   const remaining = roundMoney(remainingCents / 100);
   const isSettled = remaining <= 0.005;
@@ -802,12 +922,48 @@ export function recordDebtPayment(
     settledAt: isSettled ? nowIso : null,
   };
 
+  let nextState: FinanceState = {
+    ...state,
+    debts: currentDebts.map((d) => (d.id === debtId ? updatedDebt : d)),
+  };
+
+  const applied = roundMoney(appliedCents / 100);
+  if (applied > 0 && target.syncToFinance !== false) {
+    const account: FinanceAccount = options?.account ?? 'bank';
+    const dayKey = options?.dayKey?.trim() || nowIso.slice(0, 10) || target.dayKey;
+    const suffix = target.reason ? ` • ${target.reason}` : '';
+
+    const txResult = addFinanceTransaction(
+      nextState,
+      target.direction === 'i_owe'
+        ? {
+            type: 'expense',
+            amount: applied,
+            categoryId: 'expense_other',
+            account,
+            title: `Repaid ${target.personName}${suffix}`,
+            dayKey,
+            linkedDebtId: target.id,
+          }
+        : {
+            type: 'income',
+            amount: applied,
+            categoryId: 'income_other',
+            account,
+            title: `${target.personName} repaid you${suffix}`,
+            dayKey,
+            linkedDebtId: target.id,
+          },
+      nowIso,
+    );
+    if (txResult.ok) {
+      nextState = txResult.state;
+    }
+  }
+
   return {
     ok: true,
-    state: {
-      ...state,
-      debts: currentDebts.map((d) => (d.id === debtId ? updatedDebt : d)),
-    },
+    state: nextState,
     debt: updatedDebt,
   };
 }
@@ -816,27 +972,54 @@ export function settleDebtFull(
   state: FinanceState,
   debtId: string,
   nowIso = new Date().toISOString(),
+  options?: DebtPaymentOptions,
 ): FinanceState {
   const currentDebts = state.debts ?? [];
-  let changed = false;
+  const target = currentDebts.find((d) => d.id === debtId);
+  if (!target) return state;
 
-  const debts = currentDebts.map((d) => {
-    if (d.id !== debtId) return d;
-    const roundedAmount = roundMoney(d.amount);
-    if (d.settled && toCents(d.paidAmount) === toCents(roundedAmount)) {
-      return d;
+  const roundedAmount = roundMoney(target.amount);
+  const totalCents = Math.max(0, toCents(roundedAmount));
+  const prevPaidCents = Math.max(0, toCents(target.paidAmount));
+  const remainingCents = Math.max(0, totalCents - prevPaidCents);
+
+  if (target.settled && remainingCents === 0) {
+    return state;
+  }
+
+  if (remainingCents > 0) {
+    const paid = recordDebtPayment(
+      state,
+      debtId,
+      roundMoney(remainingCents / 100),
+      nowIso,
+      options,
+    );
+    if (!paid.ok) return state;
+    if (target.settledAt && paid.debt && paid.debt.settledAt !== target.settledAt) {
+      return {
+        ...paid.state,
+        debts: paid.state.debts.map((d) =>
+          d.id === debtId ? { ...d, settledAt: target.settledAt } : d,
+        ),
+      };
     }
-    changed = true;
-    return {
-      ...d,
-      paidAmount: roundedAmount,
-      settled: true,
-      settledAt: d.settledAt ?? nowIso,
-    };
-  });
+    return paid.state;
+  }
 
-  if (!changed) return state;
-  return { ...state, debts };
+  return {
+    ...state,
+    debts: currentDebts.map((d) =>
+      d.id === debtId
+        ? {
+            ...d,
+            paidAmount: roundedAmount,
+            settled: true,
+            settledAt: d.settledAt ?? nowIso,
+          }
+        : d,
+    ),
+  };
 }
 
 export function reopenDebt(state: FinanceState, debtId: string): FinanceState {
@@ -865,8 +1048,14 @@ export function reopenDebt(state: FinanceState, debtId: string): FinanceState {
 export function deleteDebtRecord(state: FinanceState, debtId: string): FinanceState {
   const currentDebts = state.debts ?? [];
   const debts = currentDebts.filter((d) => d.id !== debtId);
-  if (debts.length === currentDebts.length) return state;
-  return { ...state, debts };
+  const transactions = state.transactions.filter((tx) => tx.linkedDebtId !== debtId);
+  if (
+    debts.length === currentDebts.length &&
+    transactions.length === state.transactions.length
+  ) {
+    return state;
+  }
+  return { ...state, debts, transactions };
 }
 
 function compareOpenDebts(a: DebtRecord, b: DebtRecord): number {

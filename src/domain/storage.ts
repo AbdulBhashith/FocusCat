@@ -1,9 +1,22 @@
 import { CAT_MAP, SHOP_MAP, STATE_VERSION } from './catalog';
 import { createInitialState, createOwnedCat } from './economy';
-import type { AppearanceMode, CatId, FocusCatState, FoodId, OwnedCatState, ShopItemId, ThemeId } from './types';
+import type { AppearanceMode, AvatarId, CatId, FocusCatState, FoodId, OwnedCatState, ShopItemId, ThemeId } from './types';
 
 const VALID_THEMES: readonly ThemeId[] = ['warm-oat', 'matcha', 'sakura', 'blueberry'];
 const VALID_APPEARANCES: readonly AppearanceMode[] = ['day', 'night'];
+const VALID_AVATARS: readonly AvatarId[] = [
+  'initials',
+  'mochi',
+  'yuzu',
+  'miso',
+  'taro',
+  'matcha',
+  'pudding',
+  'emblem-moon',
+  'emblem-leaf',
+  'emblem-sun',
+  'emblem-heart',
+];
 
 export const STORAGE_KEY = '@focuscat/state/v1';
 
@@ -134,6 +147,10 @@ export function deserializeState(
       soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
       keepScreenAwake: typeof parsed.keepScreenAwake === 'boolean' ? parsed.keepScreenAwake : true,
       userName: typeof parsed.userName === 'string' ? parsed.userName.trim().slice(0, 24) : '',
+      avatarId:
+        parsed.avatarId && VALID_AVATARS.includes(parsed.avatarId)
+          ? parsed.avatarId
+          : 'initials',
       onboardingCompleted:
         typeof parsed.onboardingCompleted === 'boolean'
           ? parsed.onboardingCompleted

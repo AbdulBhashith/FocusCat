@@ -2,6 +2,19 @@ export type ThemeId = 'warm-oat' | 'matcha' | 'sakura' | 'blueberry';
 
 export type AppearanceMode = 'day' | 'night';
 
+export type AvatarId =
+  | 'initials'
+  | 'mochi'
+  | 'yuzu'
+  | 'miso'
+  | 'taro'
+  | 'matcha'
+  | 'pudding'
+  | 'emblem-moon'
+  | 'emblem-leaf'
+  | 'emblem-sun'
+  | 'emblem-heart';
+
 export type CatId = 'mochi' | 'yuzu' | 'miso' | 'taro' | 'matcha' | 'pudding';
 
 export type AccessoryId =
@@ -184,6 +197,7 @@ export interface FocusCatState {
   soundEnabled: boolean;
   keepScreenAwake: boolean;
   userName: string;
+  avatarId: AvatarId;
   onboardingCompleted: boolean;
 }
 

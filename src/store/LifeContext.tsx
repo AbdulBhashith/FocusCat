@@ -40,10 +40,12 @@ import {
   setFinanceCurrency as setFinanceCurrencyDomain,
   setMonthlyBudget as setMonthlyBudgetDomain,
   settleDebtFull,
+  syncDueRecurringBills,
   updateFinanceTransaction,
   type AddDebtInput,
   type AddFinanceTransactionInput,
   type AddRecurringBillInput,
+  type DebtPaymentOptions,
   type FinanceCategoryId,
   type FinanceState,
   type UpdateFinanceTransactionPatch,
@@ -177,8 +179,12 @@ export interface LifeContextValue {
 
   // Personal IOU / Debts
   addDebt: (input: AddDebtInput) => LifeActionResult;
-  recordDebtPayment: (debtId: string, paymentAmount: number) => LifeActionResult;
-  settleDebt: (debtId: string) => void;
+  recordDebtPayment: (
+    debtId: string,
+    paymentAmount: number,
+    options?: DebtPaymentOptions,
+  ) => LifeActionResult;
+  settleDebt: (debtId: string, options?: DebtPaymentOptions) => void;
   reopenDebt: (debtId: string) => void;
   deleteDebt: (debtId: string) => void;
 }
@@ -320,8 +326,12 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
       .then((raw) => {
         if (!active) return;
         const restored = deserializeLifeState(raw);
-        stateRef.current = restored;
-        setState(restored);
+        const currentToday = formatDayKey(new Date());
+        const synced = syncDueRecurringBills(restored.finance, currentToday);
+        const nextState =
+          synced.loggedCount > 0 ? { ...restored, finance: synced.state } : restored;
+        stateRef.current = nextState;
+        setState(nextState);
       })
       .catch(() => {
         // Keep clean initial seed state on storage error
@@ -348,6 +358,18 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     stateRef.current = next;
     setState(next);
   }, []);
+
+  // Auto-log due recurring bills whenever todayDayKey rolls forward after hydration
+  useEffect(() => {
+    if (!hydrated) return;
+    const synced = syncDueRecurringBills(stateRef.current.finance, todayDayKey);
+    if (synced.loggedCount > 0) {
+      commit((prev) => {
+        const latest = syncDueRecurringBills(prev.finance, todayDayKey);
+        return latest.loggedCount > 0 ? { ...prev, finance: latest.state } : prev;
+      });
+    }
+  }, [hydrated, todayDayKey, commit]);
 
   // --- Notes ---
   const addNote = useCallback(
@@ -657,14 +679,19 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
 
   const addRecurringBill = useCallback(
     (input: AddRecurringBillInput): LifeActionResult => {
-      const result = addRecurringBillDomain(stateRef.current.finance, input);
+      const result = addRecurringBillDomain(
+        stateRef.current.finance,
+        input,
+        new Date().toISOString(),
+        todayDayKey,
+      );
       if (!result.ok) {
         return { ok: false, error: result.error };
       }
       commit((prev) => ({ ...prev, finance: result.state }));
       return { ok: true };
     },
-    [commit],
+    [commit, todayDayKey],
   );
 
   const deleteRecurringBill = useCallback(
@@ -708,8 +735,14 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
   );
 
   const recordDebtPayment = useCallback(
-    (debtId: string, paymentAmount: number): LifeActionResult => {
-      const result = recordDebtPaymentDomain(stateRef.current.finance, debtId, paymentAmount);
+    (debtId: string, paymentAmount: number, options?: DebtPaymentOptions): LifeActionResult => {
+      const result = recordDebtPaymentDomain(
+        stateRef.current.finance,
+        debtId,
+        paymentAmount,
+        new Date().toISOString(),
+        options,
+      );
       if (!result.ok) {
         return { ok: false, error: result.error };
       }
@@ -720,10 +753,10 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
   );
 
   const settleDebt = useCallback(
-    (debtId: string) => {
+    (debtId: string, options?: DebtPaymentOptions) => {
       commit((prev) => ({
         ...prev,
-        finance: settleDebtFull(prev.finance, debtId),
+        finance: settleDebtFull(prev.finance, debtId, new Date().toISOString(), options),
       }));
     },
     [commit],

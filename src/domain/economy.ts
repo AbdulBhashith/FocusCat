@@ -154,6 +154,7 @@ export function createInitialState(nowIso = new Date().toISOString()): FocusCatS
     soundEnabled: true,
     keepScreenAwake: true,
     userName: '',
+    avatarId: 'initials',
     onboardingCompleted: false,
   };
 }
@@ -568,4 +569,38 @@ export function getUnlockedCats(state: FocusCatState): OwnedCatState[] {
 
 export function getGardenCats(state: FocusCatState): OwnedCatState[] {
   return getUnlockedCats(state).filter((c) => c.inGarden);
+}
+
+/**
+ * Deletes a single session log entry and updates totalSessions / totalFocusSeconds cleanly.
+ * Wallet fish are preserved so deleting an old log never drops spent balances unexpectedly.
+ */
+export function deleteSession(
+  state: FocusCatState,
+  sessionId: string,
+): FocusCatState {
+  const target = state.sessions.find((s) => s.id === sessionId);
+  if (!target) return state;
+
+  const isFocus = target.mode === 'focus';
+  const nextSessions = state.sessions.filter((s) => s.id !== sessionId);
+
+  return {
+    ...state,
+    sessions: nextSessions,
+    totalSessions: isFocus ? Math.max(0, state.totalSessions - 1) : state.totalSessions,
+    totalFocusSeconds: isFocus
+      ? Math.max(0, state.totalFocusSeconds - Math.max(0, target.durationSeconds))
+      : state.totalFocusSeconds,
+  };
+}
+
+export function clearAllSessions(state: FocusCatState): FocusCatState {
+  if (state.sessions.length === 0) return state;
+  return {
+    ...state,
+    sessions: [],
+    totalSessions: 0,
+    totalFocusSeconds: 0,
+  };
 }

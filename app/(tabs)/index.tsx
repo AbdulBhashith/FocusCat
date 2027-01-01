@@ -16,12 +16,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProgressRing } from '@/components/timer/ProgressRing';
 import { TaskComposer } from '@/components/timer/TaskComposer';
 import { WalkingTrack } from '@/components/timer/WalkingTrack';
-import { FishIcon, PawIcon } from '@/components/ui/Icons';
+import { FishIcon } from '@/components/ui/Icons';
 import { SessionLogModal } from '@/components/ui/SessionLogModal';
 import { SettingsModal } from '@/components/ui/SettingsModal';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { FishPill, StreakPill } from '@/components/ui/StatusPills';
 import { TactileButton } from '@/components/ui/TactileButton';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { WelcomeModal } from '@/components/ui/WelcomeModal';
 import { CAT_MAP, TIMER_PRESETS } from '@/domain/catalog';
 import { computeProgress, formatClock } from '@/domain/timer';
@@ -278,14 +279,7 @@ export default function FocusScreen() {
           >
             <View style={styles.header}>
               <View style={styles.brandRow}>
-                <View
-                  style={[
-                    styles.brandIcon,
-                    { backgroundColor: colors.peachSoft, borderColor: colors.border },
-                  ]}
-                >
-                  <PawIcon size={20} color={colors.peach} />
-                </View>
+                <UserAvatar avatarId={state.avatarId} userName={state.userName} size={40} />
                 <View style={styles.flex}>
                   <Text style={[styles.brandTitle, { color: colors.ink }]} numberOfLines={1}>
                     {state.userName ? `Hi, ${state.userName}!` : 'FocusCat'}
@@ -566,8 +560,9 @@ export default function FocusScreen() {
       <WelcomeModal
         visible={hydrated && !state.onboardingCompleted}
         initialName={state.userName}
+        initialAvatarId={state.avatarId}
         isFirstLaunch
-        onSave={(name) => completeOnboarding(name)}
+        onSave={(name, avatarId) => completeOnboarding(name, avatarId)}
         onSkip={() => completeOnboarding()}
       />
     </SafeAreaView>

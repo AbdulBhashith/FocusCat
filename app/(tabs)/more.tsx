@@ -8,7 +8,6 @@ import {
   Moon,
   ShieldCheck,
   StickyNote,
-  User,
   Users,
   Wallet,
 } from 'lucide-react-native';
@@ -17,6 +16,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SoftCard } from '@/components/ui/SoftCard';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { WelcomeModal } from '@/components/ui/WelcomeModal';
 import { getDaySalahCount } from '@/domain/deen';
 import { computeMonthFinanceSummary } from '@/domain/finance';
@@ -30,7 +30,7 @@ import { haptics } from '@/utils/haptics';
 export default function LifeHubScreen() {
   const router = useRouter();
   const { colors, isNight } = useTheme();
-  const { state: focusState, setUserName } = useFocusCat();
+  const { state: focusState, setUserName, setAvatarId } = useFocusCat();
   const [profileOpen, setProfileOpen] = useState(false);
   const {
     notes,
@@ -117,24 +117,9 @@ export default function LifeHubScreen() {
               setProfileOpen(true);
             }}
             accessibilityRole="button"
-            accessibilityLabel="Edit your name and view offline privacy info"
-            style={[
-              styles.badge,
-              { backgroundColor: colors.peachSoft, borderColor: colors.peach },
-            ]}
+            accessibilityLabel="Edit your display picture, name and offline privacy info"
           >
-            {focusState.userName ? (
-              <Text
-                style={[
-                  styles.avatarInitial,
-                  { color: isNight ? colors.peach : colors.peachDark },
-                ]}
-              >
-                {focusState.userName.slice(0, 1).toUpperCase()}
-              </Text>
-            ) : (
-              <User size={19} color={isNight ? colors.peach : colors.peachDark} strokeWidth={2.4} />
-            )}
+            <UserAvatar avatarId={focusState.avatarId} userName={focusState.userName} size={44} />
           </Pressable>
         </View>
 
@@ -311,9 +296,11 @@ export default function LifeHubScreen() {
       <WelcomeModal
         visible={profileOpen}
         initialName={focusState.userName}
+        initialAvatarId={focusState.avatarId}
         isFirstLaunch={false}
-        onSave={(name) => {
+        onSave={(name, avatarId) => {
           setUserName(name);
+          setAvatarId(avatarId);
           setProfileOpen(false);
         }}
         onSkip={() => setProfileOpen(false)}

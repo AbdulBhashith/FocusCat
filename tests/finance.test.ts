@@ -36,6 +36,7 @@ import {
   setFinanceCurrency,
   setMonthlyBudget,
   settleDebtFull,
+  syncDueRecurringBills,
   updateFinanceTransaction,
 } from '../src/domain/finance';
 
@@ -555,5 +556,300 @@ describe('finance domain', () => {
     assert.equal(summary.byPerson[1].iOwe, 150);
     assert.equal(summary.byPerson[1].net, 350);
     assert.equal(summary.byPerson[1].openCount, 2);
+  });
+
+  it('auto-syncs owed_to_me lending, partial repayment with overpayment cap, and cascade delete', () => {
+    let state = createEmptyFinanceState('₹');
+
+    const lent = addDebtRecord(
+      state,
+      {
+        direction: 'owed_to_me',
+        personName: 'Rayan',
+        amount: 500,
+        reason: 'Concert tickets',
+        dayKey: '2027-01-10',
+        account: 'cash',
+      },
+      '2027-01-10T09:00:00.000Z',
+    );
+    assert.equal(lent.ok, true);
+    assert.ok(lent.debt);
+    assert.equal(lent.debt.syncToFinance, true);
+    state = lent.state;
+
+    // Lending creates a matching expense transaction linked to the debt
+    assert.equal(state.transactions.length, 1);
+    const lendTx = state.transactions[0];
+    assert.equal(lendTx.type, 'expense');
+    assert.equal(lendTx.categoryId, 'expense_other');
+    assert.equal(lendTx.amount, 500);
+    assert.equal(lendTx.account, 'cash');
+    assert.equal(lendTx.dayKey, '2027-01-10');
+    assert.equal(lendTx.title, 'Lent to Rayan • Concert tickets');
+    assert.equal(lendTx.linkedDebtId, lent.debt.id);
+
+    // Partial repayment creates an income transaction for the exact applied amount
+    const pay1 = recordDebtPayment(
+      state,
+      lent.debt.id,
+      200,
+      '2027-01-12T10:00:00.000Z',
+      { account: 'bank', dayKey: '2027-01-12' },
+    );
+    assert.equal(pay1.ok, true);
+    state = pay1.state;
+    assert.equal(state.transactions.length, 2);
+    const pay1Tx = state.transactions[0];
+    assert.equal(pay1Tx.type, 'income');
+    assert.equal(pay1Tx.categoryId, 'income_other');
+    assert.equal(pay1Tx.amount, 200);
+    assert.equal(pay1Tx.account, 'bank');
+    assert.equal(pay1Tx.dayKey, '2027-01-12');
+    assert.equal(pay1Tx.title, 'Rayan repaid you • Concert tickets');
+    assert.equal(pay1Tx.linkedDebtId, lent.debt.id);
+
+    // Overpayment caps applied amount to remaining 300 (never logs 999)
+    const pay2 = recordDebtPayment(
+      state,
+      lent.debt.id,
+      999,
+      '2027-01-15T10:00:00.000Z',
+    );
+    assert.equal(pay2.ok, true);
+    assert.equal(pay2.debt?.settled, true);
+    state = pay2.state;
+    assert.equal(state.transactions.length, 3);
+    const pay2Tx = state.transactions[0];
+    assert.equal(pay2Tx.type, 'income');
+    assert.equal(pay2Tx.amount, 300);
+    assert.equal(pay2Tx.account, 'bank');
+    assert.equal(pay2Tx.dayKey, '2027-01-15');
+    assert.equal(pay2Tx.linkedDebtId, lent.debt.id);
+
+    // Add an unrelated transaction to confirm deleteDebtRecord only removes linked txs
+    state = addFinanceTransaction(state, {
+      type: 'expense',
+      amount: 50,
+      categoryId: 'food',
+      account: 'cash',
+      title: 'Snacks',
+      dayKey: '2027-01-15',
+    }).state;
+    assert.equal(state.transactions.length, 4);
+
+    state = deleteDebtRecord(state, lent.debt.id);
+    assert.equal(state.debts.length, 0);
+    assert.equal(state.transactions.length, 1);
+    assert.equal(state.transactions[0].title, 'Snacks');
+  });
+
+  it('auto-syncs i_owe borrowing and settleDebtFull without double logging', () => {
+    let state = createEmptyFinanceState('₹');
+
+    const borrowed = addDebtRecord(
+      state,
+      {
+        direction: 'i_owe',
+        personName: 'Bilal',
+        amount: 400,
+        dayKey: '2027-01-05',
+      },
+      '2027-01-05T08:00:00.000Z',
+    );
+    assert.equal(borrowed.ok, true);
+    assert.ok(borrowed.debt);
+    state = borrowed.state;
+
+    // Borrowing creates a matching income transaction on default 'bank' account
+    assert.equal(state.transactions.length, 1);
+    assert.equal(state.transactions[0].type, 'income');
+    assert.equal(state.transactions[0].categoryId, 'income_other');
+    assert.equal(state.transactions[0].amount, 400);
+    assert.equal(state.transactions[0].account, 'bank');
+    assert.equal(state.transactions[0].title, 'Borrowed from Bilal');
+    assert.equal(state.transactions[0].linkedDebtId, borrowed.debt.id);
+
+    // Partial repayment of 150 leaves 250 remaining
+    state = recordDebtPayment(
+      state,
+      borrowed.debt.id,
+      150,
+      '2027-01-07T08:00:00.000Z',
+      { account: 'card', dayKey: '2027-01-07' },
+    ).state;
+    assert.equal(state.transactions.length, 2);
+    assert.equal(state.transactions[0].type, 'expense');
+    assert.equal(state.transactions[0].amount, 150);
+    assert.equal(state.transactions[0].title, 'Repaid Bilal');
+
+    // settleDebtFull logs only the remaining 250 as an expense
+    state = settleDebtFull(
+      state,
+      borrowed.debt.id,
+      '2027-01-10T08:00:00.000Z',
+      { account: 'cash', dayKey: '2027-01-10' },
+    );
+    assert.equal(state.transactions.length, 3);
+    assert.equal(state.transactions[0].type, 'expense');
+    assert.equal(state.transactions[0].categoryId, 'expense_other');
+    assert.equal(state.transactions[0].amount, 250);
+    assert.equal(state.transactions[0].account, 'cash');
+    assert.equal(state.transactions[0].dayKey, '2027-01-10');
+    assert.equal(state.transactions[0].title, 'Repaid Bilal');
+    assert.equal(state.transactions[0].linkedDebtId, borrowed.debt.id);
+
+    // Calling settleDebtFull a second time does NOT create a duplicate transaction
+    state = settleDebtFull(state, borrowed.debt.id, '2027-01-11T08:00:00.000Z');
+    assert.equal(state.transactions.length, 3);
+  });
+
+  it('respects syncToFinance: false and leaves transactions untouched', () => {
+    let state = createEmptyFinanceState('₹');
+
+    const added = addDebtRecord(state, {
+      direction: 'owed_to_me',
+      personName: 'Hina',
+      amount: 1000,
+      reason: 'Old loan',
+      dayKey: '2027-01-01',
+      syncToFinance: false,
+    });
+    assert.equal(added.ok, true);
+    assert.ok(added.debt);
+    assert.equal(added.debt.syncToFinance, false);
+    state = added.state;
+    assert.equal(state.transactions.length, 0);
+
+    state = recordDebtPayment(state, added.debt.id, 400, '2027-01-05T00:00:00.000Z').state;
+    assert.equal(state.transactions.length, 0);
+
+    state = settleDebtFull(state, added.debt.id, '2027-01-06T00:00:00.000Z');
+    assert.equal(state.debts[0].settled, true);
+    assert.equal(state.transactions.length, 0);
+  });
+
+  it('syncDueRecurringBills auto-logs due bills once, skips future bills, and is idempotent', () => {
+    let state = createEmptyFinanceState('₹');
+
+    const due1 = addRecurringBill(state, {
+      title: 'Rent',
+      type: 'expense',
+      amount: 12000,
+      categoryId: 'rent',
+      account: 'bank',
+      dueDayOfMonth: 1,
+    });
+    const due2 = addRecurringBill(due1.state, {
+      title: 'Music',
+      type: 'expense',
+      amount: 199,
+      categoryId: 'entertainment',
+      account: 'card',
+      dueDayOfMonth: 10,
+    });
+    const future = addRecurringBill(due2.state, {
+      title: 'Gym',
+      type: 'expense',
+      amount: 1500,
+      categoryId: 'health',
+      account: 'card',
+      dueDayOfMonth: 25,
+    });
+    state = future.state;
+    assert.equal(state.transactions.length, 0);
+
+    // On 2027-01-10: Rent (1st) and Music (10th) are due; Gym (25th) is skipped
+    const sync1 = syncDueRecurringBills(state, '2027-01-10', '2027-01-10T09:00:00.000Z');
+    assert.equal(sync1.loggedCount, 2);
+    assert.equal(sync1.state.transactions.length, 2);
+    const rentTx = sync1.state.transactions.find((t) => t.title === 'Rent');
+    const musicTx = sync1.state.transactions.find((t) => t.title === 'Music');
+    assert.equal(rentTx?.linkedBillId, due1.bill?.id);
+    assert.equal(musicTx?.linkedBillId, due2.bill?.id);
+    assert.equal(sync1.state.recurringBills.find((b) => b.title === 'Gym')?.lastLoggedMonth, null);
+
+    // Running again on the same month is strictly idempotent
+    const sync2 = syncDueRecurringBills(sync1.state, '2027-01-12', '2027-01-12T09:00:00.000Z');
+    assert.equal(sync2.loggedCount, 0);
+    assert.equal(sync2.state.transactions.length, 2);
+    assert.equal(sync2.state, sync1.state);
+
+    // Once Feb 28 arrives, even a 31st-of-month bill is clamped and logged
+    const clampedBill = addRecurringBill(sync2.state, {
+      title: 'Broadband',
+      type: 'expense',
+      amount: 999,
+      categoryId: 'bills',
+      account: 'bank',
+      dueDayOfMonth: 31,
+    });
+    const febSync = syncDueRecurringBills(clampedBill.state, '2027-02-28', '2027-02-28T09:00:00.000Z');
+    assert.equal(febSync.loggedCount, 4);
+    const broadbandTx = febSync.state.transactions.find((t) => t.title === 'Broadband');
+    assert.equal(broadbandTx?.dayKey, '2027-02-28');
+    assert.equal(broadbandTx?.linkedBillId, clampedBill.bill?.id);
+  });
+
+  it('addRecurringBill auto-logs immediately when todayDayKey is on or after due day', () => {
+    let state = createEmptyFinanceState('₹');
+
+    // Due day 5 <= today 10 -> immediately logged
+    const dueAdded = addRecurringBill(
+      state,
+      {
+        title: 'Cloud Storage',
+        type: 'expense',
+        amount: 130,
+        categoryId: 'bills',
+        account: 'card',
+        dueDayOfMonth: 5,
+      },
+      '2027-01-10T12:00:00.000Z',
+      '2027-01-10',
+    );
+    assert.equal(dueAdded.ok, true);
+    assert.equal(dueAdded.bill?.lastLoggedMonth, '2027-01');
+    state = dueAdded.state;
+    assert.equal(state.transactions.length, 1);
+    assert.equal(state.transactions[0].linkedBillId, dueAdded.bill?.id);
+    assert.equal(state.transactions[0].dayKey, '2027-01-05');
+
+    // Due day 20 > today 10 -> NOT logged yet
+    const futureAdded = addRecurringBill(
+      state,
+      {
+        title: 'Phone Plan',
+        type: 'expense',
+        amount: 399,
+        categoryId: 'bills',
+        account: 'bank',
+        dueDayOfMonth: 20,
+      },
+      '2027-01-10T12:00:00.000Z',
+      '2027-01-10',
+    );
+    assert.equal(futureAdded.ok, true);
+    assert.equal(futureAdded.bill?.lastLoggedMonth, null);
+    assert.equal(futureAdded.state.transactions.length, 1);
+
+    // autoLogIfDue: false disables immediate logging even when due
+    const skipped = addRecurringBill(
+      futureAdded.state,
+      {
+        title: 'Water',
+        type: 'expense',
+        amount: 250,
+        categoryId: 'bills',
+        account: 'cash',
+        dueDayOfMonth: 2,
+      },
+      '2027-01-10T12:00:00.000Z',
+      '2027-01-10',
+      false,
+    );
+    assert.equal(skipped.ok, true);
+    assert.equal(skipped.bill?.lastLoggedMonth, null);
+    assert.equal(skipped.state.transactions.length, 1);
   });
 });

@@ -13,6 +13,7 @@ import {
   Car,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -56,6 +57,7 @@ import {
   ScrollView,
   Share,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -459,12 +461,15 @@ export default function FinanceAndSplitScreen() {
   const [debtDate, setDebtDate] = useState(todayDayKey);
   const [debtDueDate, setDebtDueDate] = useState('');
   const [debtNote, setDebtNote] = useState('');
+  const [debtSyncToFinance, setDebtSyncToFinance] = useState(true);
+  const [debtAccount, setDebtAccount] = useState<FinanceAccount>('bank');
   const [debtError, setDebtError] = useState<string | null>(null);
   const debtAmountInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
 
   // Record Payment modal state
   const [paymentDebtTarget, setPaymentDebtTarget] = useState<DebtRecord | null>(null);
   const [paymentAmountInput, setPaymentAmountInput] = useState('');
+  const [paymentAccount, setPaymentAccount] = useState<FinanceAccount>('bank');
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const paymentInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
 
@@ -957,6 +962,8 @@ export default function FinanceAndSplitScreen() {
     setDebtDate(todayDayKey);
     setDebtDueDate('');
     setDebtNote('');
+    setDebtSyncToFinance(true);
+    setDebtAccount('bank');
     setDebtError(null);
     setShowDebtModal(true);
   };
@@ -998,6 +1005,8 @@ export default function FinanceAndSplitScreen() {
       dayKey: trimmedDate,
       dueDayKey: trimmedDue || null,
       note: debtNote.trim() || undefined,
+      syncToFinance: debtSyncToFinance,
+      ...(debtSyncToFinance ? { account: debtAccount } : {}),
     });
 
     if (!res.ok) {
@@ -1022,6 +1031,7 @@ export default function FinanceAndSplitScreen() {
     haptics.select();
     setPaymentDebtTarget(debt);
     setPaymentAmountInput('');
+    setPaymentAccount('bank');
     setPaymentError(null);
   };
 
@@ -1035,7 +1045,12 @@ export default function FinanceAndSplitScreen() {
     }
 
     const remainingBefore = getDebtRemaining(paymentDebtTarget);
-    const res = recordDebtPayment(paymentDebtTarget.id, payment);
+    const shouldSync = paymentDebtTarget.syncToFinance !== false;
+    const res = recordDebtPayment(
+      paymentDebtTarget.id,
+      payment,
+      shouldSync ? { account: paymentAccount } : undefined,
+    );
     if (!res.ok) {
       setPaymentError(res.error ?? 'Could not record payment.');
       haptics.warning();
@@ -1109,6 +1124,10 @@ export default function FinanceAndSplitScreen() {
   const [memberError, setMemberError] = useState<string | null>(null);
   const memberInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
 
+  // Trip switcher modal
+  const [showTripPicker, setShowTripPicker] = useState(false);
+  const [tripSearch, setTripSearch] = useState('');
+
   // Create Trip modal
   const [showCreateTrip, setShowCreateTrip] = useState(false);
   const [tripNameInput, setTripNameInput] = useState('');
@@ -1154,6 +1173,25 @@ export default function FinanceAndSplitScreen() {
     () => (activeTrip ? computeTripBalances(activeTrip) : null),
     [activeTrip],
   );
+
+  const tripPickerItems = useMemo(
+    () =>
+      trips.map((trip) => {
+        const rep = computeTripBalances(trip);
+        return {
+          trip,
+          totalSpent: rep.totalSpent,
+          myNet: rep.myNet,
+        };
+      }),
+    [trips],
+  );
+
+  const filteredTripPickerItems = useMemo(() => {
+    const q = tripSearch.trim().toLowerCase();
+    if (!q) return tripPickerItems;
+    return tripPickerItems.filter((item) => item.trip.name.toLowerCase().includes(q));
+  }, [tripPickerItems, tripSearch]);
 
   const memberById = useMemo(() => {
     const map = new Map<string, SplitTrip['members'][number]>();
@@ -1820,7 +1858,7 @@ export default function FinanceAndSplitScreen() {
               <View style={styles.heroTopRow}>
                 <View style={styles.flex}>
                   <Text style={[styles.heroEyebrow, { color: colors.inkMuted }]}>
-                    NET BALANCE • {formatShortMonthFromYM(activeMonth).toUpperCase()}
+                    BALANCE • {formatShortMonthFromYM(activeMonth).toUpperCase()}
                   </Text>
                   <Text
                     style={[styles.heroBigValue, { color: colors.ink }]}
@@ -1840,16 +1878,23 @@ export default function FinanceAndSplitScreen() {
                     style={styles.heroWalletLink}
                   >
                     <Wallet size={12} color={colors.inkMuted} strokeWidth={2.3} />
-                    <Text style={[styles.heroWalletText, { color: colors.inkMuted }]}>
-                      Wallet Total:{' '}
-                      <Text style={{ fontFamily: fonts.extraBold, color: colors.inkSoft }}>
-                        {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
-                        {formatMoney(
-                          finance.currencySymbol,
-                          Math.abs(financeSummary.allTimeBalance),
-                        )}
+                    {Math.abs(financeSummary.allTimeBalance - financeSummary.net) > 0.005 ? (
+                      <Text style={[styles.heroWalletText, { color: colors.inkMuted }]}>
+                        All-time balance:{' '}
+                        <Text style={{ fontFamily: fonts.extraBold, color: colors.inkSoft }}>
+                          {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
+                          {formatMoney(
+                            finance.currencySymbol,
+                            Math.abs(financeSummary.allTimeBalance),
+                          )}
+                        </Text>{' '}
+                        (includes past months)
                       </Text>
-                    </Text>
+                    ) : (
+                      <Text style={[styles.heroWalletText, { color: colors.inkMuted }]}>
+                        View accounts
+                      </Text>
+                    )}
                     <ChevronRight size={12} color={colors.inkMuted} strokeWidth={2.4} />
                   </Pressable>
                 </View>
@@ -2359,12 +2404,28 @@ export default function FinanceAndSplitScreen() {
                             </View>
 
                             <View style={styles.flex}>
-                              <Text
-                                style={[styles.txTitle, { color: colors.ink }]}
-                                numberOfLines={1}
-                              >
-                                {tx.title}
-                              </Text>
+                              <View style={styles.txTitleRow}>
+                                <Text
+                                  style={[styles.txTitle, styles.txTitleShrink, { color: colors.ink }]}
+                                  numberOfLines={1}
+                                >
+                                  {tx.title}
+                                </Text>
+                                {tx.linkedDebtId || tx.linkedBillId ? (
+                                  <View
+                                    style={[
+                                      styles.syncedPill,
+                                      { backgroundColor: colors.creamMuted },
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[styles.syncedPillText, { color: colors.inkSoft }]}
+                                    >
+                                      Synced
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
                               <Text
                                 style={[styles.txMeta, { color: colors.inkSoft }]}
                                 numberOfLines={1}
@@ -2869,6 +2930,21 @@ export default function FinanceAndSplitScreen() {
                                     {formatDayLabel(debt.dayKey, todayDayKey)}
                                   </Text>
                                 </View>
+
+                                {debt.syncToFinance !== false ? (
+                                  <View
+                                    style={[
+                                      styles.syncedPill,
+                                      { backgroundColor: colors.creamMuted },
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[styles.syncedPillText, { color: colors.inkSoft }]}
+                                    >
+                                      Synced
+                                    </Text>
+                                  </View>
+                                ) : null}
 
                                 {dueKey && !debt.settled ? (
                                   <View
@@ -3622,16 +3698,24 @@ export default function FinanceAndSplitScreen() {
                               >
                                 <Check size={13} color={sageInk} strokeWidth={2.8} />
                                 <Text style={[styles.loggedPillText, { color: sageInk }]}>
-                                  Logged
+                                  Synced for {formatShortMonthFromYM(activeMonth)}
                                 </Text>
                               </View>
                             ) : (
-                              <TactileButton
-                                label={`Log for ${formatShortMonthFromYM(activeMonth)}`}
-                                variant="peach"
-                                size="sm"
-                                onPress={() => handleLogBill(bill)}
-                              />
+                              <>
+                                <TactileButton
+                                  label="Log now"
+                                  variant="peach"
+                                  size="sm"
+                                  onPress={() => handleLogBill(bill)}
+                                />
+                                <Text
+                                  style={[styles.billSyncHint, { color: colors.inkMuted }]}
+                                  numberOfLines={1}
+                                >
+                                  Auto-logs on day {bill.dueDayOfMonth}
+                                </Text>
+                              </>
                             )}
                             <View style={styles.flex} />
                             <Pressable
@@ -3694,63 +3778,55 @@ export default function FinanceAndSplitScreen() {
               </View>
             ) : (
               <>
-                {/* Trip Selector Pills + Quick Share / Delete */}
+                {/* Trip Dropdown Switcher + Quick Share / Delete */}
                 <View style={styles.selectorRow}>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.tripPillsContent}
-                    style={styles.flex}
+                  <Pressable
+                    onPress={() => {
+                      haptics.select();
+                      setTripSearch('');
+                      setShowTripPicker(true);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Switch trip. Active trip ${activeTrip.name}`}
+                    style={[
+                      styles.tripDropdownBtn,
+                      styles.flex,
+                      {
+                        backgroundColor: colors.creamCard,
+                        borderColor: colors.borderStrong,
+                      },
+                    ]}
                   >
-                    {trips.map((t) => {
-                      const selected = t.id === activeTrip.id;
-                      return (
-                        <Pressable
-                          key={t.id}
-                          onPress={() => {
-                            haptics.select();
-                            setSelectedTripId(t.id);
-                          }}
-                          style={[
-                            styles.tripPill,
-                            {
-                              backgroundColor: selected ? colors.peach : colors.creamCard,
-                              borderColor: selected ? colors.peachDark : colors.border,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.tripPillText,
-                              { color: selected ? colors.inkInverse : colors.inkSoft },
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {t.name}
-                          </Text>
-                          <View
-                            style={[
-                              styles.tripPillCurr,
-                              {
-                                backgroundColor: selected
-                                  ? 'rgba(255,255,255,0.24)'
-                                  : colors.creamMuted,
-                              },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.tripPillCurrText,
-                                { color: selected ? colors.inkInverse : colors.inkMuted },
-                              ]}
-                            >
-                              {t.currencySymbol}
-                            </Text>
-                          </View>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
+                    <View style={styles.tripDropdownTextCol}>
+                      <Text
+                        style={[styles.tripDropdownTitle, { color: colors.ink }]}
+                        numberOfLines={1}
+                      >
+                        {activeTrip.name}
+                      </Text>
+                      <Text
+                        style={[styles.tripDropdownMeta, { color: colors.inkMuted }]}
+                        numberOfLines={1}
+                      >
+                        {activeTrip.members.length}{' '}
+                        {activeTrip.members.length === 1 ? 'member' : 'members'} •{' '}
+                        {activeTrip.currencySymbol}
+                      </Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.tripCountPill,
+                        { backgroundColor: colors.creamMuted },
+                      ]}
+                    >
+                      <Text style={[styles.tripCountPillText, { color: colors.inkSoft }]}>
+                        {trips.length} {trips.length === 1 ? 'trip' : 'trips'}
+                      </Text>
+                    </View>
+
+                    <ChevronDown size={17} color={colors.inkSoft} strokeWidth={2.4} />
+                  </Pressable>
 
                   <View style={styles.selectorActions}>
                     <Pressable
@@ -5139,6 +5215,85 @@ export default function FinanceAndSplitScreen() {
                 />
               </View>
 
+              {/* Sync with Finance Cashflow */}
+              <View
+                style={[
+                  styles.syncToggleCard,
+                  {
+                    backgroundColor: colors.creamCard,
+                    borderColor: colors.borderStrong,
+                  },
+                ]}
+              >
+                <View style={styles.syncToggleRow}>
+                  <View style={styles.flex}>
+                    <Text style={[styles.syncToggleTitle, { color: colors.ink }]}>
+                      Sync with Finance cashflow
+                    </Text>
+                    <Text style={[styles.syncToggleHelper, { color: colors.inkMuted }]}>
+                      Creates a matching Expense/Income entry and updates when repaid
+                    </Text>
+                  </View>
+                  <Switch
+                    value={debtSyncToFinance}
+                    onValueChange={(val) => {
+                      haptics.select();
+                      setDebtSyncToFinance(val);
+                    }}
+                    trackColor={{ false: colors.creamMuted, true: colors.peach }}
+                    thumbColor={colors.creamCard}
+                    ios_backgroundColor={colors.creamMuted}
+                    accessibilityLabel="Sync with Finance cashflow"
+                  />
+                </View>
+
+                {debtSyncToFinance ? (
+                  <View style={styles.syncAccountWrap}>
+                    <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Account</Text>
+                    <View style={styles.accountsPickerRow}>
+                      {FINANCE_ACCOUNTS.map((acc) => {
+                        const active = debtAccount === acc.id;
+                        return (
+                          <Pressable
+                            key={acc.id}
+                            onPress={() => {
+                              haptics.select();
+                              setDebtAccount(acc.id);
+                            }}
+                            style={[
+                              styles.accountPickerChip,
+                              {
+                                backgroundColor: active ? colors.peachSoft : colors.cream,
+                                borderColor: active
+                                  ? isNight
+                                    ? colors.peachDark
+                                    : colors.peach
+                                  : colors.borderStrong,
+                              },
+                            ]}
+                          >
+                            <FinanceAccountIcon
+                              account={acc.id}
+                              size={14}
+                              color={active ? peachInk : colors.inkMuted}
+                            />
+                            <Text
+                              style={[
+                                styles.catPillText,
+                                { color: active ? peachInk : colors.inkSoft },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {acc.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+
               <TactileButton
                 label="Save IOU"
                 variant="peach"
@@ -5346,6 +5501,56 @@ export default function FinanceAndSplitScreen() {
                           </Text>
                         ) : null}
                       </View>
+
+                      {paymentDebtTarget.syncToFinance !== false ? (
+                        <View style={styles.fieldGroup}>
+                          <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                            Account
+                          </Text>
+                          <View style={styles.accountsPickerRow}>
+                            {FINANCE_ACCOUNTS.map((acc) => {
+                              const active = paymentAccount === acc.id;
+                              return (
+                                <Pressable
+                                  key={acc.id}
+                                  onPress={() => {
+                                    haptics.select();
+                                    setPaymentAccount(acc.id);
+                                  }}
+                                  style={[
+                                    styles.accountPickerChip,
+                                    {
+                                      backgroundColor: active
+                                        ? colors.peachSoft
+                                        : colors.creamCard,
+                                      borderColor: active
+                                        ? isNight
+                                          ? colors.peachDark
+                                          : colors.peach
+                                        : colors.borderStrong,
+                                    },
+                                  ]}
+                                >
+                                  <FinanceAccountIcon
+                                    account={acc.id}
+                                    size={14}
+                                    color={active ? peachInk : colors.inkMuted}
+                                  />
+                                  <Text
+                                    style={[
+                                      styles.catPillText,
+                                      { color: active ? peachInk : colors.inkSoft },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {acc.label}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      ) : null}
 
                       <TactileButton
                         label="Save Payment"
@@ -6421,6 +6626,174 @@ export default function FinanceAndSplitScreen() {
                 />
               </ScrollView>
             ) : null}
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+      {/* TRIP SWITCHER BOTTOM-SHEET MODAL */}
+      <Modal
+        visible={showTripPicker}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowTripPicker(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <Pressable
+            style={styles.modalDismissLayer}
+            onPress={() => setShowTripPicker(false)}
+          />
+          <View
+            style={[
+              styles.modalSheet,
+              styles.modalSheetTall,
+              {
+                backgroundColor: colors.cream,
+                borderColor: colors.borderStrong,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.ink }]}>
+                Switch Trip ({trips.length})
+              </Text>
+              <Pressable
+                onPress={() => setShowTripPicker(false)}
+                accessibilityLabel="Close modal"
+                style={[styles.modalCloseBtn, { backgroundColor: colors.creamMuted }]}
+              >
+                <X size={18} color={colors.inkSoft} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <View style={styles.tripPickerInner}>
+              {trips.length > 3 ? (
+                <View
+                  style={[
+                    styles.searchWrap,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                    },
+                  ]}
+                >
+                  <Search size={16} color={colors.inkMuted} strokeWidth={2.3} />
+                  <TextInput
+                    value={tripSearch}
+                    onChangeText={setTripSearch}
+                    placeholder="Search trips..."
+                    placeholderTextColor={colors.inkMuted}
+                    style={[styles.searchInput, { color: colors.ink }]}
+                  />
+                  {tripSearch.length > 0 ? (
+                    <Pressable onPress={() => setTripSearch('')} hitSlop={8}>
+                      <X size={15} color={colors.inkMuted} strokeWidth={2.5} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.tripPickerList}
+                style={styles.tripPickerScroll}
+              >
+                {filteredTripPickerItems.length === 0 ? (
+                  <View style={styles.tripPickerEmpty}>
+                    <Search size={22} color={colors.inkMuted} strokeWidth={2} />
+                    <Text style={[styles.hintText, { color: colors.inkMuted }]}>
+                      No trips match &quot;{tripSearch.trim()}&quot;
+                    </Text>
+                  </View>
+                ) : (
+                  filteredTripPickerItems.map(({ trip, totalSpent, myNet }) => {
+                    const isActive = activeTrip?.id === trip.id;
+                    const isPos = myNet > 0.005;
+                    const isNeg = myNet < -0.005;
+                    const netText = isPos
+                      ? `+${formatMoney(trip.currencySymbol, myNet)}`
+                      : isNeg
+                        ? `-${formatMoney(trip.currencySymbol, Math.abs(myNet))}`
+                        : 'All settled';
+                    const netColor = isPos ? sageInk : isNeg ? blushInk : colors.inkMuted;
+
+                    return (
+                      <Pressable
+                        key={trip.id}
+                        onPress={() => {
+                          haptics.select();
+                          setSelectedTripId(trip.id);
+                          setShowTripPicker(false);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isActive }}
+                        style={[
+                          styles.tripPickerRow,
+                          {
+                            backgroundColor: isActive ? colors.peachSoft : colors.creamCard,
+                            borderColor: isActive
+                              ? isNight
+                                ? colors.peachDark
+                                : colors.peach
+                              : colors.border,
+                          },
+                        ]}
+                      >
+                        <View style={styles.flex}>
+                          <Text
+                            style={[styles.tripPickerName, { color: colors.ink }]}
+                            numberOfLines={1}
+                          >
+                            {trip.name}
+                          </Text>
+                          <Text
+                            style={[styles.tripPickerMeta, { color: colors.inkSoft }]}
+                            numberOfLines={1}
+                          >
+                            {trip.members.length}{' '}
+                            {trip.members.length === 1 ? 'member' : 'members'} • Spent{' '}
+                            {formatMoney(trip.currencySymbol, totalSpent)}
+                          </Text>
+                        </View>
+
+                        <View style={styles.tripPickerRight}>
+                          <Text
+                            style={[styles.tripPickerNet, { color: netColor }]}
+                            numberOfLines={1}
+                          >
+                            {netText}
+                          </Text>
+                          {isActive ? (
+                            <View
+                              style={[
+                                styles.tripActiveCheck,
+                                { backgroundColor: colors.peach },
+                              ]}
+                            >
+                              <Check size={12} color={colors.inkInverse} strokeWidth={3} />
+                            </View>
+                          ) : null}
+                        </View>
+                      </Pressable>
+                    );
+                  })
+                )}
+              </ScrollView>
+
+              <TactileButton
+                label="Create New Trip"
+                variant="peach"
+                size="lg"
+                fullWidth
+                icon={<Plus size={17} color={colors.inkInverse} strokeWidth={2.8} />}
+                onPress={() => {
+                  setShowTripPicker(false);
+                  openCreateTripModal();
+                }}
+              />
+            </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -8046,5 +8419,141 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
+  },
+  txTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  txTitleShrink: {
+    flexShrink: 1,
+  },
+  syncedPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+  },
+  syncedPillText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 9.5,
+    letterSpacing: 0.2,
+  },
+  billSyncHint: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11.5,
+    flexShrink: 1,
+  },
+  syncToggleCard: {
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    gap: 11,
+  },
+  syncToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  syncToggleTitle: {
+    fontFamily: fonts.extraBold,
+    fontSize: 13.5,
+  },
+  syncToggleHelper: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11.5,
+    lineHeight: 16,
+    marginTop: 2,
+  },
+  syncAccountWrap: {
+    gap: 7,
+  },
+  tripDropdownBtn: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+  },
+  tripDropdownTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  tripDropdownTitle: {
+    fontFamily: fonts.black,
+    fontSize: 14.5,
+  },
+  tripDropdownMeta: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11.5,
+    marginTop: 1,
+  },
+  tripCountPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+  },
+  tripCountPillText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 10.5,
+  },
+  tripPickerInner: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.md,
+    gap: 12,
+    flexShrink: 1,
+  },
+  tripPickerScroll: {
+    maxHeight: 380,
+  },
+  tripPickerList: {
+    gap: 8,
+    paddingBottom: 4,
+  },
+  tripPickerEmpty: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 28,
+    gap: 8,
+  },
+  tripPickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+  },
+  tripPickerName: {
+    fontFamily: fonts.black,
+    fontSize: 15,
+  },
+  tripPickerMeta: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  tripPickerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  tripPickerNet: {
+    fontFamily: fonts.extraBold,
+    fontSize: 13,
+    fontVariant: ['tabular-nums'],
+  },
+  tripActiveCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

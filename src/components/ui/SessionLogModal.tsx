@@ -1,6 +1,6 @@
-import { Clock, X } from 'lucide-react-native';
+import { Clock, Trash2, X } from 'lucide-react-native';
 import React, { useMemo } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CatIllustration } from '@/components/cat/CatIllustration';
@@ -43,8 +43,46 @@ function formatDayHeading(dayKey: string): string {
 }
 
 export function SessionLogModal({ visible, onClose }: SessionLogModalProps) {
-  const { state } = useFocusCat();
+  const { state, deleteSession, clearSessions } = useFocusCat();
   const { colors, isNight } = useTheme();
+
+  const handleDeleteSession = (session: FocusSessionRecord) => {
+    haptics.warning();
+    Alert.alert(
+      'Delete Session?',
+      `Remove "${session.taskName}" (${formatDurationLabel(session.durationSeconds)}) from your history and focus stats?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteSession(session.id);
+            haptics.tap();
+          },
+        },
+      ],
+    );
+  };
+
+  const handleClearAll = () => {
+    haptics.warning();
+    Alert.alert(
+      'Clear All Session Logs?',
+      'Remove all saved focus session logs and reset session/minute totals? Your earned fish and cats will stay safe.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear All',
+          style: 'destructive',
+          onPress: () => {
+            clearSessions();
+            haptics.tap();
+          },
+        },
+      ],
+    );
+  };
 
   const grouped = useMemo(() => {
     const map = new Map<string, FocusSessionRecord[]>();
@@ -74,20 +112,35 @@ export function SessionLogModal({ visible, onClose }: SessionLogModalProps) {
               Every focus sprint you completed
             </Text>
           </View>
-          <Pressable
-            onPress={() => {
-              haptics.tap();
-              onClose();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Close session log"
-            style={[
-              styles.closeBtn,
-              { backgroundColor: colors.creamCard, borderColor: colors.border },
-            ]}
-          >
-            <X size={20} color={colors.inkSoft} strokeWidth={2.5} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            {state.sessions.length > 0 ? (
+              <Pressable
+                onPress={handleClearAll}
+                accessibilityRole="button"
+                accessibilityLabel="Clear all session logs"
+                style={[
+                  styles.clearAllBtn,
+                  { backgroundColor: colors.creamMuted, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.clearAllText, { color: colors.inkSoft }]}>Clear All</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={() => {
+                haptics.tap();
+                onClose();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Close session log"
+              style={[
+                styles.closeBtn,
+                { backgroundColor: colors.creamCard, borderColor: colors.border },
+              ]}
+            >
+              <X size={20} color={colors.inkSoft} strokeWidth={2.5} />
+            </Pressable>
+          </View>
         </View>
 
         {/* Lifetime Summary Strip */}
@@ -176,16 +229,30 @@ export function SessionLogModal({ visible, onClose }: SessionLogModalProps) {
                           </View>
                         </View>
 
-                        <View style={[styles.fishTag, { backgroundColor: colors.skySoft }]}>
-                          <FishIcon size={14} color={colors.sky} accent="#CBE8FB" />
-                          <Text
+                        <View style={styles.rowRight}>
+                          <View style={[styles.fishTag, { backgroundColor: colors.skySoft }]}>
+                            <FishIcon size={14} color={colors.sky} accent="#CBE8FB" />
+                            <Text
+                              style={[
+                                styles.fishText,
+                                { color: isNight ? '#A9D6FA' : colors.skyDark },
+                              ]}
+                            >
+                              +{totalFish}
+                            </Text>
+                          </View>
+                          <Pressable
+                            onPress={() => handleDeleteSession(session)}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Delete session ${session.taskName}`}
                             style={[
-                              styles.fishText,
-                              { color: isNight ? '#A9D6FA' : colors.skyDark },
+                              styles.deleteBtn,
+                              { backgroundColor: colors.creamMuted, borderColor: colors.border },
                             ]}
                           >
-                            +{totalFish}
-                          </Text>
+                            <Trash2 size={14} color={colors.inkMuted} strokeWidth={2.3} />
+                          </Pressable>
                         </View>
                       </SoftCard>
                     );
@@ -282,4 +349,21 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
   fishText: { fontFamily: fonts.extraBold, fontSize: 12, fontVariant: ['tabular-nums'] },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  clearAllBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    borderWidth: 1.2,
+  },
+  clearAllText: { fontFamily: fonts.extraBold, fontSize: 11.5 },
+  rowRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  deleteBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

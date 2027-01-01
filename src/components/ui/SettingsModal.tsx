@@ -1,7 +1,8 @@
-import { Check, ChevronRight, History, Moon, ShieldCheck, Smartphone, Sun, User, Volume2, VolumeX, X } from 'lucide-react-native';
+import { Check, ChevronRight, History, Moon, ShieldCheck, Smartphone, Sun, Volume2, VolumeX, X } from 'lucide-react-native';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { AVATAR_OPTIONS, UserAvatar } from '@/components/ui/UserAvatar';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { THEME_CATALOG } from '@/theme/themes';
 import { fonts, radii } from '@/theme/tokens';
@@ -15,7 +16,7 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModalProps) {
-  const { state, toggleSound, toggleKeepScreenAwake, setUserName } = useFocusCat();
+  const { state, toggleSound, toggleKeepScreenAwake, setUserName, setAvatarId } = useFocusCat();
   const { colors, isNight, themeId, setTheme, setAppearance } = useTheme();
 
   return (
@@ -62,17 +63,15 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
-            {/* Profile Name */}
-            <Text style={[styles.sectionLabel, { color: colors.inkMuted }]}>YOUR NAME</Text>
+            {/* Profile Name & Display Picture */}
+            <Text style={[styles.sectionLabel, { color: colors.inkMuted }]}>YOUR PROFILE &amp; AVATAR</Text>
             <View
               style={[
                 styles.rowCard,
                 { backgroundColor: colors.creamCard, borderColor: colors.border },
               ]}
             >
-              <View style={[styles.rowIcon, { backgroundColor: colors.peachSoft }]}>
-                <User size={18} color={isNight ? colors.peach : colors.peachDark} strokeWidth={2.4} />
-              </View>
+              <UserAvatar avatarId={state.avatarId} userName={state.userName} size={40} />
               <TextInput
                 value={state.userName}
                 onChangeText={setUserName}
@@ -83,6 +82,43 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
                 accessibilityLabel="Your display name"
               />
             </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.avatarStrip}
+            >
+              {AVATAR_OPTIONS.map((opt) => {
+                const selected = opt.id === state.avatarId;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => {
+                      haptics.select();
+                      setAvatarId(opt.id);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    style={[
+                      styles.avatarPill,
+                      {
+                        backgroundColor: selected ? colors.peachSoft : colors.creamCard,
+                        borderColor: selected ? colors.peach : colors.border,
+                      },
+                    ]}
+                  >
+                    <UserAvatar avatarId={opt.id} userName={state.userName} size={32} />
+                    <Text
+                      style={[
+                        styles.avatarPillText,
+                        { color: selected ? (isNight ? colors.peach : colors.peachDark) : colors.inkMuted },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
 
             {/* Appearance */}
             <Text style={[styles.sectionLabel, { color: colors.inkMuted }]}>APPEARANCE</Text>
@@ -580,4 +616,15 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 4,
   },
+  avatarStrip: { gap: 8, paddingVertical: 2 },
+  avatarPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  avatarPillText: { fontFamily: fonts.extraBold, fontSize: 11.5 },
 });

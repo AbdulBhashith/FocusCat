@@ -2,6 +2,17 @@
 
 All notable changes to **FocusCat** are documented in this file.
 
+## [1.8.0] - 2027-01-01
+### Added
+- **Display Picture / Avatar Picker (100% Offline):** Choose from 11 built-in avatars (Initials, all 6 FocusCat SVG cats: `Mochi`, `Yuzu`, `Miso`, `Taro`, `Matcha`, `Pudding`, plus 4 cozy emblems: Moon, Leaf, Sun, Heart) inside Welcome, Profile, and Settings — displayed on Focus & Life Hub.
+- **Session Log Deletion:** Added per-row trash icon delete and `Clear All` confirmation inside `SessionLogModal`, keeping wallet fish and cats safe while updating session/minute totals.
+- **Auto-Sync for IOUs & Recurring Bills:** Lending (`owed_to_me`), borrowing (`i_owe`), repayments, and settlements now auto-create matching Finance transactions (toggleable per IOU) and clean up on delete; due recurring bills auto-log idempotently on load and when added.
+- **Searchable Trip Picker Modal:** Replaced hard-to-swipe horizontal trip pills in **Split with Friends** with a clean dropdown opening a vertical trip list with search, member counts, totals, net balance, and `+ New Trip`.
+
+### Fixed & Changed
+- **Eliminated Duplicate Balance Display:** Finance Hero Card now shows a single **`Balance • <Month>`** when monthly and all-time balances match, showing **`All-time balance`** only when past/other months exist.
+- Updated `README.md` with full `v1.8.0` features, avatar FAQ, Finance sync details, and session deletion guide.
+
 ## [1.7.0] - 2027-01-01
 ### Added
 - **Optional Display Name & Welcome Flow:** Cozy first-launch `WelcomeModal` ("What should Mochi call you?") with Skip option, personalized greetings on Focus & Life Hub, editable name in Settings & Profile modal (no account or login required).

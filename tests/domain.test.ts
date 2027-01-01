@@ -3,10 +3,12 @@ import { describe, it } from 'node:test';
 
 import { BREAK_PRESETS, CAT_MAP, SHOP_MAP, STARTER_FISH, TIMER_PRESETS } from '../src/domain/catalog';
 import {
+  clearAllSessions,
   completeSession,
   computeCatVitality,
   createInitialState,
   customizeCat,
+  deleteSession,
   feedCat,
   getTodaySummary,
   petGardenCat,
@@ -287,5 +289,38 @@ describe('storage serialization', () => {
     assert.equal(noAwake.onboardingCompleted, true);
     assert.equal(corrupt.userName, '');
     assert.equal(corrupt.onboardingCompleted, false);
+    assert.equal(corrupt.avatarId, 'initials');
+
+    const withAvatar = deserializeState(
+      serializeState({ ...state, avatarId: 'yuzu' }),
+      '2026-12-30T11:00:00.000Z',
+    );
+    assert.equal(withAvatar.avatarId, 'yuzu');
+
+    // Session deletion & clear all preserve wallet fish while adjusting totals cleanly
+    let logged = completeSession(state, {
+      taskName: 'Mistaken test sprint',
+      durationSeconds: 10 * 60,
+      mode: 'focus',
+      nowIso: '2026-12-30T12:00:00.000Z',
+    }).state;
+    const fishAfter = logged.fish;
+    const removedId = logged.sessions[0].id;
+    logged = deleteSession(logged, removedId);
+    assert.equal(logged.sessions.length, 0);
+    assert.equal(logged.totalSessions, 0);
+    assert.equal(logged.totalFocusSeconds, 0);
+    assert.equal(logged.fish, fishAfter);
+
+    const cleared = clearAllSessions(
+      completeSession(logged, {
+        taskName: 'Another sprint',
+        durationSeconds: 5 * 60,
+        mode: 'focus',
+        nowIso: '2026-12-30T12:10:00.000Z',
+      }).state,
+    );
+    assert.equal(cleared.sessions.length, 0);
+    assert.equal(cleared.totalSessions, 0);
   });
 });

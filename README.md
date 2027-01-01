@@ -34,7 +34,7 @@
 
 ## UI Previews
 
-> **Note:** These vector UI preview cards accurately illustrate the screens, layouts, and palettes in `v1.7.0`.
+> **Note:** These vector UI preview cards accurately illustrate the screens, layouts, and palettes in `v1.8.0`.
 
 ### Focus Timer, Cat Garden & Fish Shop
 ![FocusCat Core Experience UI Preview](docs/previews/focuscat-focus-garden.png)
@@ -64,13 +64,13 @@
 
 | Module | What you can do |
 | --- | --- |
-| **Focus Timer** | Personalized greeting, `45m / 25m / 15m / 5m` presets, custom `1–120m` stepper, Sanctuary Focus Mode with animated walking cat, completion chime, **Keep Screen Awake**, session history logs, and fair elapsed-minute fish rewards (`<1m = 0 fish`). |
+| **Focus Timer** | Personalized greeting & display picture, `45m / 25m / 15m / 5m` presets, custom `1–120m` stepper, Sanctuary Focus Mode with animated walking cat, completion chime, **Keep Screen Awake**, deletable session history logs (`Delete` / `Clear All`), and fair elapsed-minute fish rewards (`<1m = 0 fish`). |
 | **Cat Collection** | Adopt and customize 6 SVG cats (`Mochi`, `Yuzu`, `Miso`, `Taro`, `Matcha`, `Pudding`) with custom renaming, collar swatches, and wearable accessories. |
 | **Cat Garden** | Expanded interactive meadow with gentle petting, color-coded health/energy bars (`Healthy` / `Hungry` / `Tired` / `Weak`), food pantry, full-energy guard, and live placed toys & decorations. |
 | **Fish Shop** | 33 long-term items across Accessories (12), Toys (8), Garden Decor (10), and repeatable Food (3: Milk, Salmon, Meat). |
 | **Notes & Plan** | Google Keep–style pastel notes (2-col grid/list, inline checklists, pin, search, labels), prioritized To-Do list with one-tap **Focus** handoff, and recurring birthday/anniversary/event countdowns. |
 | **Daily Deen** | Collapsible daily Quran verse / Hadith (20 Quran verses + 15 authentic Hadiths, shuffle, bookmark & share), **Salah** tracker with **`Daily | Weekly | Monthly`** switcher, zero-scroll 5-prayer card (`On-time | Late | Qada | Sunnah` + automatic **Friday `Jumu'ah`** label), and simplified one-tap **Fasting** tracker with color-coded monthly calendars. |
-| **Finance & Split** | Theme-harmonious personal finance manager with Net Balance, Income/Expense, Savings Rate, Cash/UPI/Card accounts, 5 equal icon tabs (`Entries`, `Debts`, `Stats`, `Budget`, `Bills`), **IOUs (`Owed to Me` / `I Owe`)** with partial repayments & settlements, recurring bills, shareable reports, and multi-trip **Split with Friends** with minimum-transfer debt simplification. |
+| **Finance & Split** | Theme-harmonious personal finance manager with smart Balance (only shows all-time total when different from current month), Income/Expense, Savings Rate, Cash/UPI/Card accounts, 5 equal icon tabs (`Entries`, `Debts`, `Stats`, `Budget`, `Bills`), **auto-synced IOUs (`Owed to Me` / `I Owe`)** & **auto-logged Recurring Bills**, shareable reports, and multi-trip **Split with Friends** with a searchable vertical **Trip Picker modal** & minimum-transfer debt simplification. |
 
 ---
 
@@ -140,8 +140,14 @@ npm test                   # Run all unit test suites (node:test)
 
 ## FAQ
 
-**Q: Can I change my display name later?**
-Yes — tap your avatar in the top-right of the **Life** tab, or open **Settings (gear icon)** on the **Focus** tab.
+**Q: Can I change my display name or display picture later?**
+Yes — tap your avatar on the **Life** tab, or open **Settings (gear icon)** on the **Focus** tab to choose from 11 built-in offline display pictures (initials, all 6 FocusCat cats, and 4 cozy emblems). Custom gallery photos can be added in a future release.
+
+**Q: Do IOUs and Recurring Bills automatically update my Finance balance?**
+Yes — lending/borrowing and repayments automatically sync matching Expense/Income transactions (toggleable per IOU), and due recurring bills auto-log idempotently for the current month.
+
+**Q: How do I delete a mistaken focus session?**
+Open **Session History** (via Focus **View All** or **Settings**) and tap the trash icon on any row (or **Clear All**). Your earned fish and cats stay safe.
 
 **Q: What does the `Sunnah` button in Salah mean?**
 It lets you optionally track Sunnah prayers offered before or after each obligatory (Fard) Salah.
@@ -158,6 +164,7 @@ Finance & Trip Split screens include one-tap **Share** buttons for plain-text su
 
 | Version | Highlights |
 | --- | --- |
+| **`v1.8.0`** | Smart non-duplicate Finance balance, searchable vertical Trip Picker modal, focus session deletion (`Delete` / `Clear All`), auto-synced IOUs & recurring bills, 11 offline Display Pictures/Avatars, updated README |
 | **`v1.7.0`** | Welcome username flow, 100% offline privacy badges, clearer `Sunnah` labels, Friday **`Jumu'ah`**, simplified one-tap Fasting, theme-harmonious uncluttered Finance UI, README UI previews |
 | **`v1.6.0`** | On-demand `Daily \| Weekly \| Monthly` Deen switchers, zero-scroll 5-row Salah card, Personal IOUs (`Owed to Me` / `I Owe`), repo & CI/CD polish |
 | **`v1.5.0`** | Monthly Salah & Fasting calendars, focus-only `45m / 25m / 15m / 5m` presets, Personal Finance Manager |
