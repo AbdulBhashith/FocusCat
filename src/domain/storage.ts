@@ -133,6 +133,11 @@ export function deserializeState(
           : 'day',
       soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
       keepScreenAwake: typeof parsed.keepScreenAwake === 'boolean' ? parsed.keepScreenAwake : true,
+      userName: typeof parsed.userName === 'string' ? parsed.userName.trim().slice(0, 24) : '',
+      onboardingCompleted:
+        typeof parsed.onboardingCompleted === 'boolean'
+          ? parsed.onboardingCompleted
+          : Boolean(typeof parsed.userName === 'string' && parsed.userName.trim().length > 0),
     };
   } catch {
     return fallback;

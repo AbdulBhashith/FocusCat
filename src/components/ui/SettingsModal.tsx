@@ -1,6 +1,6 @@
-import { Check, ChevronRight, History, Moon, Smartphone, Sun, Volume2, VolumeX, X } from 'lucide-react-native';
+import { Check, ChevronRight, History, Moon, ShieldCheck, Smartphone, Sun, User, Volume2, VolumeX, X } from 'lucide-react-native';
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { THEME_CATALOG } from '@/theme/themes';
@@ -15,7 +15,7 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModalProps) {
-  const { state, toggleSound, toggleKeepScreenAwake } = useFocusCat();
+  const { state, toggleSound, toggleKeepScreenAwake, setUserName } = useFocusCat();
   const { colors, isNight, themeId, setTheme, setAppearance } = useTheme();
 
   return (
@@ -62,6 +62,28 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+            {/* Profile Name */}
+            <Text style={[styles.sectionLabel, { color: colors.inkMuted }]}>YOUR NAME</Text>
+            <View
+              style={[
+                styles.rowCard,
+                { backgroundColor: colors.creamCard, borderColor: colors.border },
+              ]}
+            >
+              <View style={[styles.rowIcon, { backgroundColor: colors.peachSoft }]}>
+                <User size={18} color={isNight ? colors.peach : colors.peachDark} strokeWidth={2.4} />
+              </View>
+              <TextInput
+                value={state.userName}
+                onChangeText={setUserName}
+                placeholder="What should your cat call you?"
+                placeholderTextColor={colors.inkMuted}
+                maxLength={24}
+                style={[styles.nameInput, { color: colors.ink }]}
+                accessibilityLabel="Your display name"
+              />
+            </View>
+
             {/* Appearance */}
             <Text style={[styles.sectionLabel, { color: colors.inkMuted }]}>APPEARANCE</Text>
             <View
@@ -379,6 +401,36 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
               </View>
               <ChevronRight size={20} color={colors.inkMuted} />
             </Pressable>
+
+            {/* 100% Offline Privacy Guarantee */}
+            <View
+              style={[
+                styles.privacyCard,
+                {
+                  backgroundColor: colors.sageSoft,
+                  borderColor: isNight ? colors.borderStrong : colors.sage,
+                },
+              ]}
+            >
+              <ShieldCheck
+                size={18}
+                color={isNight ? colors.sage : colors.sageDark}
+                strokeWidth={2.4}
+              />
+              <View style={styles.rowCopy}>
+                <Text
+                  style={[
+                    styles.rowTitle,
+                    { color: isNight ? colors.sage : colors.sageDark },
+                  ]}
+                >
+                  100% Offline &amp; On-Device
+                </Text>
+                <Text style={[styles.rowSub, { color: colors.inkSoft }]}>
+                  No servers, no login, no tracking. All your data stays strictly inside this phone.
+                </Text>
+              </View>
+            </View>
           </ScrollView>
         </Pressable>
       </Pressable>
@@ -513,4 +565,19 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
   miniBtnText: { fontFamily: fonts.extraBold, fontSize: 12 },
+  nameInput: {
+    flex: 1,
+    fontFamily: fonts.extraBold,
+    fontSize: 14,
+    paddingVertical: 4,
+  },
+  privacyCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    padding: 12,
+    gap: 10,
+    marginTop: 4,
+  },
 });

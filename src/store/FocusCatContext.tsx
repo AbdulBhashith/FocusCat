@@ -87,6 +87,8 @@ interface FocusCatContextValue {
   toggleSound: () => void;
   setKeepScreenAwake: (enabled: boolean) => void;
   toggleKeepScreenAwake: () => void;
+  setUserName: (name: string) => void;
+  completeOnboarding: (name?: string) => void;
 }
 
 const FocusCatContext = createContext<FocusCatContextValue | null>(null);
@@ -455,6 +457,24 @@ export function FocusCatProvider({
     });
   }, []);
 
+  const setUserName = useCallback((name: string) => {
+    const cleaned = name.trim().slice(0, 24);
+    setState((prev) => {
+      const next = { ...prev, userName: cleaned, onboardingCompleted: true };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const completeOnboarding = useCallback((name?: string) => {
+    setState((prev) => {
+      const cleaned = typeof name === 'string' ? name.trim().slice(0, 24) : prev.userName;
+      const next = { ...prev, userName: cleaned, onboardingCompleted: true };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
   const value = useMemo<FocusCatContextValue>(() => {
     const unlockedCats = getUnlockedCats(state);
     const gardenCats = getGardenCats(state);
@@ -497,6 +517,8 @@ export function FocusCatProvider({
       toggleSound,
       setKeepScreenAwake,
       toggleKeepScreenAwake,
+      setUserName,
+      completeOnboarding,
     };
   }, [
     hydrated,
@@ -527,6 +549,8 @@ export function FocusCatProvider({
     toggleSound,
     setKeepScreenAwake,
     toggleKeepScreenAwake,
+    setUserName,
+    completeOnboarding,
   ]);
 
   return <FocusCatContext.Provider value={value}>{children}</FocusCatContext.Provider>;

@@ -3,8 +3,11 @@ import { describe, it } from 'node:test';
 
 import {
   formatYearMonth,
+  getDefaultFastTypeForDay,
   getMonthFastingCalendar,
   getMonthSalahCalendar,
+  getPrayerMetaForDay,
+  isFridayDayKey,
   setFastEntry,
   setPrayerStatus,
   shiftYearMonth,
@@ -135,6 +138,32 @@ describe('monthly calendar helpers', () => {
     const day14 = cal.cells.find((c) => c.dayKey === '2027-01-14');
     assert.equal(day14?.status, 'intention');
     assert.equal(day14?.isFuture, true);
+  });
+
+  it('detects Friday Jumuah metadata and day-aware default fast types', () => {
+    // 2027-01-01 is Friday, 2026-12-31 is Thursday
+    assert.equal(isFridayDayKey('2027-01-01'), true);
+    assert.equal(isFridayDayKey('2026-12-31'), false);
+
+    assert.deepEqual(getPrayerMetaForDay('dhuhr', '2027-01-01'), {
+      name: 'dhuhr',
+      label: "Jumu'ah",
+      arabic: 'جمعة',
+      hint: 'Friday congregational prayer',
+    });
+
+    const thursdayDhuhr = getPrayerMetaForDay('dhuhr', '2026-12-31');
+    assert.equal(thursdayDhuhr.name, 'dhuhr');
+    assert.equal(thursdayDhuhr.label, 'Dhuhr');
+    assert.equal(thursdayDhuhr.arabic, 'الظهر');
+
+    // Non-dhuhr prayers remain unchanged on Friday
+    assert.equal(getPrayerMetaForDay('fajr', '2027-01-01').label, 'Fajr');
+
+    // 2027-01-04 Mon, 2027-01-05 Tue, 2027-01-07 Thu
+    assert.equal(getDefaultFastTypeForDay('2027-01-04'), 'sunnah_mon_thu');
+    assert.equal(getDefaultFastTypeForDay('2027-01-07'), 'sunnah_mon_thu');
+    assert.equal(getDefaultFastTypeForDay('2027-01-05'), 'nafl');
   });
 });
 

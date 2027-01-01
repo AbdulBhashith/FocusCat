@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/images/icon.png" alt="FocusCat Icon" width="112" height="112" />
   <h1>FocusCat</h1>
-  <p><strong>A cozy, gamified Focus Timer & Personal Life Companion for Android</strong></p>
+  <p><strong>A cozy, 100% offline Focus Timer &amp; Personal Life Companion for Android</strong></p>
 
   <p>
     <a href="https://github.com/AbdulBhashith/FocusCat/actions/workflows/ci-quality-gate.yml">
@@ -15,6 +15,7 @@
     </a>
     <img src="https://img.shields.io/badge/Expo-SDK%2058-4630EB?logo=expo&logoColor=white" alt="Expo SDK 58" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript Strict" />
+    <img src="https://img.shields.io/badge/Privacy-100%25%20Offline-7CC491" alt="100% Offline" />
     <a href="LICENSE">
       <img src="https://img.shields.io/badge/License-MIT-7CC491" alt="MIT License" />
     </a>
@@ -22,6 +23,8 @@
 
   <p>
     <a href="https://github.com/AbdulBhashith/FocusCat/releases/latest"><strong>Download Latest APK</strong></a> •
+    <a href="#ui-previews">UI Previews</a> •
+    <a href="#architecture">Architecture</a> •
     <a href="CHANGELOG.md">Changelog</a> •
     <a href="CONTRIBUTING.md">Contributing</a>
   </p>
@@ -29,48 +32,85 @@
 
 ---
 
-## Features
+## UI Previews
 
-### Focus & Cozy Cat Companion
-- **Focus Timer:** Distraction-free Sanctuary Focus Mode with `45m`, `25m`, `15m`, `5m` presets, custom `1–120m` stepper, wall-clock `endTimeMs` accuracy, completion chime, and optional **Keep Screen Awake**.
-- **Fair Reward System:** Rewards are calculated strictly from actual elapsed minutes (no reward under 1 full minute).
-- **Cat Collection, Garden & Shop:** 6 illustrated SVG cats (`Mochi`, `Yuzu`, `Miso`, `Taro`, `Matcha`, `Pudding`), custom renaming, collars, 33 shop items (accessories, toys, garden decor, food), vitality care, and an interactive meadow garden with petting & feeding.
-- **Themes & Day/Night Mode:** 4 handcrafted cozy themes (*Warm Oat*, *Matcha*, *Sakura*, *Blueberry*), each with Day and starry Night palettes.
+> **Note:** These vector UI preview cards accurately illustrate the screens, layouts, and palettes in `v1.7.0`.
 
-### Life Hub (Offline-First)
-- **Notes, To-Do & Reminders:** Google Keep–style pastel note cards (grid/list, checklists, pins, search, labels), prioritized To-Do list with one-tap **Focus** handoff, and recurring birthday/anniversary/event countdowns.
-- **Daily Deen Tracker:** Deterministic daily Quran verse / Hadith (20 Quran verses + 15 authentic Hadiths with shuffle, bookmark & share), **Salah** tracker with **Daily** (zero-scroll single card for all 5 prayers: On-time, Late, Qada & Sunnah), **Weekly**, and color-coded **Monthly** views, plus **Fasting** tracker with Daily / Weekly / Monthly calendars.
-- **Finance & Split:** Personal cashflow manager (monthly Income/Expense/Net, savings rate, Cash/UPI/Card accounts, category bars, overall & per-category budgets, recurring bills), **IOUs (`Owed to Me` / `I Owe`)** with partial repayments & settlements, and multi-trip **Split with Friends** with minimum-transfer debt simplification and shareable summaries.
+### Focus Timer, Cat Garden & Fish Shop
+![FocusCat Core Experience UI Preview](docs/previews/focuscat-focus-garden.png)
+
+### Life Hub: Notes & Reminders, Daily Deen & Finance / Split
+![FocusCat Life Hub UI Preview](docs/previews/focuscat-life-hub.png)
+
+### 4 Cozy Themes × Day & Night Mode
+![FocusCat Theme Gallery](docs/previews/focuscat-themes.png)
+
+---
+
+## 100% Offline & Private Guarantee
+
+**Yes — every single piece of your data stays strictly on your phone.**
+
+| Question | Answer |
+| --- | --- |
+| Does FocusCat require an account or login? | **No** — optional display name only, stored locally |
+| Are there any backend servers or cloud databases? | **No** — zero API calls, zero telemetry, zero ads |
+| Where is my data stored? | Local Android `AsyncStorage` (`@focuscat/state/v1` and `@focuscat/life/v1`) |
+| Does it work in airplane mode? | **Yes** — 100% of features work completely offline |
+
+---
+
+## Complete Feature Guide
+
+| Module | What you can do |
+| --- | --- |
+| **Focus Timer** | Personalized greeting, `45m / 25m / 15m / 5m` presets, custom `1–120m` stepper, Sanctuary Focus Mode with animated walking cat, completion chime, **Keep Screen Awake**, session history logs, and fair elapsed-minute fish rewards (`<1m = 0 fish`). |
+| **Cat Collection** | Adopt and customize 6 SVG cats (`Mochi`, `Yuzu`, `Miso`, `Taro`, `Matcha`, `Pudding`) with custom renaming, collar swatches, and wearable accessories. |
+| **Cat Garden** | Expanded interactive meadow with gentle petting, color-coded health/energy bars (`Healthy` / `Hungry` / `Tired` / `Weak`), food pantry, full-energy guard, and live placed toys & decorations. |
+| **Fish Shop** | 33 long-term items across Accessories (12), Toys (8), Garden Decor (10), and repeatable Food (3: Milk, Salmon, Meat). |
+| **Notes & Plan** | Google Keep–style pastel notes (2-col grid/list, inline checklists, pin, search, labels), prioritized To-Do list with one-tap **Focus** handoff, and recurring birthday/anniversary/event countdowns. |
+| **Daily Deen** | Collapsible daily Quran verse / Hadith (20 Quran verses + 15 authentic Hadiths, shuffle, bookmark & share), **Salah** tracker with **`Daily | Weekly | Monthly`** switcher, zero-scroll 5-prayer card (`On-time | Late | Qada | Sunnah` + automatic **Friday `Jumu'ah`** label), and simplified one-tap **Fasting** tracker with color-coded monthly calendars. |
+| **Finance & Split** | Theme-harmonious personal finance manager with Net Balance, Income/Expense, Savings Rate, Cash/UPI/Card accounts, 5 equal icon tabs (`Entries`, `Debts`, `Stats`, `Budget`, `Bills`), **IOUs (`Owed to Me` / `I Owe`)** with partial repayments & settlements, recurring bills, shareable reports, and multi-trip **Split with Friends** with minimum-transfer debt simplification. |
 
 ---
 
 ## Download & Install (Android)
 
-1. Open **[Releases](https://github.com/AbdulBhashith/FocusCat/releases/latest)**.
+1. Visit **[GitHub Releases](https://github.com/AbdulBhashith/FocusCat/releases/latest)**.
 2. Download `FocusCat-vX.Y.Z.apk` (`arm64-v8a`).
-3. Open the APK on your Android phone and approve installation if prompted.
-
-All progress and personal data are stored **locally on-device** using `AsyncStorage` (`@focuscat/state/v1` and `@focuscat/life/v1`). No account or cloud login is required.
+3. Open the APK on your Android phone and approve installation when prompted.
+4. Upgrades install cleanly over older versions signed with the same key while keeping all saved data.
 
 ---
 
-## Project Structure
+## Architecture
+
+```mermaid
+flowchart TD
+  UI["Expo Router Screens (app/)"] --> CTX1["FocusCatContext (@focuscat/state/v1)"]
+  UI --> CTX2["LifeContext (@focuscat/life/v1)"]
+  CTX1 --> D1["src/domain/ (timer, economy, catalog, storage)"]
+  CTX2 --> D2["src/domain/ (notes, deen, finance, split)"]
+  CTX1 --> AS["AsyncStorage (100% On-Device)"]
+  CTX2 --> AS
+  UI --> THEME["4 Cozy Themes x Day & Night (src/theme/)"]
+```
 
 ```text
 ├── app/                     # Expo Router screens
 │   ├── (tabs)/              # Bottom tab navigator (Focus, Garden, Cats, Shop, Life)
 │   ├── notes.tsx            # Keep-style Notes, To-Do & Reminders
-│   ├── deen.tsx             # Salah, Fasting & Daily Quran/Hadith
+│   ├── deen.tsx             # Salah (Daily/Weekly/Monthly), Fasting & Daily Reflection
 │   ├── split.tsx            # Personal Finance, IOUs & Trip Splitting
 │   └── success.tsx          # Session completion celebration modal
 ├── src/
-│   ├── components/          # Reusable design system & SVG illustrations
-│   ├── domain/              # Pure TypeScript domain logic & calculations
+│   ├── components/          # Reusable design system, WelcomeModal, SettingsModal, SVGs
+│   ├── domain/              # Pure TypeScript domain logic (tested with node:test)
 │   ├── store/               # AsyncStorage-backed React contexts
-│   ├── theme/               # Design tokens & 4 Day/Night theme palettes
-│   └── utils/               # Audio & haptics helpers
-├── tests/                   # node:test unit suites covering all domains
-├── assets/                  # App icons, Lottie animations & completion chime
+│   ├── theme/               # Tokens & 4 Day/Night theme palettes
+│   └── utils/               # Audio chime & haptics helpers
+├── tests/                   # Unit test suites (domain, life, finance, deen, split)
+├── docs/previews/           # Vector UI preview cards for README
 └── .github/workflows/       # Automated CI/CD pipelines
 ```
 
@@ -78,12 +118,12 @@ All progress and personal data are stored **locally on-device** using `AsyncStor
 
 ## CI/CD Pipelines
 
-| Workflow | Trigger | What it does |
+| Workflow | Trigger | Steps |
 | --- | --- | --- |
-| **Quality Gate (Types, Tests & Bundle)** | Push / PR to `main` | Runs `npm ci`, `npx tsc --noEmit`, `npm test`, and `npx expo export --platform android` |
-| **Android Release Pipeline** | Push to `main` (non-docs) / manual | Verifies types & tests, prebuilds Android, compiles `arm64-v8a` release APK, computes SHA-256, and publishes a GitHub Release |
+| **Quality Gate (Types, Tests & Bundle)** | Push / PR to `main` | `npm ci` → `npx tsc --noEmit` → `npm test` → `npx expo export --platform android` |
+| **Android Release Pipeline** | Push to `main` (non-docs) / manual | Verify types & tests → Expo prebuild → Gradle `assembleRelease` (`arm64-v8a`) → SHA-256 → Publish GitHub Release |
 
-Optional repository secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) enable custom release signing; without them, the pipeline defaults to debug signing for sideloading.
+Optional repository secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) enable custom release signing; without them, the pipeline defaults to debug signing for direct sideloading.
 
 ---
 
@@ -91,19 +131,38 @@ Optional repository secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`
 
 ```bash
 npm install
-npx expo start --android   # Run in Expo Go or emulator
+npx expo start --android   # Launch in Expo Go or emulator
 npx tsc --noEmit           # Strict TypeScript check
 npm test                   # Run all unit test suites (node:test)
 ```
 
 ---
 
-## Tech Stack
+## FAQ
 
-- **Framework:** Expo SDK 58 • React Native 0.88 • TypeScript (strict)
-- **Navigation:** Expo Router
-- **Animation & Media:** Reanimated 4 • React Native SVG • Lottie • Expo Audio • Expo Haptics
-- **Storage & UI:** AsyncStorage • Nunito (`@expo-google-fonts/nunito`) • Lucide Icons
+**Q: Can I change my display name later?**
+Yes — tap your avatar in the top-right of the **Life** tab, or open **Settings (gear icon)** on the **Focus** tab.
+
+**Q: What does the `Sunnah` button in Salah mean?**
+It lets you optionally track Sunnah prayers offered before or after each obligatory (Fard) Salah.
+
+**Q: Why does Dhuhr change to Jumu'ah on Fridays?**
+To accurately reflect the Friday congregational prayer while preserving your daily prayer count and streaks.
+
+**Q: How do I back up or share reports?**
+Finance & Trip Split screens include one-tap **Share** buttons for plain-text summaries (WhatsApp/Notes ready).
+
+---
+
+## Release History
+
+| Version | Highlights |
+| --- | --- |
+| **`v1.7.0`** | Welcome username flow, 100% offline privacy badges, clearer `Sunnah` labels, Friday **`Jumu'ah`**, simplified one-tap Fasting, theme-harmonious uncluttered Finance UI, README UI previews |
+| **`v1.6.0`** | On-demand `Daily \| Weekly \| Monthly` Deen switchers, zero-scroll 5-row Salah card, Personal IOUs (`Owed to Me` / `I Owe`), repo & CI/CD polish |
+| **`v1.5.0`** | Monthly Salah & Fasting calendars, focus-only `45m / 25m / 15m / 5m` presets, Personal Finance Manager |
+| **`v1.4.0`** | Life Hub (`Notes/To-Do/Reminders`, `Daily Deen`, `Split with Friends`), GitHub Actions CI & auto-release |
+| **`v1.0–1.3`** | FocusCat MVP, Day/Night themes, completion chime, long-term economy, cat vitality, garden feeding & exact elapsed-minute rewards |
 
 ---
 

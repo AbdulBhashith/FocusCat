@@ -2,6 +2,19 @@
 
 All notable changes to **FocusCat** are documented in this file.
 
+## [1.7.0] - 2027-01-01
+### Added
+- **Optional Display Name & Welcome Flow:** Cozy first-launch `WelcomeModal` ("What should Mochi call you?") with Skip option, personalized greetings on Focus & Life Hub, editable name in Settings & Profile modal (no account or login required).
+- **100% Offline & On-Device Privacy Badges:** Added clear privacy confirmation in Welcome, Profile, Settings, and Life Hub footer.
+- **README UI Previews & Details:** Added 3 crisp theme-accurate UI preview cards (`docs/previews/`), Mermaid architecture diagram, Offline Privacy table, FAQ, and release history table.
+
+### Changed & Fixed
+- **Friday `Jumu'ah`:** Automatically displays `Jumu'ah • جمعة` instead of `Dhuhr` on Fridays across the Salah tracker (and `J` in Weekly view) while keeping streaks consistent.
+- **Clear `Sunnah` Label:** Replaced cryptic `★S` button with readable **`Sunnah`** pill and helper legend explaining optional Sunnah prayers.
+- **Simplified One-Tap Fasting:** Big `Mark Fasted` toggle with smart Mon/Thu default and collapsible `Customize type or add note` section.
+- **Theme-Harmonious, Uncluttered Finance UI:** Replaced forced green hero card with theme-matched surfaces (`creamCard` / active theme accents) and replaced cramped scrolling tabs with a crisp 5-item equal icon tab bar (`Entries`, `Debts`, `Stats`, `Budget`, `Bills`).
+- **Life Hub Top-Right Action:** Replaced the decorative sparkle box with a tappable Profile Avatar button to edit your name and check offline privacy info.
+
 ## [1.6.0] - 2027-01-01
 ### Added
 - **On-demand `Daily | Weekly | Monthly` switcher** in both the **Salah** and **Fasting** trackers so only the view you need is shown at a time.

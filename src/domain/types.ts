@@ -183,6 +183,8 @@ export interface FocusCatState {
   appearance: AppearanceMode;
   soundEnabled: boolean;
   keepScreenAwake: boolean;
+  userName: string;
+  onboardingCompleted: boolean;
 }
 
 export interface ActionResult<T = FocusCatState> {

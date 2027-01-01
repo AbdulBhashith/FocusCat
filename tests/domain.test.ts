@@ -279,9 +279,13 @@ describe('storage serialization', () => {
     assert.equal(corrupt.keepScreenAwake, true);
 
     const noAwake = deserializeState(
-      serializeState({ ...state, keepScreenAwake: false }),
+      serializeState({ ...state, keepScreenAwake: false, userName: 'Abdul', onboardingCompleted: true }),
       '2026-12-30T11:00:00.000Z',
     );
     assert.equal(noAwake.keepScreenAwake, false);
+    assert.equal(noAwake.userName, 'Abdul');
+    assert.equal(noAwake.onboardingCompleted, true);
+    assert.equal(corrupt.userName, '');
+    assert.equal(corrupt.onboardingCompleted, false);
   });
 });

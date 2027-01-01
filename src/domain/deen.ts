@@ -355,6 +355,35 @@ export const PRAYER_META: readonly PrayerMeta[] = [
   { name: 'isha', label: 'Isha', arabic: 'العشاء', hint: 'Night' },
 ];
 
+const JUMUAH_META: PrayerMeta = {
+  name: 'dhuhr',
+  label: "Jumu'ah",
+  arabic: 'جمعة',
+  hint: 'Friday congregational prayer',
+};
+
+function getDayOfWeek(dayKey: string): number {
+  const parts = dayKey.split('-').map(Number);
+  const y = Number.isFinite(parts[0]) ? parts[0] : 1970;
+  const m = Number.isFinite(parts[1]) ? parts[1] : 1;
+  const d = Number.isFinite(parts[2]) ? parts[2] : 1;
+  return new Date(y, m - 1, d).getDay();
+}
+
+export function isFridayDayKey(dayKey: string): boolean {
+  return getDayOfWeek(dayKey) === 5;
+}
+
+export function getPrayerMetaForDay(
+  prayerName: PrayerName,
+  dayKey: string,
+): PrayerMeta {
+  if (prayerName === 'dhuhr' && isFridayDayKey(dayKey)) {
+    return JUMUAH_META;
+  }
+  return PRAYER_META.find((meta) => meta.name === prayerName) ?? PRAYER_META[0];
+}
+
 export function createEmptyDaySalah(): DaySalahLog {
   return {
     fajr: { status: 'pending' },
@@ -490,6 +519,11 @@ export const FAST_TYPE_META: readonly FastTypeMeta[] = [
   { type: 'qada', label: 'Qada', hint: 'Make-up fast' },
   { type: 'nafl', label: 'Nafl', hint: 'Voluntary fast' },
 ];
+
+export function getDefaultFastTypeForDay(dayKey: string): FastType {
+  const dow = getDayOfWeek(dayKey);
+  return dow === 1 || dow === 4 ? 'sunnah_mon_thu' : 'nafl';
+}
 
 export type FastEntryPatch = Partial<Pick<FastEntry, 'type' | 'status' | 'note'>>;
 

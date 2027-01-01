@@ -1585,7 +1585,7 @@ export default function FinanceAndSplitScreen() {
         <TactileButton
           label={mode === 'finance' ? (financeTab === 'debts' ? 'IOU' : 'Entry') : 'Trip'}
           size="sm"
-          variant={mode === 'finance' ? 'sage' : 'peach'}
+          variant="peach"
           icon={<Plus size={14} color={colors.inkInverse} strokeWidth={2.8} />}
           onPress={() => {
             if (mode === 'finance') {
@@ -1625,7 +1625,7 @@ export default function FinanceAndSplitScreen() {
           >
             <Wallet
               size={15}
-              color={mode === 'finance' ? sageInk : colors.inkMuted}
+              color={mode === 'finance' ? peachInk : colors.inkMuted}
               strokeWidth={2.4}
             />
             <Text
@@ -1783,12 +1783,12 @@ export default function FinanceAndSplitScreen() {
                 style={[
                   styles.currencyChip,
                   {
-                    backgroundColor: colors.honeySoft,
-                    borderColor: colors.borderStrong,
+                    backgroundColor: colors.creamCard,
+                    borderColor: colors.border,
                   },
                 ]}
               >
-                <Text style={[styles.currencyChipText, { color: honeyInk }]}>
+                <Text style={[styles.currencyChipText, { color: colors.ink }]}>
                   {finance.currencySymbol}
                 </Text>
               </Pressable>
@@ -1800,21 +1800,21 @@ export default function FinanceAndSplitScreen() {
                 style={[
                   styles.iconActionBtn,
                   {
-                    backgroundColor: colors.skySoft,
+                    backgroundColor: colors.creamCard,
                     borderColor: colors.border,
                   },
                 ]}
               >
-                <Share2 size={16} color={skyInk} strokeWidth={2.3} />
+                <Share2 size={16} color={colors.inkSoft} strokeWidth={2.3} />
               </Pressable>
             </View>
 
-            {/* Hero Cashflow Card */}
+            {/* Calm, Theme-Harmonious Hero Cashflow Card */}
             <SoftCard
-              tint={isNight ? colors.creamCard : colors.sageSoft}
-              borderColor={isNight ? colors.borderStrong : colors.sage}
-              lipColor={isNight ? colors.lipNeutral : colors.sageDark}
-              lipHeight={5}
+              tint={colors.creamCard}
+              borderColor={colors.border}
+              lipColor={colors.lipNeutral}
+              lipHeight={4}
               contentStyle={styles.heroCard}
             >
               <View style={styles.heroTopRow}>
@@ -1823,22 +1823,35 @@ export default function FinanceAndSplitScreen() {
                     NET BALANCE • {formatShortMonthFromYM(activeMonth).toUpperCase()}
                   </Text>
                   <Text
-                    style={[
-                      styles.heroBigValue,
-                      {
-                        color:
-                          financeSummary.net > 0.005
-                            ? sageInk
-                            : financeSummary.net < -0.005
-                              ? blushInk
-                              : colors.ink,
-                      },
-                    ]}
+                    style={[styles.heroBigValue, { color: colors.ink }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
                     {formatSignedMoney(finance.currencySymbol, financeSummary.net)}
                   </Text>
+                  <Pressable
+                    onPress={() => {
+                      haptics.select();
+                      setFinanceTab('categories');
+                    }}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel="View account balances in Stats"
+                    style={styles.heroWalletLink}
+                  >
+                    <Wallet size={12} color={colors.inkMuted} strokeWidth={2.3} />
+                    <Text style={[styles.heroWalletText, { color: colors.inkMuted }]}>
+                      Wallet Total:{' '}
+                      <Text style={{ fontFamily: fonts.extraBold, color: colors.inkSoft }}>
+                        {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
+                        {formatMoney(
+                          finance.currencySymbol,
+                          Math.abs(financeSummary.allTimeBalance),
+                        )}
+                      </Text>
+                    </Text>
+                    <ChevronRight size={12} color={colors.inkMuted} strokeWidth={2.4} />
+                  </Pressable>
                 </View>
 
                 {financeSummary.savingsRate !== null ? (
@@ -1847,21 +1860,20 @@ export default function FinanceAndSplitScreen() {
                       styles.savingsPill,
                       {
                         backgroundColor:
-                          financeSummary.net >= 0 ? colors.creamCard : colors.blushSoft,
-                        borderColor:
-                          financeSummary.net >= 0 ? colors.sage : colors.blush,
+                          financeSummary.net >= 0 ? colors.sageSoft : colors.dangerSoft,
+                        borderColor: colors.border,
                       },
                     ]}
                   >
-                    <TrendingUp
-                      size={13}
-                      color={financeSummary.net >= 0 ? sageInk : blushInk}
-                      strokeWidth={2.5}
-                    />
+                    {financeSummary.net >= 0 ? (
+                      <TrendingUp size={12} color={sageInk} strokeWidth={2.5} />
+                    ) : (
+                      <TrendingDown size={12} color={dangerInk} strokeWidth={2.5} />
+                    )}
                     <Text
                       style={[
                         styles.savingsPillText,
-                        { color: financeSummary.net >= 0 ? sageInk : blushInk },
+                        { color: financeSummary.net >= 0 ? sageInk : dangerInk },
                       ]}
                     >
                       {financeSummary.savingsRate}% saved
@@ -1870,93 +1882,70 @@ export default function FinanceAndSplitScreen() {
                 ) : null}
               </View>
 
-              {/* 3-Stat Row */}
+              {/* Spacious 2-Column Income | Expense Row */}
               <View style={styles.heroStatsRow}>
                 <View
                   style={[
                     styles.heroStatBox,
-                    { backgroundColor: colors.creamCard, borderColor: colors.border },
+                    { backgroundColor: colors.creamDeep, borderColor: colors.border },
                   ]}
                 >
                   <View style={styles.heroStatLabelRow}>
-                    <ArrowDownLeft size={12} color={sageInk} strokeWidth={2.7} />
-                    <Text style={[styles.heroStatLabel, { color: sageInk }]}>INCOME</Text>
+                    <View style={[styles.heroStatDot, { backgroundColor: sageInk }]} />
+                    <Text style={[styles.heroStatLabel, { color: colors.inkMuted }]}>
+                      INCOME
+                    </Text>
                   </View>
                   <Text
                     style={[styles.heroStatValue, { color: sageInk }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
-                    {formatMoney(finance.currencySymbol, financeSummary.income)}
+                    +{formatMoney(finance.currencySymbol, financeSummary.income)}
                   </Text>
                 </View>
 
                 <View
                   style={[
                     styles.heroStatBox,
-                    { backgroundColor: colors.creamCard, borderColor: colors.border },
+                    { backgroundColor: colors.creamDeep, borderColor: colors.border },
                   ]}
                 >
                   <View style={styles.heroStatLabelRow}>
-                    <ArrowUpRight size={12} color={blushInk} strokeWidth={2.7} />
-                    <Text style={[styles.heroStatLabel, { color: blushInk }]}>EXPENSE</Text>
+                    <View style={[styles.heroStatDot, { backgroundColor: blushInk }]} />
+                    <Text style={[styles.heroStatLabel, { color: colors.inkMuted }]}>
+                      EXPENSE
+                    </Text>
                   </View>
                   <Text
                     style={[styles.heroStatValue, { color: blushInk }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
-                    {formatMoney(finance.currencySymbol, financeSummary.expense)}
-                  </Text>
-                </View>
-
-                <View
-                  style={[
-                    styles.heroStatBox,
-                    { backgroundColor: colors.creamCard, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={styles.heroStatLabelRow}>
-                    <Wallet size={12} color={skyInk} strokeWidth={2.5} />
-                    <Text style={[styles.heroStatLabel, { color: skyInk }]}>WALLET</Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.heroStatValue,
-                      {
-                        color:
-                          financeSummary.allTimeBalance < -0.005 ? blushInk : colors.ink,
-                      },
-                    ]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
-                    {formatMoney(
-                      finance.currencySymbol,
-                      Math.abs(financeSummary.allTimeBalance),
-                    )}
+                    -{formatMoney(finance.currencySymbol, financeSummary.expense)}
                   </Text>
                 </View>
               </View>
 
-              {/* Overall Monthly Budget Progress Bar */}
+              {/* Slim Tappable Monthly Budget Progress Bar */}
               {financeSummary.budgetStatus && overallBudgetTone ? (
                 <Pressable
                   onPress={openOverallBudgetModal}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit monthly budget"
                   style={[
                     styles.budgetBarCard,
                     {
-                      backgroundColor: colors.creamCard,
+                      backgroundColor: colors.creamDeep,
                       borderColor: colors.border,
                     },
                   ]}
                 >
                   <View style={styles.labelRowBetween}>
                     <Text style={[styles.budgetBarTitle, { color: colors.ink }]}>
-                      Monthly Budget •{' '}
+                      Monthly Budget{' '}
                       <Text style={{ color: overallBudgetTone.ink }}>
-                        {financeSummary.budgetStatus.pct}%
+                        • {financeSummary.budgetStatus.pct}%
                       </Text>
                     </Text>
                     <Text
@@ -2001,220 +1990,227 @@ export default function FinanceAndSplitScreen() {
               ) : (
                 <Pressable
                   onPress={openOverallBudgetModal}
+                  accessibilityRole="button"
+                  accessibilityLabel="Set monthly budget"
                   style={[
                     styles.setBudgetBtn,
                     {
-                      backgroundColor: colors.creamCard,
-                      borderColor: isNight ? colors.borderStrong : colors.sage,
+                      backgroundColor: colors.creamDeep,
+                      borderColor: colors.borderStrong,
                     },
                   ]}
                 >
-                  <SlidersHorizontal size={14} color={sageInk} strokeWidth={2.4} />
-                  <Text style={[styles.setBudgetBtnText, { color: sageInk }]}>
+                  <SlidersHorizontal size={13} color={peachInk} strokeWidth={2.4} />
+                  <Text style={[styles.setBudgetBtnText, { color: peachInk }]}>
                     Set monthly budget
                   </Text>
                 </Pressable>
               )}
-
-              {/* Quick Owed to Me / I Owe Summary Strip */}
-              <View style={styles.heroDebtStrip}>
-                <Pressable
-                  onPress={() => jumpToDebtsFilter('owed_to_me')}
-                  accessibilityRole="button"
-                  accessibilityLabel="View money owed to you"
-                  style={[
-                    styles.heroDebtPill,
-                    {
-                      backgroundColor: colors.sageSoft,
-                      borderColor: isNight ? colors.borderStrong : colors.sage,
-                    },
-                  ]}
-                >
-                  <ArrowDownLeft size={12} color={sageInk} strokeWidth={2.7} />
-                  <Text
-                    style={[styles.heroDebtPillText, { color: sageInk }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.78}
-                  >
-                    Owed to you: {formatMoney(finance.currencySymbol, debtSummary.totalOwedToMe)}
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => jumpToDebtsFilter('i_owe')}
-                  accessibilityRole="button"
-                  accessibilityLabel="View money you owe"
-                  style={[
-                    styles.heroDebtPill,
-                    {
-                      backgroundColor: colors.blushSoft,
-                      borderColor: isNight ? colors.borderStrong : colors.blush,
-                    },
-                  ]}
-                >
-                  <ArrowUpRight size={12} color={blushInk} strokeWidth={2.7} />
-                  <Text
-                    style={[styles.heroDebtPillText, { color: blushInk }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.78}
-                  >
-                    You owe: {formatMoney(finance.currencySymbol, debtSummary.totalIOwe)}
-                  </Text>
-                </Pressable>
-              </View>
             </SoftCard>
 
-            {/* Account Balances Strip */}
-            <View style={styles.accountsRow}>
-              {FINANCE_ACCOUNTS.map((acc) => {
-                const bal = financeSummary.accountBalances[acc.id];
-                const isNeg = bal < -0.005;
-                const iconColor =
-                  acc.id === 'cash' ? sageInk : acc.id === 'bank' ? skyInk : colors.lavenderDark;
-                const iconBg =
-                  acc.id === 'cash'
-                    ? colors.sageSoft
-                    : acc.id === 'bank'
-                      ? colors.skySoft
-                      : colors.lavenderSoft;
-                return (
-                  <View
-                    key={acc.id}
-                    style={[
-                      styles.accountCard,
-                      {
-                        backgroundColor: colors.creamCard,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
-                    <View style={[styles.accountIconWrap, { backgroundColor: iconBg }]}>
-                      <FinanceAccountIcon
-                        account={acc.id}
-                        size={14}
-                        color={isNight && acc.id === 'card' ? colors.lavender : iconColor}
-                      />
-                    </View>
-                    <Text
-                      style={[styles.accountLabel, { color: colors.inkMuted }]}
-                      numberOfLines={1}
-                    >
-                      {acc.label}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.accountBalance,
-                        { color: isNeg ? blushInk : colors.ink },
-                      ]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                    >
-                      {isNeg ? '-' : ''}
-                      {formatMoney(finance.currencySymbol, Math.abs(bal))}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-
-            {/* 5-Way Scrollable Compact Finance Sub-Switcher */}
+            {/* Clean 5-Item Equal Icon Tab Bar (All 5 visible on 360dp!) */}
             <View
               style={[
-                styles.segmentBarScrollOuter,
+                styles.financeTabBar,
                 {
                   backgroundColor: colors.creamMuted,
                   borderColor: colors.border,
                 },
               ]}
             >
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.segmentBarScrollContent}
-              >
-                {(
-                  [
-                    { id: 'transactions', label: 'Entries' },
-                    { id: 'debts', label: 'Debts', count: openDebtCount },
-                    { id: 'categories', label: 'Categories' },
-                    { id: 'budgets', label: 'Budgets' },
-                    { id: 'bills', label: 'Bills' },
-                  ] as { id: FinanceTab; label: string; count?: number }[]
-                ).map((tab) => {
-                  const active = financeTab === tab.id;
-                  return (
-                    <Pressable
-                      key={tab.id}
-                      onPress={() => {
-                        haptics.select();
-                        setFinanceTab(tab.id);
-                      }}
-                      style={[
-                        styles.segmentItemScroll,
-                        active && {
-                          backgroundColor: colors.creamCard,
-                          borderColor: colors.borderStrong,
-                          borderWidth: 1.5,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.segmentLabelCompact,
-                          { color: active ? colors.ink : colors.inkMuted },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {tab.label}
-                      </Text>
-                      {tab.count && tab.count > 0 ? (
+              {(
+                [
+                  { id: 'transactions', label: 'Entries', Icon: Receipt },
+                  { id: 'debts', label: 'Debts', Icon: HandCoins, count: openDebtCount },
+                  { id: 'categories', label: 'Stats', Icon: PieChart },
+                  { id: 'budgets', label: 'Budget', Icon: SlidersHorizontal },
+                  { id: 'bills', label: 'Bills', Icon: Repeat },
+                ] as {
+                  id: FinanceTab;
+                  label: string;
+                  Icon: typeof Receipt;
+                  count?: number;
+                }[]
+              ).map(({ id, label, Icon, count }) => {
+                const active = financeTab === id;
+                return (
+                  <Pressable
+                    key={id}
+                    onPress={() => {
+                      haptics.select();
+                      setFinanceTab(id);
+                    }}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={label}
+                    style={[
+                      styles.financeTabItem,
+                      active && {
+                        backgroundColor: colors.peachSoft,
+                        borderColor: isNight ? colors.peachDark : colors.peach,
+                        borderWidth: 1,
+                      },
+                    ]}
+                  >
+                    <View style={styles.financeTabIconWrap}>
+                      <Icon
+                        size={17}
+                        color={active ? peachInk : colors.inkMuted}
+                        strokeWidth={active ? 2.4 : 2}
+                      />
+                      {count && count > 0 ? (
                         <View
                           style={[
-                            styles.segmentCount,
+                            styles.financeTabDot,
                             {
-                              backgroundColor: active ? colors.sageSoft : colors.creamDeep,
+                              backgroundColor: colors.peach,
+                              borderColor: active ? colors.peachSoft : colors.creamMuted,
                             },
                           ]}
-                        >
-                          <Text
-                            style={[
-                              styles.segmentCountText,
-                              { color: active ? sageInk : colors.inkMuted },
-                            ]}
-                          >
-                            {tab.count}
-                          </Text>
-                        </View>
+                        />
                       ) : null}
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+                    </View>
+                    <Text
+                      style={[
+                        styles.financeTabLabel,
+                        { color: active ? peachInk : colors.inkMuted },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
 
             {/* SUB-TAB 1: TRANSACTIONS */}
             {financeTab === 'transactions' ? (
               <View style={styles.section}>
-                {/* Quick Add Income / Expense Pair */}
+                {/* Sleek Owed to you | You owe Quick Row */}
+                <View style={styles.heroDebtStrip}>
+                  <Pressable
+                    onPress={() => jumpToDebtsFilter('owed_to_me')}
+                    accessibilityRole="button"
+                    accessibilityLabel="View money owed to you"
+                    style={[
+                      styles.heroDebtPill,
+                      {
+                        backgroundColor: colors.creamCard,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.debtPillIconWrap,
+                        { backgroundColor: colors.sageSoft },
+                      ]}
+                    >
+                      <ArrowDownLeft size={12} color={sageInk} strokeWidth={2.7} />
+                    </View>
+                    <View style={styles.debtPillTextCol}>
+                      <Text style={[styles.debtPillLabel, { color: colors.inkMuted }]}>
+                        Owed to you
+                      </Text>
+                      <Text
+                        style={[styles.debtPillValue, { color: sageInk }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                      >
+                        {formatMoney(finance.currencySymbol, debtSummary.totalOwedToMe)}
+                      </Text>
+                    </View>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => jumpToDebtsFilter('i_owe')}
+                    accessibilityRole="button"
+                    accessibilityLabel="View money you owe"
+                    style={[
+                      styles.heroDebtPill,
+                      {
+                        backgroundColor: colors.creamCard,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.debtPillIconWrap,
+                        { backgroundColor: colors.blushSoft },
+                      ]}
+                    >
+                      <ArrowUpRight size={12} color={blushInk} strokeWidth={2.7} />
+                    </View>
+                    <View style={styles.debtPillTextCol}>
+                      <Text style={[styles.debtPillLabel, { color: colors.inkMuted }]}>
+                        You owe
+                      </Text>
+                      <Text
+                        style={[styles.debtPillValue, { color: blushInk }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                      >
+                        {formatMoney(finance.currencySymbol, debtSummary.totalIOwe)}
+                      </Text>
+                    </View>
+                  </Pressable>
+                </View>
+
+                {/* Calm Quick Add Expense / Income Pair */}
                 <View style={styles.quickActionRow}>
-                  <TactileButton
-                    label="Add Expense"
-                    variant="blush"
-                    size="sm"
-                    style={styles.flex}
-                    icon={<ArrowUpRight size={15} color={colors.inkInverse} strokeWidth={2.7} />}
+                  <Pressable
                     onPress={() => openAddTxModal('expense')}
-                  />
-                  <TactileButton
-                    label="Add Income"
-                    variant="sage"
-                    size="sm"
-                    style={styles.flex}
-                    icon={<ArrowDownLeft size={15} color={colors.inkInverse} strokeWidth={2.7} />}
+                    accessibilityRole="button"
+                    accessibilityLabel="Add Expense"
+                    style={[
+                      styles.quickAddCardBtn,
+                      {
+                        backgroundColor: colors.creamCard,
+                        borderColor: colors.borderStrong,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.quickAddIconCircle,
+                        { backgroundColor: colors.blushSoft },
+                      ]}
+                    >
+                      <ArrowUpRight size={14} color={blushInk} strokeWidth={2.7} />
+                    </View>
+                    <Text style={[styles.quickAddLabel, { color: colors.ink }]}>
+                      Add Expense
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
                     onPress={() => openAddTxModal('income')}
-                  />
+                    accessibilityRole="button"
+                    accessibilityLabel="Add Income"
+                    style={[
+                      styles.quickAddCardBtn,
+                      {
+                        backgroundColor: colors.creamCard,
+                        borderColor: colors.borderStrong,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.quickAddIconCircle,
+                        { backgroundColor: colors.sageSoft },
+                      ]}
+                    >
+                      <ArrowDownLeft size={14} color={sageInk} strokeWidth={2.7} />
+                    </View>
+                    <Text style={[styles.quickAddLabel, { color: colors.ink }]}>
+                      Add Income
+                    </Text>
+                  </Pressable>
                 </View>
 
                 {/* Search + Filter Pills */}
@@ -2298,10 +2294,13 @@ export default function FinanceAndSplitScreen() {
                     <View
                       style={[
                         styles.emptyIconSmall,
-                        { backgroundColor: colors.sageSoft, borderColor: colors.sage },
+                        {
+                          backgroundColor: colors.peachSoft,
+                          borderColor: isNight ? colors.peachDark : colors.peach,
+                        },
                       ]}
                     >
-                      <Wallet size={28} color={sageInk} strokeWidth={2.1} />
+                      <Wallet size={28} color={peachInk} strokeWidth={2.1} />
                     </View>
                     <Text style={[styles.subEmptyTitle, { color: colors.ink }]}>
                       No entries in {formatShortMonthFromYM(activeMonth)}
@@ -2311,7 +2310,7 @@ export default function FinanceAndSplitScreen() {
                     </Text>
                     <TactileButton
                       label="Add First Transaction"
-                      variant="sage"
+                      variant="peach"
                       size="md"
                       fullWidth
                       icon={<Plus size={16} color={colors.inkInverse} strokeWidth={2.8} />}
@@ -2347,8 +2346,8 @@ export default function FinanceAndSplitScreen() {
                               style={[
                                 styles.txIconBadge,
                                 {
-                                  backgroundColor: `${catHex}${isNight ? '30' : '22'}`,
-                                  borderColor: `${catHex}55`,
+                                  backgroundColor: `${catHex}${isNight ? '26' : '18'}`,
+                                  borderColor: colors.border,
                                 },
                               ]}
                             >
@@ -2400,10 +2399,10 @@ export default function FinanceAndSplitScreen() {
                                 accessibilityLabel={`Delete ${tx.title}`}
                                 style={[
                                   styles.expenseDeleteBtn,
-                                  { backgroundColor: colors.dangerSoft },
+                                  { backgroundColor: colors.creamMuted },
                                 ]}
                               >
-                                <Trash2 size={13} color={dangerInk} strokeWidth={2.3} />
+                                <Trash2 size={13} color={colors.inkMuted} strokeWidth={2.3} />
                               </Pressable>
                             </View>
                           </SoftCard>
@@ -2420,26 +2419,26 @@ export default function FinanceAndSplitScreen() {
               <View style={styles.section}>
                 <TactileButton
                   label="Add IOU"
-                  variant="sage"
+                  variant="peach"
                   size="md"
                   fullWidth
                   icon={<Plus size={18} color={colors.inkInverse} strokeWidth={2.8} />}
                   onPress={() => openAddDebtModal(debtFilter === 'i_owe' ? 'i_owe' : 'owed_to_me')}
                 />
 
-                {/* Side-by-Side Summary Cards */}
+                {/* Side-by-Side Calm Summary Cards */}
                 <View style={styles.debtSummaryRow}>
                   <View style={styles.flex}>
                     <SoftCard
-                      tint={isNight ? colors.creamCard : colors.sageSoft}
-                      borderColor={isNight ? colors.borderStrong : colors.sage}
-                      lipColor={isNight ? colors.lipNeutral : colors.sageDark}
+                      tint={colors.creamCard}
+                      borderColor={colors.border}
+                      lipColor={colors.lipNeutral}
                       lipHeight={4}
                       contentStyle={styles.debtSummaryCard}
                     >
                       <View style={styles.heroStatLabelRow}>
                         <ArrowDownLeft size={13} color={sageInk} strokeWidth={2.7} />
-                        <Text style={[styles.debtSummaryLabel, { color: sageInk }]}>
+                        <Text style={[styles.debtSummaryLabel, { color: colors.inkMuted }]}>
                           OWED TO ME
                         </Text>
                       </View>
@@ -2459,15 +2458,15 @@ export default function FinanceAndSplitScreen() {
 
                   <View style={styles.flex}>
                     <SoftCard
-                      tint={isNight ? colors.creamCard : colors.blushSoft}
-                      borderColor={isNight ? colors.borderStrong : colors.blush}
-                      lipColor={isNight ? colors.lipNeutral : colors.blushDark}
+                      tint={colors.creamCard}
+                      borderColor={colors.border}
+                      lipColor={colors.lipNeutral}
                       lipHeight={4}
                       contentStyle={styles.debtSummaryCard}
                     >
                       <View style={styles.heroStatLabelRow}>
                         <ArrowUpRight size={13} color={blushInk} strokeWidth={2.7} />
-                        <Text style={[styles.debtSummaryLabel, { color: blushInk }]}>
+                        <Text style={[styles.debtSummaryLabel, { color: colors.inkMuted }]}>
                           I OWE
                         </Text>
                       </View>
@@ -2491,24 +2490,8 @@ export default function FinanceAndSplitScreen() {
                   style={[
                     styles.netDebtPill,
                     {
-                      backgroundColor:
-                        debtSummary.netDebt > 0.005
-                          ? colors.sageSoft
-                          : debtSummary.netDebt < -0.005
-                            ? colors.blushSoft
-                            : colors.skySoft,
-                      borderColor:
-                        debtSummary.netDebt > 0.005
-                          ? isNight
-                            ? colors.borderStrong
-                            : colors.sage
-                          : debtSummary.netDebt < -0.005
-                            ? isNight
-                              ? colors.borderStrong
-                              : colors.blush
-                            : isNight
-                              ? colors.borderStrong
-                              : colors.sky,
+                      backgroundColor: colors.creamDeep,
+                      borderColor: colors.border,
                     },
                   ]}
                 >
@@ -2517,7 +2500,7 @@ export default function FinanceAndSplitScreen() {
                   ) : debtSummary.netDebt < -0.005 ? (
                     <TrendingDown size={15} color={blushInk} strokeWidth={2.5} />
                   ) : (
-                    <CheckCircle2 size={15} color={skyInk} strokeWidth={2.5} />
+                    <CheckCircle2 size={15} color={sageInk} strokeWidth={2.5} />
                   )}
                   <Text
                     style={[
@@ -2528,7 +2511,7 @@ export default function FinanceAndSplitScreen() {
                             ? sageInk
                             : debtSummary.netDebt < -0.005
                               ? blushInk
-                              : skyInk,
+                              : colors.inkSoft,
                       },
                     ]}
                   >
@@ -2551,9 +2534,9 @@ export default function FinanceAndSplitScreen() {
                     accessibilityLabel="View Split Trips"
                   >
                     <SoftCard
-                      tint={isNight ? colors.creamCard : colors.peachTint}
-                      borderColor={isNight ? colors.borderStrong : colors.peach}
-                      lipColor={isNight ? colors.lipNeutral : colors.peachDark}
+                      tint={colors.creamCard}
+                      borderColor={colors.border}
+                      lipColor={colors.lipNeutral}
                       lipHeight={3}
                       contentStyle={styles.linkedTripBanner}
                     >
@@ -2594,12 +2577,12 @@ export default function FinanceAndSplitScreen() {
                           styles.viewTripsChip,
                           {
                             backgroundColor: colors.peachSoft,
-                            borderColor: isNight ? colors.borderStrong : colors.peach,
+                            borderColor: isNight ? colors.peachDark : colors.peach,
                           },
                         ]}
                       >
                         <Text style={[styles.viewTripsChipText, { color: peachInk }]}>
-                          View Trips
+                          View
                         </Text>
                       </View>
                     </SoftCard>
@@ -2635,7 +2618,7 @@ export default function FinanceAndSplitScreen() {
                         : f.id === 'i_owe'
                           ? colors.blushSoft
                           : f.id === 'settled'
-                            ? colors.skySoft
+                            ? colors.creamMuted
                             : colors.peachSoft;
                     const activeBorder =
                       f.id === 'owed_to_me'
@@ -2643,15 +2626,17 @@ export default function FinanceAndSplitScreen() {
                         : f.id === 'i_owe'
                           ? colors.blush
                           : f.id === 'settled'
-                            ? colors.sky
-                            : colors.peach;
+                            ? colors.borderStrong
+                            : isNight
+                              ? colors.peachDark
+                              : colors.peach;
                     const activeInk =
                       f.id === 'owed_to_me'
                         ? sageInk
                         : f.id === 'i_owe'
                           ? blushInk
                           : f.id === 'settled'
-                            ? skyInk
+                            ? colors.ink
                             : peachInk;
 
                     return (
@@ -2763,29 +2748,15 @@ export default function FinanceAndSplitScreen() {
                       style={[
                         styles.emptyIconSmall,
                         {
-                          backgroundColor:
-                            debtFilter === 'i_owe'
-                              ? colors.blushSoft
-                              : debtFilter === 'settled'
-                                ? colors.skySoft
-                                : colors.sageSoft,
-                          borderColor:
-                            debtFilter === 'i_owe'
-                              ? colors.blush
-                              : debtFilter === 'settled'
-                                ? colors.sky
-                                : colors.sage,
+                          backgroundColor: colors.peachSoft,
+                          borderColor: isNight ? colors.peachDark : colors.peach,
                         },
                       ]}
                     >
                       {debtFilter === 'settled' ? (
-                        <CheckCircle2 size={28} color={skyInk} strokeWidth={2.1} />
+                        <CheckCircle2 size={28} color={peachInk} strokeWidth={2.1} />
                       ) : (
-                        <HandCoins
-                          size={28}
-                          color={debtFilter === 'i_owe' ? blushInk : sageInk}
-                          strokeWidth={2.1}
-                        />
+                        <HandCoins size={28} color={peachInk} strokeWidth={2.1} />
                       )}
                     </View>
                     <Text style={[styles.subEmptyTitle, { color: colors.ink }]}>
@@ -2805,7 +2776,7 @@ export default function FinanceAndSplitScreen() {
                     {debtFilter !== 'settled' ? (
                       <TactileButton
                         label="Add First IOU"
-                        variant={debtFilter === 'i_owe' ? 'blush' : 'sage'}
+                        variant="peach"
                         size="md"
                         fullWidth
                         icon={<Plus size={16} color={colors.inkInverse} strokeWidth={2.8} />}
@@ -2830,11 +2801,11 @@ export default function FinanceAndSplitScreen() {
                       const accentInk = isOwedToMe ? sageInk : blushInk;
                       const accentBar = isOwedToMe ? colors.sage : colors.blush;
                       const badgeBg = debt.settled
-                        ? colors.skySoft
+                        ? colors.creamMuted
                         : isOwedToMe
                           ? colors.sageSoft
                           : colors.blushSoft;
-                      const badgeInk = debt.settled ? skyInk : accentInk;
+                      const badgeInk = debt.settled ? colors.inkSoft : accentInk;
                       const badgeLabel = debt.settled
                         ? 'Settled'
                         : isOwedToMe
@@ -2981,7 +2952,7 @@ export default function FinanceAndSplitScreen() {
                                   {formatMoney(finance.currencySymbol, debt.paidAmount)} paid ({paidPct}%)
                                 </Text>
                               ) : debt.settled && debt.settledAt ? (
-                                <Text style={[styles.tinyMeta, { color: skyInk }]}>
+                                <Text style={[styles.tinyMeta, { color: colors.inkMuted }]}>
                                   Settled {formatDayLabel(debt.settledAt.slice(0, 10), todayDayKey)}
                                 </Text>
                               ) : null}
@@ -3036,20 +3007,20 @@ export default function FinanceAndSplitScreen() {
                                   style={[
                                     styles.debtActionChip,
                                     {
-                                      backgroundColor: colors.skySoft,
-                                      borderColor: isNight ? colors.borderStrong : colors.sky,
+                                      backgroundColor: colors.creamMuted,
+                                      borderColor: colors.borderStrong,
                                     },
                                   ]}
                                 >
-                                  <Banknote size={14} color={skyInk} strokeWidth={2.4} />
-                                  <Text style={[styles.debtActionChipText, { color: skyInk }]}>
+                                  <Banknote size={14} color={colors.ink} strokeWidth={2.4} />
+                                  <Text style={[styles.debtActionChipText, { color: colors.ink }]}>
                                     Payment
                                   </Text>
                                 </Pressable>
 
                                 <TactileButton
                                   label="Mark Paid"
-                                  variant={isOwedToMe ? 'sage' : 'blush'}
+                                  variant="peach"
                                   size="sm"
                                   icon={
                                     <Check
@@ -3070,12 +3041,12 @@ export default function FinanceAndSplitScreen() {
                               style={[
                                 styles.removeMemberBtn,
                                 {
-                                  backgroundColor: colors.dangerSoft,
+                                  backgroundColor: colors.creamMuted,
                                   borderColor: colors.border,
                                 },
                               ]}
                             >
-                              <Trash2 size={15} color={dangerInk} strokeWidth={2.3} />
+                              <Trash2 size={15} color={colors.inkMuted} strokeWidth={2.3} />
                             </Pressable>
                           </View>
                         </SoftCard>
@@ -3086,10 +3057,82 @@ export default function FinanceAndSplitScreen() {
               </View>
             ) : null}
 
-            {/* SUB-TAB 3: CATEGORIES */}
+            {/* SUB-TAB 3: STATS (ACCOUNTS + CATEGORIES) */}
             {financeTab === 'categories' ? (
               <View style={styles.section}>
-                <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
+                <View style={styles.labelRowBetween}>
+                  <Text style={[styles.miniSectionHeading, { color: colors.inkMuted }]}>
+                    ACCOUNTS
+                  </Text>
+                  <Text style={[styles.miniSectionValue, { color: colors.inkSoft }]}>
+                    Total:{' '}
+                    <Text style={{ fontFamily: fonts.black, color: colors.ink }}>
+                      {financeSummary.allTimeBalance < -0.005 ? '-' : ''}
+                      {formatMoney(
+                        finance.currencySymbol,
+                        Math.abs(financeSummary.allTimeBalance),
+                      )}
+                    </Text>
+                  </Text>
+                </View>
+
+                <SoftCard contentStyle={styles.accountsPanelCard} lipHeight={4}>
+                  <View style={styles.accountsRow}>
+                    {FINANCE_ACCOUNTS.map((acc) => {
+                      const bal = financeSummary.accountBalances[acc.id];
+                      const isNeg = bal < -0.005;
+                      return (
+                        <View
+                          key={acc.id}
+                          style={[
+                            styles.accountCard,
+                            {
+                              backgroundColor: colors.creamDeep,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.accountIconWrap,
+                              { backgroundColor: colors.peachSoft },
+                            ]}
+                          >
+                            <FinanceAccountIcon
+                              account={acc.id}
+                              size={14}
+                              color={peachInk}
+                            />
+                          </View>
+                          <Text
+                            style={[styles.accountLabel, { color: colors.inkMuted }]}
+                            numberOfLines={1}
+                          >
+                            {acc.label}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.accountBalance,
+                              { color: isNeg ? blushInk : colors.ink },
+                            ]}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                          >
+                            {isNeg ? '-' : ''}
+                            {formatMoney(finance.currencySymbol, Math.abs(bal))}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </SoftCard>
+
+                <Text
+                  style={[
+                    styles.miniSectionHeading,
+                    { color: colors.inkMuted, marginTop: 4 },
+                  ]}
+                >
                   SPENDING BREAKDOWN • {formatShortMonthFromYM(activeMonth).toUpperCase()}
                 </Text>
 
@@ -3326,7 +3369,7 @@ export default function FinanceAndSplitScreen() {
                     <TactileButton
                       label="Save"
                       size="sm"
-                      variant="sage"
+                      variant="peach"
                       onPress={handleSaveInlineOverallBudget}
                     />
                   </View>
@@ -3527,8 +3570,8 @@ export default function FinanceAndSplitScreen() {
                               style={[
                                 styles.txIconBadge,
                                 {
-                                  backgroundColor: `${catHex}${isNight ? '30' : '22'}`,
-                                  borderColor: `${catHex}55`,
+                                  backgroundColor: `${catHex}${isNight ? '26' : '18'}`,
+                                  borderColor: colors.border,
                                 },
                               ]}
                             >
@@ -3573,7 +3616,7 @@ export default function FinanceAndSplitScreen() {
                                   styles.loggedPill,
                                   {
                                     backgroundColor: colors.sageSoft,
-                                    borderColor: colors.sage,
+                                    borderColor: colors.border,
                                   },
                                 ]}
                               >
@@ -3585,7 +3628,7 @@ export default function FinanceAndSplitScreen() {
                             ) : (
                               <TactileButton
                                 label={`Log for ${formatShortMonthFromYM(activeMonth)}`}
-                                variant="sage"
+                                variant="peach"
                                 size="sm"
                                 onPress={() => handleLogBill(bill)}
                               />
@@ -3598,12 +3641,12 @@ export default function FinanceAndSplitScreen() {
                               style={[
                                 styles.removeMemberBtn,
                                 {
-                                  backgroundColor: colors.dangerSoft,
+                                  backgroundColor: colors.creamMuted,
                                   borderColor: colors.border,
                                 },
                               ]}
                             >
-                              <Trash2 size={15} color={dangerInk} strokeWidth={2.3} />
+                              <Trash2 size={15} color={colors.inkMuted} strokeWidth={2.3} />
                             </Pressable>
                           </View>
                         </SoftCard>
@@ -3717,12 +3760,12 @@ export default function FinanceAndSplitScreen() {
                       style={[
                         styles.iconActionBtn,
                         {
-                          backgroundColor: colors.skySoft,
+                          backgroundColor: colors.creamCard,
                           borderColor: colors.border,
                         },
                       ]}
                     >
-                      <Share2 size={16} color={skyInk} strokeWidth={2.3} />
+                      <Share2 size={16} color={colors.inkSoft} strokeWidth={2.3} />
                     </Pressable>
                     <Pressable
                       onPress={handleDeleteTrip}
@@ -4598,20 +4641,24 @@ export default function FinanceAndSplitScreen() {
                         style={[
                           styles.accountPickerChip,
                           {
-                            backgroundColor: active ? colors.skySoft : colors.creamCard,
-                            borderColor: active ? colors.sky : colors.borderStrong,
+                            backgroundColor: active ? colors.peachSoft : colors.creamCard,
+                            borderColor: active
+                              ? isNight
+                                ? colors.peachDark
+                                : colors.peach
+                              : colors.borderStrong,
                           },
                         ]}
                       >
                         <FinanceAccountIcon
                           account={acc.id}
                           size={14}
-                          color={active ? skyInk : colors.inkMuted}
+                          color={active ? peachInk : colors.inkMuted}
                         />
                         <Text
                           style={[
                             styles.catPillText,
-                            { color: active ? skyInk : colors.inkSoft },
+                            { color: active ? peachInk : colors.inkSoft },
                           ]}
                           numberOfLines={1}
                         >
@@ -4742,7 +4789,7 @@ export default function FinanceAndSplitScreen() {
                 ) : null}
                 <TactileButton
                   label={editingTx ? 'Update Entry' : 'Save Entry'}
-                  variant={txType === 'income' ? 'sage' : 'peach'}
+                  variant="peach"
                   size="lg"
                   style={styles.flex}
                   onPress={handleSaveTransaction}
@@ -5094,7 +5141,7 @@ export default function FinanceAndSplitScreen() {
 
               <TactileButton
                 label="Save IOU"
-                variant={debtDirection === 'owed_to_me' ? 'sage' : 'blush'}
+                variant="peach"
                 size="lg"
                 fullWidth
                 onPress={handleSaveDebt}
@@ -5302,7 +5349,7 @@ export default function FinanceAndSplitScreen() {
 
                       <TactileButton
                         label="Save Payment"
-                        variant={isOwedToMe ? 'sage' : 'blush'}
+                        variant="peach"
                         size="lg"
                         fullWidth
                         onPress={handleSaveDebtPayment}
@@ -5414,7 +5461,7 @@ export default function FinanceAndSplitScreen() {
                 />
                 <TactileButton
                   label="Save Budget"
-                  variant="sage"
+                  variant="peach"
                   size="md"
                   style={styles.flex}
                   onPress={handleSaveBudgetModal}
@@ -5638,20 +5685,24 @@ export default function FinanceAndSplitScreen() {
                         style={[
                           styles.accountPickerChip,
                           {
-                            backgroundColor: active ? colors.skySoft : colors.creamCard,
-                            borderColor: active ? colors.sky : colors.borderStrong,
+                            backgroundColor: active ? colors.peachSoft : colors.creamCard,
+                            borderColor: active
+                              ? isNight
+                                ? colors.peachDark
+                                : colors.peach
+                              : colors.borderStrong,
                           },
                         ]}
                       >
                         <FinanceAccountIcon
                           account={acc.id}
                           size={14}
-                          color={active ? skyInk : colors.inkMuted}
+                          color={active ? peachInk : colors.inkMuted}
                         />
                         <Text
                           style={[
                             styles.catPillText,
-                            { color: active ? skyInk : colors.inkSoft },
+                            { color: active ? peachInk : colors.inkSoft },
                           ]}
                           numberOfLines={1}
                         >
@@ -5723,15 +5774,19 @@ export default function FinanceAndSplitScreen() {
                       style={[
                         styles.currencyGridItem,
                         {
-                          backgroundColor: active ? colors.honeySoft : colors.creamCard,
-                          borderColor: active ? colors.honeyDark : colors.borderStrong,
+                          backgroundColor: active ? colors.peachSoft : colors.creamCard,
+                          borderColor: active
+                            ? isNight
+                              ? colors.peachDark
+                              : colors.peach
+                            : colors.borderStrong,
                         },
                       ]}
                     >
                       <Text
                         style={[
                           styles.currencyGridSymbol,
-                          { color: active ? honeyInk : colors.ink },
+                          { color: active ? peachInk : colors.ink },
                         ]}
                       >
                         {cur.symbol}
@@ -6463,6 +6518,7 @@ const styles = StyleSheet.create({
   },
   monthSwitcher: {
     flex: 1,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -6471,9 +6527,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   monthNavBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -6487,21 +6543,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   currencyChip: {
-    height: 38,
-    minWidth: 44,
-    paddingHorizontal: 11,
-    borderRadius: 12,
+    height: 42,
+    minWidth: 46,
+    paddingHorizontal: 12,
+    borderRadius: 13,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   currencyChipText: {
     fontFamily: fonts.black,
-    fontSize: 13.5,
+    fontSize: 14,
   },
   heroCard: {
-    gap: 13,
-    padding: 16,
+    gap: 14,
+    padding: 18,
   },
   heroTopRow: {
     flexDirection: 'row',
@@ -6516,55 +6572,73 @@ const styles = StyleSheet.create({
   },
   heroBigValue: {
     fontFamily: fonts.black,
-    fontSize: 31,
-    letterSpacing: -0.6,
+    fontSize: 34,
+    letterSpacing: -0.7,
     marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  heroWalletLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 5,
+    alignSelf: 'flex-start',
+  },
+  heroWalletText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   savingsPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radii.pill,
-    borderWidth: 1.5,
+    borderWidth: 1,
+    marginTop: 2,
   },
   savingsPillText: {
     fontFamily: fonts.extraBold,
-    fontSize: 11.5,
+    fontSize: 11,
     fontVariant: ['tabular-nums'],
   },
   heroStatsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
   },
   heroStatBox: {
     flex: 1,
     borderRadius: radii.md,
-    borderWidth: 1.5,
-    paddingVertical: 9,
-    paddingHorizontal: 9,
-    gap: 2,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 13,
+    gap: 4,
   },
   heroStatLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 6,
+  },
+  heroStatDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   heroStatLabel: {
     fontFamily: fonts.extraBold,
-    fontSize: 9.5,
-    letterSpacing: 0.5,
+    fontSize: 10,
+    letterSpacing: 0.6,
   },
   heroStatValue: {
     fontFamily: fonts.black,
-    fontSize: 14.5,
+    fontSize: 17,
     fontVariant: ['tabular-nums'],
   },
   budgetBarCard: {
     borderRadius: radii.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 7,
@@ -6603,7 +6677,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 10,
     borderRadius: radii.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderStyle: 'dashed',
   },
   setBudgetBtnText: {
@@ -6612,23 +6686,68 @@ const styles = StyleSheet.create({
   },
   heroDebtStrip: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
   },
   heroDebtPill: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
+    gap: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radii.md,
     borderWidth: 1.5,
   },
-  heroDebtPillText: {
-    flexShrink: 1,
+  debtPillIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  debtPillTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  debtPillLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+  },
+  debtPillValue: {
+    fontFamily: fonts.black,
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+    marginTop: 1,
+  },
+  quickAddCardBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+  },
+  quickAddIconCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickAddLabel: {
     fontFamily: fonts.extraBold,
-    fontSize: 11.5,
+    fontSize: 13.5,
+  },
+  accountsPanelCard: {
+    padding: 12,
+  },
+  miniSectionValue: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
 
@@ -6640,7 +6759,7 @@ const styles = StyleSheet.create({
   accountCard: {
     flex: 1,
     borderRadius: radii.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
     paddingVertical: 10,
     paddingHorizontal: 10,
     gap: 3,
@@ -6661,6 +6780,48 @@ const styles = StyleSheet.create({
     fontFamily: fonts.black,
     fontSize: 14,
     fontVariant: ['tabular-nums'],
+  },
+
+  // --- 5-Item Equal Icon Finance Tab Bar ---
+  financeTabBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    padding: 4,
+    gap: 3,
+  },
+  financeTabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+    borderRadius: radii.sm + 2,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  financeTabIconWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 22,
+    height: 20,
+  },
+  financeTabDot: {
+    position: 'absolute',
+    top: -1,
+    right: -2,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    borderWidth: 1.5,
+  },
+  financeTabLabel: {
+    fontFamily: fonts.extraBold,
+    fontSize: 10.5,
+    letterSpacing: -0.1,
   },
 
   // --- Sub-tabs ---
@@ -7303,9 +7464,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   iconActionBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 42,
+    height: 42,
+    borderRadius: 13,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',

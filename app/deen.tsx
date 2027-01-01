@@ -36,12 +36,15 @@ import {
   PRAYER_META,
   formatYearMonth,
   getDailyReflection,
+  getDefaultFastTypeForDay,
   getDaySalahCount,
   getLast7DaysSalah,
   getMonthFastingCalendar,
   getMonthSalahCalendar,
+  getPrayerMetaForDay,
   getRandomReflection,
   getRecentFasts,
+  isFridayDayKey,
   shiftYearMonth,
   type DailyReflection,
   type FastStatus,
@@ -148,12 +151,6 @@ const REFLECTION_FILTER_OPTIONS: readonly { key: ReflectionKindFilter; label: st
   { key: 'hadith', label: 'Hadith' },
 ];
 
-const FAST_STATUS_OPTIONS: readonly { key: FastStatus; label: string }[] = [
-  { key: 'none', label: 'Not Fasting' },
-  { key: 'intention', label: 'Intention' },
-  { key: 'fasted', label: 'Fasted' },
-];
-
 const REFLECTION_MAP: Record<string, DailyReflection> = DAILY_REFLECTIONS.reduce(
   (acc, item) => {
     acc[item.id] = item;
@@ -197,8 +194,11 @@ export default function DeenScreen() {
 
   // Fasting draft state (synced with selectedDayKey)
   const selectedFast = fastingByDay[selectedDayKey];
-  const [draftFastType, setDraftFastType] = useState<FastType>(selectedFast?.type ?? 'nafl');
+  const [draftFastType, setDraftFastType] = useState<FastType>(
+    () => selectedFast?.type ?? getDefaultFastTypeForDay(selectedDayKey),
+  );
   const [noteDraft, setNoteDraft] = useState<string>(selectedFast?.note ?? '');
+  const [showFastCustomize, setShowFastCustomize] = useState(false);
 
   // Keep initial route query tab synced if navigated with a new ?tab=
   useEffect(() => {
@@ -226,9 +226,14 @@ export default function DeenScreen() {
 
   // Sync fast draft inputs when switching day or when entry changes externally
   useEffect(() => {
-    setDraftFastType(selectedFast?.type ?? 'nafl');
+    setDraftFastType(selectedFast?.type ?? getDefaultFastTypeForDay(selectedDayKey));
     setNoteDraft(selectedFast?.note ?? '');
   }, [selectedDayKey, selectedFast?.type, selectedFast?.note]);
+
+  // Collapse customization panel when switching days
+  useEffect(() => {
+    setShowFastCustomize(false);
+  }, [selectedDayKey]);
 
   const isSelectedToday = selectedDayKey === todayDayKey;
   const canGoNext = selectedDayKey < todayDayKey;
@@ -1586,7 +1591,7 @@ export default function DeenScreen() {
                             <Text
                               style={[styles.miniStatText, { color: honeyLabelColor }]}
                             >
-                              {selectedSunnahCount}S
+                              {selectedSunnahCount} Sunnah
                             </Text>
                           </View>
                         ) : null}
@@ -1643,6 +1648,7 @@ export default function DeenScreen() {
                     contentStyle={styles.compactSalahCardContent}
                   >
                     {PRAYER_META.map((meta, idx) => {
+                      const dayMeta = getPrayerMetaForDay(meta.name, selectedDayKey);
                       const entry = selectedDayLog?.[meta.name];
                       const status: PrayerStatus = entry?.status ?? 'pending';
                       const hasSunnah = Boolean(entry?.sunnah);
@@ -1686,17 +1692,17 @@ export default function DeenScreen() {
                             },
                           ]}
                         >
-                          {/* Left: Prayer Name + Arabic */}
-                          <Pressable
-                            onPress={() => handleTogglePrayerMain(meta.name, status)}
-                            style={({ pressed }) => [
-                              styles.compactPrayerLeft,
-                              { opacity: pressed ? 0.65 : 1 },
-                            ]}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${meta.label} (${meta.arabic}), currently ${status}. Tap to toggle on-time.`}
-                          >
-                            <View style={styles.compactPrayerNameRow}>
+                          {/* Top line: Prayer Name • Arabic (left) + Sunnah pill (right) */}
+                          <View style={styles.compactPrayerTopRow}>
+                            <Pressable
+                              onPress={() => handleTogglePrayerMain(meta.name, status)}
+                              style={({ pressed }) => [
+                                styles.compactPrayerLeft,
+                                { opacity: pressed ? 0.65 : 1 },
+                              ]}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${dayMeta.label} (${dayMeta.arabic}), currently ${status}. Tap to toggle on-time.`}
+                            >
                               <View
                                 style={[
                                   styles.compactPrayerDot,
@@ -1707,21 +1713,57 @@ export default function DeenScreen() {
                                 style={[styles.compactPrayerLabel, { color: colors.ink }]}
                                 numberOfLines={1}
                               >
-                                {meta.label}
+                                {dayMeta.label}
                               </Text>
-                            </View>
-                            <Text
-                              style={[
-                                styles.compactPrayerArabic,
-                                { color: colors.inkMuted },
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {meta.arabic}
-                            </Text>
-                          </Pressable>
+                              <Text
+                                style={[
+                                  styles.compactPrayerArabic,
+                                  { color: colors.inkMuted },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                • {dayMeta.arabic}
+                              </Text>
+                            </Pressable>
 
-                          {/* Right: Single-line On-time | Late | Qada + S */}
+                            <Pressable
+                              onPress={() => handleToggleSunnah(meta.name)}
+                              style={({ pressed }) => [
+                                styles.compactSunnahBtn,
+                                {
+                                  backgroundColor: hasSunnah
+                                    ? colors.honeySoft
+                                    : colors.creamMuted,
+                                  borderColor: hasSunnah
+                                    ? colors.honey
+                                    : colors.borderStrong,
+                                  opacity: pressed ? 0.72 : 1,
+                                },
+                              ]}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: hasSunnah }}
+                              accessibilityLabel={`${dayMeta.label} Sunnah`}
+                            >
+                              <Star
+                                size={11}
+                                color={hasSunnah ? colors.honeyDark : colors.inkMuted}
+                                fill={hasSunnah ? colors.honey : 'transparent'}
+                                strokeWidth={2.4}
+                              />
+                              <Text
+                                style={[
+                                  styles.compactSunnahText,
+                                  {
+                                    color: hasSunnah ? honeyLabelColor : colors.inkSoft,
+                                  },
+                                ]}
+                              >
+                                Sunnah
+                              </Text>
+                            </Pressable>
+                          </View>
+
+                          {/* Bottom line: On-time | Late | Qada */}
                           <View style={styles.compactPrayerPills}>
                             {(
                               [
@@ -1766,7 +1808,7 @@ export default function DeenScreen() {
                                   ]}
                                   accessibilityRole="button"
                                   accessibilityState={{ selected }}
-                                  accessibilityLabel={`${meta.label} ${chip.label}`}
+                                  accessibilityLabel={`${dayMeta.label} ${chip.label}`}
                                 >
                                   <Text
                                     style={[
@@ -1784,46 +1826,32 @@ export default function DeenScreen() {
                                 </Pressable>
                               );
                             })}
-
-                            <Pressable
-                              onPress={() => handleToggleSunnah(meta.name)}
-                              style={({ pressed }) => [
-                                styles.compactSunnahBtn,
-                                {
-                                  backgroundColor: hasSunnah
-                                    ? colors.honeySoft
-                                    : colors.creamMuted,
-                                  borderColor: hasSunnah
-                                    ? colors.honey
-                                    : colors.borderStrong,
-                                  opacity: pressed ? 0.72 : 1,
-                                },
-                              ]}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: hasSunnah }}
-                              accessibilityLabel={`${meta.label} Sunnah`}
-                            >
-                              <Star
-                                size={11}
-                                color={hasSunnah ? colors.honeyDark : colors.inkMuted}
-                                fill={hasSunnah ? colors.honey : 'transparent'}
-                                strokeWidth={2.4}
-                              />
-                              <Text
-                                style={[
-                                  styles.compactSunnahText,
-                                  {
-                                    color: hasSunnah ? honeyLabelColor : colors.inkSoft,
-                                  },
-                                ]}
-                              >
-                                S
-                              </Text>
-                            </Pressable>
                           </View>
                         </View>
                       );
                     })}
+
+                    {/* Calm Sunnah Helper Legend */}
+                    <View
+                      style={[
+                        styles.salahLegendFooter,
+                        {
+                          borderTopColor: colors.border,
+                          backgroundColor: isNight
+                            ? 'rgba(249, 207, 104, 0.06)'
+                            : 'rgba(248, 201, 87, 0.1)',
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.salahLegendText, { color: colors.inkSoft }]}
+                      >
+                        <Text style={{ color: isNight ? colors.honey : colors.honeyDark }}>
+                          ★{' '}
+                        </Text>
+                        Sunnah: optional prayers offered before or after Fard Salah.
+                      </Text>
+                    </View>
                   </SoftCard>
                 </>
               ) : null}
@@ -1931,6 +1959,10 @@ export default function DeenScreen() {
                           <View style={styles.weeklyDotsRow}>
                             {PRAYER_META.map((meta) => {
                               const status = day.log[meta.name]?.status ?? 'pending';
+                              const pipInitial =
+                                meta.name === 'dhuhr' && isFridayDayKey(day.dayKey)
+                                  ? 'J'
+                                  : PRAYER_INITIALS[meta.name];
                               const bg =
                                 status === 'prayed'
                                   ? onTimeActiveBg
@@ -1969,7 +2001,7 @@ export default function DeenScreen() {
                                       { color: fg },
                                     ]}
                                   >
-                                    {PRAYER_INITIALS[meta.name]}
+                                    {pipInitial}
                                   </Text>
                                 </View>
                               );
@@ -2184,133 +2216,213 @@ export default function DeenScreen() {
                       ) : null}
                     </View>
 
-                    {/* Status Selector Pills */}
-                    <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
-                      STATUS
-                    </Text>
-                    <View style={styles.fastStatusRow}>
-                      {FAST_STATUS_OPTIONS.map((opt) => {
-                        const selected = currentFastStatus === opt.key;
-                        const activeBg =
-                          opt.key === 'fasted'
-                            ? onTimeActiveBg
-                            : opt.key === 'intention'
-                              ? lateActiveBg
-                              : colors.ink;
-                        const activeText =
-                          opt.key === 'fasted'
-                            ? onTimeActiveText
-                            : opt.key === 'intention'
-                              ? lateActiveText
-                              : colors.cream;
-                        return (
-                          <Pressable
-                            key={opt.key}
-                            onPress={() => handleSelectFastStatus(opt.key)}
-                            style={({ pressed }) => [
-                              styles.fastStatusPill,
-                              {
-                                backgroundColor: selected
-                                  ? activeBg
-                                  : colors.creamMuted,
-                                borderColor: selected ? activeBg : colors.border,
-                                opacity: pressed ? 0.8 : 1,
-                              },
-                            ]}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected }}
-                          >
-                            <Text
-                              style={[
-                                styles.fastStatusPillText,
-                                { color: selected ? activeText : colors.inkSoft },
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {opt.label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-
-                    {/* Fast Type Chips */}
-                    <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
-                      FAST TYPE
-                    </Text>
-                    <View style={styles.fastTypeWrap}>
-                      {FAST_TYPE_META.map((meta) => {
-                        const selected = draftFastType === meta.type;
-                        return (
-                          <Pressable
-                            key={meta.type}
-                            onPress={() => handleSelectFastType(meta.type)}
-                            style={({ pressed }) => [
-                              styles.fastTypeChip,
-                              {
-                                backgroundColor: selected
-                                  ? colors.lavenderSoft
-                                  : colors.creamMuted,
-                                borderColor: selected
-                                  ? colors.lavender
-                                  : colors.border,
-                                opacity: pressed ? 0.8 : 1,
-                              },
-                            ]}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected }}
-                          >
-                            <Text
-                              style={[
-                                styles.fastTypeChipText,
-                                {
-                                  color: selected
-                                    ? lavenderLabelColor
-                                    : colors.inkSoft,
-                                },
-                              ]}
-                            >
-                              {meta.label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-
-                    {/* Optional Note */}
-                    <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
-                      REFLECTION NOTE (OPTIONAL)
-                    </Text>
-                    <TextInput
-                      value={noteDraft}
-                      onChangeText={setNoteDraft}
-                      onBlur={handleSaveFastNote}
-                      placeholder="e.g. Felt energized, made dua before Maghrib"
-                      placeholderTextColor={colors.inkMuted}
-                      multiline
-                      maxLength={220}
-                      style={[
-                        styles.fastNoteInput,
-                        {
-                          backgroundColor: colors.creamMuted,
-                          borderColor: colors.border,
-                          color: colors.ink,
-                        },
-                      ]}
-                    />
-
-                    {noteIsDirty ? (
+                    {/* Primary One-Tap Action Row */}
+                    <View style={styles.fastPrimaryRow}>
                       <TactileButton
-                        label="Save Note"
+                        label={
+                          currentFastStatus === 'fasted'
+                            ? 'Fasted ✓  (Tap to undo)'
+                            : 'Mark Fasted'
+                        }
                         variant="sage"
                         size="sm"
-                        onPress={handleSaveFastNote}
-                        style={styles.saveNoteBtn}
+                        onPress={() =>
+                          handleSelectFastStatus(
+                            currentFastStatus === 'fasted' ? 'none' : 'fasted',
+                          )
+                        }
+                        style={styles.fastPrimaryBtn}
+                        accessibilityLabel={
+                          currentFastStatus === 'fasted'
+                            ? 'Fasted. Tap to undo.'
+                            : `Mark fasted as ${getFastTypeLabel(draftFastType)}`
+                        }
                       />
-                    ) : currentFastStatus === 'none' && noteDraft.trim().length > 0 ? (
-                      <Text style={[styles.noteHintText, { color: colors.inkMuted }]}>
-                        Choose Intention or Fasted above to save this note.
-                      </Text>
+
+                      <Pressable
+                        onPress={() =>
+                          handleSelectFastStatus(
+                            currentFastStatus === 'intention' ? 'none' : 'intention',
+                          )
+                        }
+                        style={({ pressed }) => [
+                          styles.fastIntentionBtn,
+                          {
+                            backgroundColor:
+                              currentFastStatus === 'intention'
+                                ? lateActiveBg
+                                : colors.creamMuted,
+                            borderColor:
+                              currentFastStatus === 'intention'
+                                ? lateActiveBg
+                                : colors.borderStrong,
+                            opacity: pressed ? 0.8 : 1,
+                          },
+                        ]}
+                        accessibilityRole="button"
+                        accessibilityState={{
+                          selected: currentFastStatus === 'intention',
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.fastIntentionBtnText,
+                            {
+                              color:
+                                currentFastStatus === 'intention'
+                                  ? lateActiveText
+                                  : colors.inkSoft,
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {currentFastStatus === 'intention'
+                            ? 'Intention Set'
+                            : 'Set Intention'}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {/* Summary Type Chip + Collapsible Customize Toggle */}
+                    <View style={styles.fastCustomizeBar}>
+                      <View
+                        style={[
+                          styles.fastTypeSummaryChip,
+                          {
+                            backgroundColor: colors.lavenderSoft,
+                            borderColor: colors.lavender,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.weeklyFastTypeDot,
+                            { backgroundColor: getFastTypeDotColor(draftFastType) },
+                          ]}
+                        />
+                        <Text
+                          style={[
+                            styles.fastTypeSummaryText,
+                            { color: lavenderLabelColor },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          Type: {getFastTypeLabel(draftFastType)}
+                        </Text>
+                      </View>
+
+                      <Pressable
+                        onPress={() => {
+                          haptics.select();
+                          setShowFastCustomize((prev) => !prev);
+                        }}
+                        style={({ pressed }) => [
+                          styles.fastCustomizeToggle,
+                          { opacity: pressed ? 0.65 : 1 },
+                        ]}
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: showFastCustomize }}
+                      >
+                        <Text
+                          style={[
+                            styles.fastCustomizeToggleText,
+                            { color: colors.inkSoft },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          Customize type or add note {showFastCustomize ? '▴' : '▾'}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {/* Collapsed-by-default Type & Note Controls */}
+                    {showFastCustomize ? (
+                      <View
+                        style={[
+                          styles.fastCustomizePanel,
+                          { borderTopColor: colors.border },
+                        ]}
+                      >
+                        <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
+                          FAST TYPE
+                        </Text>
+                        <View style={styles.fastTypeWrap}>
+                          {FAST_TYPE_META.map((meta) => {
+                            const selected = draftFastType === meta.type;
+                            return (
+                              <Pressable
+                                key={meta.type}
+                                onPress={() => handleSelectFastType(meta.type)}
+                                style={({ pressed }) => [
+                                  styles.fastTypeChip,
+                                  {
+                                    backgroundColor: selected
+                                      ? colors.lavenderSoft
+                                      : colors.creamMuted,
+                                    borderColor: selected
+                                      ? colors.lavender
+                                      : colors.border,
+                                    opacity: pressed ? 0.8 : 1,
+                                  },
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected }}
+                              >
+                                <Text
+                                  style={[
+                                    styles.fastTypeChipText,
+                                    {
+                                      color: selected
+                                        ? lavenderLabelColor
+                                        : colors.inkSoft,
+                                    },
+                                  ]}
+                                >
+                                  {meta.label}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+
+                        <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
+                          REFLECTION NOTE (OPTIONAL)
+                        </Text>
+                        <TextInput
+                          value={noteDraft}
+                          onChangeText={setNoteDraft}
+                          onBlur={handleSaveFastNote}
+                          placeholder="e.g. Felt energized, made dua before Maghrib"
+                          placeholderTextColor={colors.inkMuted}
+                          multiline
+                          maxLength={220}
+                          style={[
+                            styles.fastNoteInput,
+                            {
+                              backgroundColor: colors.creamMuted,
+                              borderColor: colors.border,
+                              color: colors.ink,
+                            },
+                          ]}
+                        />
+
+                        {noteIsDirty ? (
+                          <TactileButton
+                            label="Save Note"
+                            variant="sage"
+                            size="sm"
+                            onPress={handleSaveFastNote}
+                            style={styles.saveNoteBtn}
+                          />
+                        ) : currentFastStatus === 'none' &&
+                          noteDraft.trim().length > 0 ? (
+                          <Text
+                            style={[styles.noteHintText, { color: colors.inkMuted }]}
+                          >
+                            Tap Mark Fasted or Set Intention above to save this note.
+                          </Text>
+                        ) : null}
+                      </View>
                     ) : null}
                   </SoftCard>
                 </>
@@ -3536,54 +3648,53 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
 
-  // Compact Zero-Scroll 5-Row Salah Card
+  // Compact Zero-Scroll 5-Row Salah Card (2-line rows for 360dp clarity)
   compactSalahCardContent: {
     padding: 0,
     overflow: 'hidden',
   },
   compactPrayerRow: {
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    gap: 7,
+  },
+  compactPrayerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    gap: 6,
+    gap: 8,
   },
   compactPrayerLeft: {
-    width: 82,
-    flexShrink: 0,
-    justifyContent: 'center',
-  },
-  compactPrayerNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
   },
   compactPrayerDot: {
-    width: 6,
-    height: 6,
+    width: 7,
+    height: 7,
     borderRadius: radii.pill,
     flexShrink: 0,
   },
   compactPrayerLabel: {
     fontFamily: fonts.extraBold,
-    fontSize: 13.5,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 18,
   },
   compactPrayerArabic: {
     fontFamily: fonts.bold,
-    fontSize: 11,
-    lineHeight: 15,
-    paddingLeft: 11,
+    fontSize: 12,
+    lineHeight: 16,
+    flexShrink: 1,
   },
   compactPrayerPills: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 5,
-    flexShrink: 0,
+    gap: 6,
   },
   compactStatusPill: {
+    flex: 1,
     paddingHorizontal: 8,
     paddingVertical: 7,
     borderRadius: radii.pill,
@@ -3593,23 +3704,35 @@ const styles = StyleSheet.create({
   },
   compactStatusPillText: {
     fontFamily: fonts.extraBold,
-    fontSize: 11,
-    lineHeight: 13,
+    fontSize: 11.5,
+    lineHeight: 14,
   },
   compactSunnahBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-    paddingHorizontal: 7,
-    paddingVertical: 7,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: radii.pill,
     borderWidth: 1,
+    flexShrink: 0,
   },
   compactSunnahText: {
     fontFamily: fonts.extraBold,
-    fontSize: 10.5,
+    fontSize: 11,
     lineHeight: 13,
+  },
+  salahLegendFooter: {
+    borderTopWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  salahLegendText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    lineHeight: 15,
+    textAlign: 'center',
   },
 
   // Fasting Section
@@ -3633,7 +3756,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   fastEditorContent: {
-    padding: spacing.lg,
+    padding: spacing.md,
     gap: spacing.sm + 2,
   },
   fastEditorHeader: {
@@ -3641,7 +3764,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
-    marginBottom: 2,
   },
   fastTitleRow: {
     flexDirection: 'row',
@@ -3662,28 +3784,66 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     fontSize: 11,
   },
+  fastPrimaryRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+    marginTop: 2,
+  },
+  fastPrimaryBtn: {
+    flex: 1,
+  },
+  fastIntentionBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderRadius: radii.sm + 2,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  fastIntentionBtnText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 11.5,
+  },
+  fastCustomizeBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 2,
+  },
+  fastTypeSummaryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  fastTypeSummaryText: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+  },
+  fastCustomizeToggle: {
+    paddingVertical: 4,
+  },
+  fastCustomizeToggleText: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+  },
+  fastCustomizePanel: {
+    borderTopWidth: 1,
+    paddingTop: spacing.sm,
+    gap: spacing.sm,
+  },
   fieldLabel: {
     fontFamily: fonts.extraBold,
     fontSize: 11,
     letterSpacing: 0.6,
     marginTop: 4,
-  },
-  fastStatusRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  fastStatusPill: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fastStatusPillText: {
-    fontFamily: fonts.extraBold,
-    fontSize: 12,
   },
   fastTypeWrap: {
     flexDirection: 'row',

@@ -153,6 +153,8 @@ export function createInitialState(nowIso = new Date().toISOString()): FocusCatS
     appearance: 'day',
     soundEnabled: true,
     keepScreenAwake: true,
+    userName: '',
+    onboardingCompleted: false,
   };
 }
 

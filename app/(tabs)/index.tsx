@@ -22,6 +22,7 @@ import { SettingsModal } from '@/components/ui/SettingsModal';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { FishPill, StreakPill } from '@/components/ui/StatusPills';
 import { TactileButton } from '@/components/ui/TactileButton';
+import { WelcomeModal } from '@/components/ui/WelcomeModal';
 import { CAT_MAP, TIMER_PRESETS } from '@/domain/catalog';
 import { computeProgress, formatClock } from '@/domain/timer';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
@@ -41,6 +42,7 @@ export default function FocusScreen() {
   const [logOpen, setLogOpen] = useState(false);
 
   const {
+    hydrated,
     state,
     activeCat,
     todaySummary,
@@ -54,6 +56,7 @@ export default function FocusScreen() {
     finishTimerNow,
     getCatVitality,
     toggleKeepScreenAwake,
+    completeOnboarding,
   } = useFocusCat();
 
   const { activeTimer } = state;
@@ -284,7 +287,9 @@ export default function FocusScreen() {
                   <PawIcon size={20} color={colors.peach} />
                 </View>
                 <View style={styles.flex}>
-                  <Text style={[styles.brandTitle, { color: colors.ink }]}>FocusCat</Text>
+                  <Text style={[styles.brandTitle, { color: colors.ink }]} numberOfLines={1}>
+                    {state.userName ? `Hi, ${state.userName}!` : 'FocusCat'}
+                  </Text>
                   <Text style={[styles.brandSub, { color: colors.inkMuted }]} numberOfLines={1}>
                     {companionStatus}
                   </Text>
@@ -558,6 +563,13 @@ export default function FocusScreen() {
         onOpenHistory={() => setLogOpen(true)}
       />
       <SessionLogModal visible={logOpen} onClose={() => setLogOpen(false)} />
+      <WelcomeModal
+        visible={hydrated && !state.onboardingCompleted}
+        initialName={state.userName}
+        isFirstLaunch
+        onSave={(name) => completeOnboarding(name)}
+        onSkip={() => completeOnboarding()}
+      />
     </SafeAreaView>
   );
 }

@@ -6,21 +6,23 @@ import {
   CheckSquare,
   ChevronRight,
   Moon,
-  Sparkles,
+  ShieldCheck,
   StickyNote,
+  User,
   Users,
   Wallet,
 } from 'lucide-react-native';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SoftCard } from '@/components/ui/SoftCard';
+import { WelcomeModal } from '@/components/ui/WelcomeModal';
 import { getDaySalahCount } from '@/domain/deen';
 import { computeMonthFinanceSummary } from '@/domain/finance';
 import { getNextOccurrence, sortUpcomingReminders } from '@/domain/notes';
 import { computeTripBalances } from '@/domain/split';
-import { useTheme } from '@/store/FocusCatContext';
+import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { useLife } from '@/store/LifeContext';
 import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
@@ -28,6 +30,8 @@ import { haptics } from '@/utils/haptics';
 export default function LifeHubScreen() {
   const router = useRouter();
   const { colors, isNight } = useTheme();
+  const { state: focusState, setUserName } = useFocusCat();
+  const [profileOpen, setProfileOpen] = useState(false);
   const {
     notes,
     todos,
@@ -99,15 +103,39 @@ export default function LifeHubScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <View>
-            <Text style={[styles.title, { color: colors.ink }]}>Life Hub</Text>
+          <View style={styles.flex}>
+            <Text style={[styles.title, { color: colors.ink }]} numberOfLines={1}>
+              {focusState.userName ? `Welcome, ${focusState.userName}` : 'Life Hub'}
+            </Text>
             <Text style={[styles.subtitle, { color: colors.inkMuted }]}>
-              Notes, reminders, daily deen & friend splits
+              Notes, reminders, daily deen &amp; finance
             </Text>
           </View>
-          <View style={[styles.badge, { backgroundColor: colors.blushSoft, borderColor: colors.border }]}>
-            <Sparkles size={17} color={isNight ? colors.blush : colors.blushDark} />
-          </View>
+          <Pressable
+            onPress={() => {
+              haptics.select();
+              setProfileOpen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Edit your name and view offline privacy info"
+            style={[
+              styles.badge,
+              { backgroundColor: colors.peachSoft, borderColor: colors.peach },
+            ]}
+          >
+            {focusState.userName ? (
+              <Text
+                style={[
+                  styles.avatarInitial,
+                  { color: isNight ? colors.peach : colors.peachDark },
+                ]}
+              >
+                {focusState.userName.slice(0, 1).toUpperCase()}
+              </Text>
+            ) : (
+              <User size={19} color={isNight ? colors.peach : colors.peachDark} strokeWidth={2.4} />
+            )}
+          </Pressable>
         </View>
 
         {/* Daily Reflection Preview */}
@@ -257,7 +285,39 @@ export default function LifeHubScreen() {
             <ChevronRight size={18} color={colors.inkMuted} />
           </SoftCard>
         </Pressable>
+
+        {/* 100% Offline Privacy Footer Pill */}
+        <Pressable
+          onPress={() => {
+            haptics.select();
+            setProfileOpen(true);
+          }}
+          style={[
+            styles.offlineFooter,
+            { backgroundColor: colors.creamCard, borderColor: colors.border },
+          ]}
+        >
+          <ShieldCheck
+            size={16}
+            color={isNight ? colors.sage : colors.sageDark}
+            strokeWidth={2.4}
+          />
+          <Text style={[styles.offlineText, { color: colors.inkSoft }]}>
+            100% Offline • All data stays privately on your phone
+          </Text>
+        </Pressable>
       </ScrollView>
+
+      <WelcomeModal
+        visible={profileOpen}
+        initialName={focusState.userName}
+        isFirstLaunch={false}
+        onSave={(name) => {
+          setUserName(name);
+          setProfileOpen(false);
+        }}
+        onSkip={() => setProfileOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -386,5 +446,24 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     fontSize: 12,
     fontVariant: ['tabular-nums'],
+  },
+  avatarInitial: {
+    fontFamily: fonts.black,
+    fontSize: 18,
+  },
+  offlineFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: radii.pill,
+    borderWidth: 1.2,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginTop: 4,
+  },
+  offlineText: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
   },
 });
