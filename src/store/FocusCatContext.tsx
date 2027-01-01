@@ -194,14 +194,14 @@ export function FocusCatProvider({
     };
   }, [state.activeTimer.status, state.keepScreenAwake]);
 
-  // Countdown tick anchored to endTimeMs
+  // Countdown tick anchored to endTimeMs (only re-renders when the displayed second changes!)
   useEffect(() => {
     if (state.activeTimer.status !== 'running') return;
     completingRef.current = false;
+    let lastDisplayedSecond = -1;
 
     const tick = () => {
       const currentNow = Date.now();
-      setNowMs(currentNow);
       const current = stateRef.current;
       if (current.activeTimer.status !== 'running' || completingRef.current) return;
       const rem = computeRemainingSeconds(
@@ -210,6 +210,10 @@ export function FocusCatProvider({
         currentNow,
         current.activeTimer.status,
       );
+      if (rem !== lastDisplayedSecond) {
+        lastDisplayedSecond = rem;
+        setNowMs(currentNow);
+      }
       if (rem <= 0) {
         completingRef.current = true;
         const celebration = triggerCompletion(current, true);

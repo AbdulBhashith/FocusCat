@@ -297,6 +297,7 @@ describe('storage serialization', () => {
     const customModules = deserializeState(
       serializeState({
         ...state,
+        themeId: 'glass',
         lifeModules: {
           enabled: false,
           notes: true,
@@ -309,6 +310,7 @@ describe('storage serialization', () => {
       }),
       '2026-12-30T11:00:00.000Z',
     );
+    assert.equal(customModules.themeId, 'glass');
     assert.equal(customModules.lifeModules.enabled, false);
     assert.equal(customModules.lifeModules.deen, false);
     assert.equal(customModules.lifeModules.finance, false);

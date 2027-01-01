@@ -128,7 +128,7 @@ flowchart TD
 │   ├── components/          # Reusable design system, WelcomeModal, SettingsModal, SVGs
 │   ├── domain/              # Pure TypeScript domain logic (tested with node:test)
 │   ├── store/               # AsyncStorage-backed React contexts
-│   ├── theme/               # Tokens & 4 Day/Night theme palettes
+│   ├── theme/               # Tokens & 5 Day/Night theme palettes (incl. Liquid Glass)
 │   └── utils/               # Audio chime & haptics helpers
 ├── tests/                   # Unit test suites (domain, life, finance, deen, split)
 ├── docs/previews/           # Vector UI preview cards for README
@@ -185,6 +185,7 @@ Finance & Trip Split screens include one-tap **Share** buttons for plain-text su
 
 | Version | Highlights |
 | --- | --- |
+| **`v1.13.0`** | **Apple-inspired `Liquid Glass` theme** (Day & Night, zero extra deps), spacious **3-tab Settings** (`General \| Themes \| Life Tab`), **~75% fewer timer re-renders**, and **~465 KB unused starter assets removed** |
 | **`v1.12.0`** | **Savings directly deduct from the main `NET BALANCE` headline** (keeping Expenses untouched), **Life Tab & per-module On/Off toggles** in Settings (pure Focus & Cats mode!) |
 | **`v1.11.0`** | **Savings linked to Net Balance** (`Available = Net − Saved`, separate from expenses), **next-day capped Habit fish rewards (`3–10/day`)**, cleaner **4-tab Finance UX**, stricter CI quality gates & Step Summaries |
 | **`v1.10.0`** | Dedicated **Savings Goals** (never clashes with expenses), **`Loan / EMI`** category for Recurring Bills & Entries, **"Are you sure?"** confirmation on `Mark Paid`, live GitHub download badges & traffic tracking guide |

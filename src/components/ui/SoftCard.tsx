@@ -25,14 +25,16 @@ export function SoftCard({
   lipHeight = 4,
   radius = radii.lg,
 }: SoftCardProps) {
-  const { colors } = useTheme();
+  const { colors, themeId, isNight } = useTheme();
+  const isGlass = themeId === 'glass';
+  const effectiveLip = isGlass ? Math.min(lipHeight, 2) : lipHeight;
   return (
     <View
       style={[
         styles.outer,
         {
           backgroundColor: lipColor ?? colors.lipNeutral,
-          paddingBottom: lipHeight,
+          paddingBottom: effectiveLip,
           borderRadius: radius,
         },
         style,
@@ -45,6 +47,12 @@ export function SoftCard({
             backgroundColor: tint ?? colors.creamCard,
             borderColor: borderColor ?? colors.border,
             borderRadius: radius,
+            borderWidth: isGlass ? 1 : 1.5,
+            borderTopColor: isGlass
+              ? isNight
+                ? 'rgba(226, 232, 240, 0.42)'
+                : 'rgba(255, 255, 255, 0.98)'
+              : borderColor ?? colors.border,
           },
           contentStyle,
         ]}

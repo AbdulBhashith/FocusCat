@@ -2,6 +2,15 @@
 
 All notable changes to **FocusCat** are documented in this file.
 
+## [1.13.0] - 2027-01-02
+### Added
+- **Apple-Inspired `Liquid Glass` Theme (Day & Night):** Luminous frosted light clarity (`#EBF1F8` mist, translucent white cards, crisp specular top rim, sapphire-ice accent) and smoked ice-obsidian Night mode — zero new native packages and zero APK size increase.
+
+### Changed & Optimized
+- **De-congested 3-Tab Settings:** Split `SettingsModal` into 3 clean, spacious tabs (**`General`** | **`Themes`** | **`Life Tab`**) so profile/sound/privacy, themes/Day-Night, and module toggles all breathe comfortably.
+- **Timer Render Optimization:** Throttled React `setNowMs` updates in `FocusCatContext` to fire only when the displayed whole second changes (cuts active session context re-renders by ~75% while preserving exact 250ms completion detection).
+- **Removed ~465 KB Unused Starter Assets:** Deleted unreferenced Expo template images (`logo-glow.png`, `tutorial-web.png`, `react-logo*.png`, `expo-badge*.png`, `expo-logo.png`, `tabIcons/`, unused android icon variants).
+
 ## [1.12.0] - 2027-01-02
 ### Added
 - **Life Tab & Per-Module On/Off Toggles:** Added a **`LIFE TAB & MODULES`** section inside **Settings** with a master **`Show Life Tab`** toggle (hides the `Life` tab for a minimal 4-tab Focus & Cats experience) plus individual switches for **Keep Notes**, **To-Do List**, **Reminders**, **Habit Tracker**, **Daily Deen**, and **Finance & Split**. Zero data is deleted when toggled off.

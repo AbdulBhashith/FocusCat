@@ -2,7 +2,7 @@ import { CAT_MAP, SHOP_MAP, STATE_VERSION } from './catalog';
 import { createInitialState, createOwnedCat, DEFAULT_LIFE_MODULES } from './economy';
 import type { AppearanceMode, AvatarId, CatId, FocusCatState, FoodId, LifeModulesConfig, OwnedCatState, ShopItemId, ThemeId } from './types';
 
-const VALID_THEMES: readonly ThemeId[] = ['warm-oat', 'matcha', 'sakura', 'blueberry'];
+const VALID_THEMES: readonly ThemeId[] = ['warm-oat', 'matcha', 'sakura', 'blueberry', 'glass'];
 const VALID_APPEARANCES: readonly AppearanceMode[] = ['day', 'night'];
 const VALID_AVATARS: readonly AvatarId[] = [
   'initials',

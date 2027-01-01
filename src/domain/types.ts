@@ -1,4 +1,4 @@
-export type ThemeId = 'warm-oat' | 'matcha' | 'sakura' | 'blueberry';
+export type ThemeId = 'warm-oat' | 'matcha' | 'sakura' | 'blueberry' | 'glass';
 
 export type AppearanceMode = 'day' | 'night';
 
