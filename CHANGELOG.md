@@ -2,6 +2,16 @@
 
 All notable changes to **FocusCat** are documented in this file.
 
+## [1.9.0] - 2027-01-01
+### Added
+- **Dedicated Habit Tracker (`app/habits.tsx`):** Full offline habit tracker linked from **Life Hub** with `Daily | Weekly` views, custom frequencies (`Daily`, `Weekdays`, `Weekends`, `Custom`), categories, live & best streaks, 7-day completion grid, and starter quick-add chips.
+- **Idempotent Fish Rewards for Salah & Habits:**
+  - **Daily Salah:** `+2 fish` the first time each prayer is marked `On-time` / `Late`, plus a `+5 fish` bonus for completing all 5 (`15 fish/day` max; zero double-claiming on toggle off/on).
+  - **Habit Tracker:** `+3 fish` per habit completed each day, plus streak milestone bonuses (`7d: +10`, `30d: +25`, `100d: +50`).
+
+### Changed
+- **Compact Cat Garden:** Tightened meadow height (`440 → 272`), pantry chips, visitor cards (`146 → 126dp`), and made **Garden Toys & Decor** collapsible so the entire sanctuary fits comfortably together.
+
 ## [1.8.0] - 2027-01-01
 ### Added
 - **Display Picture / Avatar Picker (100% Offline):** Choose from 11 built-in avatars (Initials, all 6 FocusCat SVG cats: `Mochi`, `Yuzu`, `Miso`, `Taro`, `Matcha`, `Pudding`, plus 4 cozy emblems: Moon, Leaf, Sun, Heart) inside Welcome, Profile, and Settings — displayed on Focus & Life Hub.

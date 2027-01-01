@@ -5,6 +5,7 @@ import {
   Cake,
   CheckSquare,
   ChevronRight,
+  Flame,
   Moon,
   ShieldCheck,
   StickyNote,
@@ -20,6 +21,7 @@ import { UserAvatar } from '@/components/ui/UserAvatar';
 import { WelcomeModal } from '@/components/ui/WelcomeModal';
 import { getDaySalahCount } from '@/domain/deen';
 import { computeMonthFinanceSummary } from '@/domain/finance';
+import { computeTodayHabitsSummary } from '@/domain/habits';
 import { getNextOccurrence, sortUpcomingReminders } from '@/domain/notes';
 import { computeTripBalances } from '@/domain/split';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
@@ -44,7 +46,13 @@ export default function LifeHubScreen() {
     monthlyFastCount,
     trips,
     finance,
+    habits,
   } = useLife();
+
+  const habitSummary = useMemo(
+    () => computeTodayHabitsSummary(habits, todayDayKey),
+    [habits, todayDayKey],
+  );
 
   const openTodos = useMemo(() => todos.filter((t) => !t.done).length, [todos]);
   const pinnedNotes = useMemo(() => notes.filter((n) => n.pinned).length, [notes]);
@@ -93,7 +101,7 @@ export default function LifeHubScreen() {
       : { label: `${latest.name} • You owe`, amount: amt, positive: false };
   }, [financeSummary, finance.currencySymbol, trips]);
 
-  const navigate = (path: '/notes' | '/deen' | '/split', tab?: string) => {
+  const navigate = (path: '/notes' | '/deen' | '/split' | '/habits', tab?: string) => {
     haptics.select();
     const href = (tab ? { pathname: path, params: { tab } } : path) as Href;
     router.push(href);
@@ -199,6 +207,31 @@ export default function LifeHubScreen() {
             <View style={[styles.countChip, { backgroundColor: colors.blushSoft }]}>
               <Text style={[styles.countText, { color: isNight ? colors.blush : colors.blushDark }]}>
                 {reminders.length}
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.inkMuted} />
+          </SoftCard>
+        </Pressable>
+
+        {/* Habit Tracker Card */}
+        <Pressable onPress={() => navigate('/habits')}>
+          <SoftCard contentStyle={styles.rowCard} lipHeight={4}>
+            <View style={[styles.rowIcon, { backgroundColor: colors.honeySoft }]}>
+              <Flame size={22} color={isNight ? colors.honey : colors.honeyDark} strokeWidth={2.3} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={[styles.rowTitle, { color: colors.ink }]}>Habit Tracker</Text>
+              <Text style={[styles.rowMeta, { color: colors.inkMuted }]} numberOfLines={1}>
+                {habits.length === 0
+                  ? 'Build daily streaks & earn bonus fish'
+                  : `${habitSummary.completedToday}/${habitSummary.scheduledToday} done today • +3 fish each`}
+              </Text>
+            </View>
+            <View style={[styles.countChip, { backgroundColor: colors.honeySoft }]}>
+              <Text style={[styles.countText, { color: isNight ? colors.honey : colors.honeyDark }]}>
+                {habitSummary.bestActiveStreak > 0
+                  ? `${habitSummary.bestActiveStreak}d`
+                  : `${habitSummary.completedToday}/${habitSummary.scheduledToday}`}
               </Text>
             </View>
             <ChevronRight size={18} color={colors.inkMuted} />

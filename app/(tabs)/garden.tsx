@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Eye, EyeOff, HelpCircle, Plus, Sparkles, Store } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, Eye, EyeOff, HelpCircle, Plus, Sparkles, Store } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -44,6 +44,7 @@ export default function GardenScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [selectedFood, setSelectedFood] = useState<FoodId>('food-milk');
   const [showHealthInfo, setShowHealthInfo] = useState(false);
+  const [showDecor, setShowDecor] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -183,7 +184,7 @@ export default function GardenScreen() {
                     },
                   ]}
                 >
-                  <FoodSvg foodId={foodId} size={32} />
+                  <FoodSvg foodId={foodId} size={24} />
                   <View>
                     <Text style={[styles.foodLabel, { color: colors.ink }]}>
                       {shortLabel} <Text style={{ color: qty > 0 ? colors.sageDark : colors.inkMuted }}>×{qty}</Text>
@@ -235,7 +236,7 @@ export default function GardenScreen() {
                           ? 'happy'
                           : 'curious'
                   }
-                  size={66}
+                  size={50}
                   showShadow={false}
                 />
                 <Text style={[styles.visitorName, { color: colors.ink }]} numberOfLines={1}>
@@ -375,94 +376,116 @@ export default function GardenScreen() {
           </Pressable>
         </ScrollView>
 
-        {/* Toys & Decorations */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.ink }]}>Garden Toys & Decor</Text>
-          <Pressable
-            onPress={() => {
-              haptics.select();
-              router.push('/(tabs)/shop');
-            }}
-            style={[styles.shopLink, { backgroundColor: colors.skySoft }]}
-          >
-            <Store size={14} color={isNight ? '#A9D6FA' : colors.skyDark} />
-            <Text style={[styles.shopLinkText, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
-              Visit Shop
+        {/* Toys & Decorations (Collapsible so Garden stays compact) */}
+        <Pressable
+          onPress={() => {
+            haptics.select();
+            setShowDecor((prev) => !prev);
+          }}
+          style={[
+            styles.decorToggleBar,
+            { backgroundColor: colors.creamCard, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.pantryTitleRow}>
+            <Text style={[styles.decorToggleTitle, { color: colors.ink }]}>
+              Garden Toys &amp; Decor ({ownedGardenItems.length})
             </Text>
-          </Pressable>
-        </View>
-
-        {ownedGardenItems.length === 0 ? (
-          <SoftCard lipHeight={3} contentStyle={styles.emptyContent}>
-            <GardenDecorSvg itemId="dec-bonsai" size={58} />
-            <View style={styles.emptyCopy}>
-              <Text style={[styles.emptyTitle, { color: colors.ink }]}>Make your meadow extra cozy</Text>
-              <Text style={[styles.emptySub, { color: colors.inkMuted }]}>
-                Shop 18+ toys & garden landmarks like Sakura Bonsai, Sun Tent & Cactus Scratcher.
+          </View>
+          <View style={styles.decorToggleRight}>
+            <Pressable
+              onPress={() => {
+                haptics.select();
+                router.push('/(tabs)/shop');
+              }}
+              style={[styles.shopLink, { backgroundColor: colors.skySoft }]}
+            >
+              <Store size={12} color={isNight ? '#A9D6FA' : colors.skyDark} />
+              <Text style={[styles.shopLinkText, { color: isNight ? '#A9D6FA' : colors.skyDark }]}>
+                Shop
               </Text>
-            </View>
-            <TactileButton
-              label="Shop"
-              size="sm"
-              variant="sky"
-              onPress={() => router.push('/(tabs)/shop')}
-            />
-          </SoftCard>
-        ) : (
-          <View style={styles.decorGrid}>
-            {ownedGardenItems.map((item) => {
-              const placed = state.placedGardenItems.includes(item.id);
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => {
-                    haptics.select();
-                    toggleGardenItem(item.id);
-                  }}
-                  style={styles.decorTileWrap}
-                >
-                  <SoftCard
-                    tint={placed ? colors.creamCard : colors.creamMuted}
-                    borderColor={placed ? colors.sage : colors.border}
-                    lipColor={placed ? colors.sageDark : colors.lipNeutral}
-                    lipHeight={3}
-                    contentStyle={styles.decorTile}
+            </Pressable>
+            {showDecor ? (
+              <ChevronUp size={18} color={colors.inkSoft} />
+            ) : (
+              <ChevronDown size={18} color={colors.inkSoft} />
+            )}
+          </View>
+        </Pressable>
+
+        {showDecor ? (
+          ownedGardenItems.length === 0 ? (
+            <SoftCard lipHeight={3} contentStyle={styles.emptyContent}>
+              <GardenDecorSvg itemId="dec-bonsai" size={48} />
+              <View style={styles.emptyCopy}>
+                <Text style={[styles.emptyTitle, { color: colors.ink }]}>Make your meadow cozy</Text>
+                <Text style={[styles.emptySub, { color: colors.inkMuted }]}>
+                  Shop 18+ toys &amp; landmarks like Sakura Bonsai &amp; Sun Tent.
+                </Text>
+              </View>
+              <TactileButton
+                label="Shop"
+                size="sm"
+                variant="sky"
+                onPress={() => router.push('/(tabs)/shop')}
+              />
+            </SoftCard>
+          ) : (
+            <View style={styles.decorGrid}>
+              {ownedGardenItems.map((item) => {
+                const placed = state.placedGardenItems.includes(item.id);
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => {
+                      haptics.select();
+                      toggleGardenItem(item.id);
+                    }}
+                    style={styles.decorTileWrap}
                   >
-                    <GardenDecorSvg itemId={item.id} size={46} />
-                    <Text style={[styles.decorName, { color: colors.ink }]} numberOfLines={1}>
-                      {item.name}
-                    </Text>
-                    <View
-                      style={[
-                        styles.placeBadge,
-                        { backgroundColor: placed ? colors.sageSoft : colors.creamMuted },
-                      ]}
+                    <SoftCard
+                      tint={placed ? colors.creamCard : colors.creamMuted}
+                      borderColor={placed ? colors.sage : colors.border}
+                      lipColor={placed ? colors.sageDark : colors.lipNeutral}
+                      lipHeight={3}
+                      contentStyle={styles.decorTile}
                     >
-                      {placed ? (
-                        <Eye size={12} color={isNight ? colors.sage : colors.sageDark} />
-                      ) : (
-                        <EyeOff size={12} color={colors.inkMuted} />
-                      )}
-                      <Text
+                      <GardenDecorSvg itemId={item.id} size={40} />
+                      <Text style={[styles.decorName, { color: colors.ink }]} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      <View
                         style={[
-                          styles.placeText,
-                          { color: placed ? (isNight ? colors.sage : colors.sageDark) : colors.inkMuted },
+                          styles.placeBadge,
+                          { backgroundColor: placed ? colors.sageSoft : colors.creamMuted },
                         ]}
                       >
-                        {placed ? 'Shown' : 'Hidden'}
-                      </Text>
-                    </View>
-                  </SoftCard>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
+                        {placed ? (
+                          <Eye size={11} color={isNight ? colors.sage : colors.sageDark} />
+                        ) : (
+                          <EyeOff size={11} color={colors.inkMuted} />
+                        )}
+                        <Text
+                          style={[
+                            styles.placeText,
+                            { color: placed ? (isNight ? colors.sage : colors.sageDark) : colors.inkMuted },
+                          ]}
+                        >
+                          {placed ? 'Shown' : 'Hidden'}
+                        </Text>
+                      </View>
+                    </SoftCard>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )
+        ) : null}
 
         <View style={[styles.tipFooter, { backgroundColor: colors.sageSoft, borderColor: colors.border }]}>
-          <Sparkles size={14} color={isNight ? colors.sage : colors.sageDark} />
+          <Sparkles size={13} color={isNight ? colors.sage : colors.sageDark} />
           <Text style={[styles.tipFooterText, { color: isNight ? colors.sage : colors.sageDark }]}>
-            Complete focus sessions to earn fish (1 min = 1 fish) and grow your cat sanctuary.
+            Earn fish from Focus, Daily Salah (+2 each, +5 for 5/5), and Habits (+3 each)!
           </Text>
         </View>
       </ScrollView>
@@ -472,52 +495,63 @@ export default function GardenScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: 13 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  title: { fontFamily: fonts.black, fontSize: 26, lineHeight: 30 },
-  subtitle: { fontFamily: fonts.semiBold, fontSize: 12 },
-  toast: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: radii.lg, paddingVertical: 10, paddingHorizontal: 14 },
-  toastText: { flex: 1, fontFamily: fonts.bold, fontSize: 13 },
-  pantryCard: { padding: 12, gap: 10 },
+  scroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.xl, gap: 9 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  title: { fontFamily: fonts.black, fontSize: 22, lineHeight: 26 },
+  subtitle: { fontFamily: fonts.semiBold, fontSize: 11.5 },
+  toast: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: radii.md, paddingVertical: 8, paddingHorizontal: 12 },
+  toastText: { flex: 1, fontFamily: fonts.bold, fontSize: 12 },
+  pantryCard: { padding: 9, gap: 7 },
   pantryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   pantryTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pantryTitle: { fontFamily: fonts.black, fontSize: 15 },
-  helpBtn: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  infoBox: { borderRadius: radii.md, borderWidth: 1, padding: 10 },
-  infoText: { fontFamily: fonts.semiBold, fontSize: 11, lineHeight: 16 },
-  foodRow: { flexDirection: 'row', gap: 8 },
-  foodChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 7, paddingHorizontal: 6, borderRadius: radii.md, borderWidth: 1.5 },
-  foodLabel: { fontFamily: fonts.extraBold, fontSize: 12 },
-  foodHint: { fontFamily: fonts.bold, fontSize: 10, marginTop: -1 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
-  sectionTitle: { fontFamily: fonts.black, fontSize: 18 },
-  catStrip: { gap: 10, paddingVertical: 2 },
-  visitorCard: { width: 146 },
-  visitorContent: { alignItems: 'center', paddingVertical: 11, paddingHorizontal: 10, gap: 4 },
-  visitorName: { fontFamily: fonts.extraBold, fontSize: 13 },
+  pantryTitle: { fontFamily: fonts.black, fontSize: 13.5 },
+  helpBtn: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  infoBox: { borderRadius: radii.md, borderWidth: 1, padding: 8 },
+  infoText: { fontFamily: fonts.semiBold, fontSize: 10.5, lineHeight: 14.5 },
+  foodRow: { flexDirection: 'row', gap: 6 },
+  foodChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 5, paddingHorizontal: 4, borderRadius: radii.sm + 2, borderWidth: 1.5 },
+  foodLabel: { fontFamily: fonts.extraBold, fontSize: 11 },
+  foodHint: { fontFamily: fonts.bold, fontSize: 9.5, marginTop: -2 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 1 },
+  sectionTitle: { fontFamily: fonts.black, fontSize: 16 },
+  catStrip: { gap: 8, paddingVertical: 1 },
+  visitorCard: { width: 126 },
+  visitorContent: { alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8, gap: 3 },
+  visitorName: { fontFamily: fonts.extraBold, fontSize: 12 },
   affectionRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  affectionText: { fontFamily: fonts.bold, fontSize: 11 },
-  healthTrack: { width: '100%', height: 7, borderRadius: 4, overflow: 'hidden', marginTop: 2 },
-  healthFill: { height: '100%', borderRadius: 4 },
-  healthStatus: { fontFamily: fonts.extraBold, fontSize: 10 },
-  visitorBtns: { flexDirection: 'row', gap: 6, marginTop: 4, width: '100%' },
-  petChip: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: radii.pill },
-  petChipText: { fontFamily: fonts.extraBold, fontSize: 12 },
-  addCatCard: { width: 96, borderRadius: radii.lg, borderWidth: 2, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 14 },
-  addIconCircle: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  addCatText: { fontFamily: fonts.extraBold, fontSize: 12 },
-  shopLink: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radii.pill },
-  shopLinkText: { fontFamily: fonts.extraBold, fontSize: 11 },
-  emptyContent: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  affectionText: { fontFamily: fonts.bold, fontSize: 10 },
+  healthTrack: { width: '100%', height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 1 },
+  healthFill: { height: '100%', borderRadius: 3 },
+  healthStatus: { fontFamily: fonts.extraBold, fontSize: 9.5 },
+  visitorBtns: { flexDirection: 'row', gap: 5, marginTop: 3, width: '100%' },
+  petChip: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, borderRadius: radii.pill },
+  petChipText: { fontFamily: fonts.extraBold, fontSize: 11 },
+  addCatCard: { width: 82, borderRadius: radii.lg, borderWidth: 2, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 10 },
+  addIconCircle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  addCatText: { fontFamily: fonts.extraBold, fontSize: 11 },
+  shopLink: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radii.pill },
+  shopLinkText: { fontFamily: fonts.extraBold, fontSize: 10.5 },
+  decorToggleBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  decorToggleTitle: { fontFamily: fonts.black, fontSize: 14 },
+  decorToggleRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  emptyContent: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10 },
   emptyCopy: { flex: 1, gap: 2 },
-  emptyTitle: { fontFamily: fonts.extraBold, fontSize: 14 },
-  emptySub: { fontFamily: fonts.semiBold, fontSize: 12 },
-  decorGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  decorTileWrap: { width: '48%' },
-  decorTile: { alignItems: 'center', paddingVertical: 12, paddingHorizontal: 10, gap: 4 },
-  decorName: { fontFamily: fonts.extraBold, fontSize: 13 },
-  placeBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radii.pill, marginTop: 2 },
-  placeText: { fontFamily: fonts.extraBold, fontSize: 11 },
-  tipFooter: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: radii.lg, paddingVertical: 10, paddingHorizontal: 12 },
-  tipFooterText: { flex: 1, fontFamily: fonts.bold, fontSize: 12 },
+  emptyTitle: { fontFamily: fonts.extraBold, fontSize: 13 },
+  emptySub: { fontFamily: fonts.semiBold, fontSize: 11 },
+  decorGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  decorTileWrap: { width: '48.2%' },
+  decorTile: { alignItems: 'center', paddingVertical: 9, paddingHorizontal: 8, gap: 3 },
+  decorName: { fontFamily: fonts.extraBold, fontSize: 12 },
+  placeBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radii.pill, marginTop: 1 },
+  placeText: { fontFamily: fonts.extraBold, fontSize: 10 },
+  tipFooter: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1.2, borderRadius: radii.md, paddingVertical: 8, paddingHorizontal: 10 },
+  tipFooterText: { flex: 1, fontFamily: fonts.bold, fontSize: 11 },
 });

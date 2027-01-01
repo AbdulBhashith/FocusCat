@@ -53,6 +53,12 @@ function ThemedStack() {
           }}
         />
         <Stack.Screen
+          name="habits"
+          options={{
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
           name="success"
           options={{
             presentation: 'fullScreenModal',

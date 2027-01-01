@@ -28,6 +28,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FishIcon } from '@/components/ui/Icons';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { TactileButton } from '@/components/ui/TactileButton';
 import {
@@ -54,7 +55,7 @@ import {
   type ReflectionKindFilter,
 } from '@/domain/deen';
 import { shiftDayKey } from '@/domain/notes';
-import { useTheme } from '@/store/FocusCatContext';
+import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { useLife } from '@/store/LifeContext';
 import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
@@ -164,6 +165,15 @@ export default function DeenScreen() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const insets = useSafeAreaInsets();
   const { colors, isNight } = useTheme();
+  const { awardBonusFish } = useFocusCat();
+  const [rewardToast, setRewardToast] = useState<string | null>(null);
+
+  const showRewardToast = (message: string) => {
+    setRewardToast(message);
+    setTimeout(() => {
+      setRewardToast((prev) => (prev === message ? null : prev));
+    }, 2800);
+  };
   const {
     todayDayKey,
     dailyReflection,
@@ -396,7 +406,15 @@ export default function DeenScreen() {
       setPrayerStatus(selectedDayKey, prayer, 'pending');
     } else {
       haptics.success();
-      setPrayerStatus(selectedDayKey, prayer, 'prayed');
+      const res = setPrayerStatus(selectedDayKey, prayer, 'prayed');
+      if (res.fishAwarded > 0) {
+        awardBonusFish(res.fishAwarded);
+        showRewardToast(
+          res.allFiveBonus
+            ? `+${res.fishAwarded} fish earned! (Includes +5 bonus for all 5 prayers!)`
+            : `+${res.fishAwarded} fish earned for praying!`,
+        );
+      }
     }
   };
 
@@ -411,7 +429,15 @@ export default function DeenScreen() {
     } else {
       haptics.select();
     }
-    setPrayerStatus(selectedDayKey, prayer, next);
+    const res = setPrayerStatus(selectedDayKey, prayer, next);
+    if (res.fishAwarded > 0) {
+      awardBonusFish(res.fishAwarded);
+      showRewardToast(
+        res.allFiveBonus
+          ? `+${res.fishAwarded} fish earned! (Includes +5 bonus for all 5 prayers!)`
+          : `+${res.fishAwarded} fish earned for praying!`,
+      );
+    }
   };
 
   const handleToggleSunnah = (prayer: PrayerName) => {
@@ -1523,6 +1549,37 @@ export default function DeenScreen() {
               ? renderFullReflectionCard(true)
               : renderCompactReflectionBanner()}
 
+          {/* Reward Toast */}
+          {rewardToast ? (
+            <View
+              style={[
+                {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  borderRadius: radii.md,
+                  borderWidth: 1.5,
+                  backgroundColor: colors.skySoft,
+                  borderColor: colors.sky,
+                },
+              ]}
+            >
+              <FishIcon size={16} color={colors.sky} accent="#CBE8FB" />
+              <Text
+                style={{
+                  flex: 1,
+                  fontFamily: fonts.extraBold,
+                  fontSize: 12,
+                  color: isNight ? colors.sky : colors.skyDark,
+                }}
+              >
+                {rewardToast}
+              </Text>
+            </View>
+          ) : null}
+
           {/* ================= SALAH SECTION ================= */}
           {activeTab === 'salah' ? (
             <View style={styles.sectionStack}>
@@ -1849,7 +1906,7 @@ export default function DeenScreen() {
                         <Text style={{ color: isNight ? colors.honey : colors.honeyDark }}>
                           ★{' '}
                         </Text>
-                        Sunnah: optional prayers offered before or after Fard Salah.
+                        Sunnah: optional prayers before/after Fard • +2 fish per prayer (+5 bonus for 5/5!)
                       </Text>
                     </View>
                   </SoftCard>

@@ -27,15 +27,15 @@ import { fonts, radii } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 import { GardenDecorSvg } from './GardenDecor';
 
-const GARDEN_HEIGHT = 440;
+const GARDEN_HEIGHT = 272;
 
 const HOME_SPOTS = [
-  { xPct: 24, yPct: 54 },
-  { xPct: 60, yPct: 50 },
-  { xPct: 44, yPct: 70 },
-  { xPct: 18, yPct: 74 },
-  { xPct: 76, yPct: 74 },
-  { xPct: 48, yPct: 46 },
+  { xPct: 22, yPct: 48 },
+  { xPct: 58, yPct: 44 },
+  { xPct: 42, yPct: 62 },
+  { xPct: 16, yPct: 66 },
+  { xPct: 74, yPct: 66 },
+  { xPct: 46, yPct: 40 },
 ];
 
 interface GardenCatActorProps {

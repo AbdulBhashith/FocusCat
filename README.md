@@ -66,10 +66,11 @@
 | --- | --- |
 | **Focus Timer** | Personalized greeting & display picture, `45m / 25m / 15m / 5m` presets, custom `1–120m` stepper, Sanctuary Focus Mode with animated walking cat, completion chime, **Keep Screen Awake**, deletable session history logs (`Delete` / `Clear All`), and fair elapsed-minute fish rewards (`<1m = 0 fish`). |
 | **Cat Collection** | Adopt and customize 6 SVG cats (`Mochi`, `Yuzu`, `Miso`, `Taro`, `Matcha`, `Pudding`) with custom renaming, collar swatches, and wearable accessories. |
-| **Cat Garden** | Expanded interactive meadow with gentle petting, color-coded health/energy bars (`Healthy` / `Hungry` / `Tired` / `Weak`), food pantry, full-energy guard, and live placed toys & decorations. |
+| **Cat Garden** | Compact interactive meadow (`272dp`) with gentle petting, tight food pantry strip, sleek `126dp` visitor cards with color-coded health/energy bars, and a collapsible **Toys & Decor** drawer. |
 | **Fish Shop** | 33 long-term items across Accessories (12), Toys (8), Garden Decor (10), and repeatable Food (3: Milk, Salmon, Meat). |
 | **Notes & Plan** | Google Keep–style pastel notes (2-col grid/list, inline checklists, pin, search, labels), prioritized To-Do list with one-tap **Focus** handoff, and recurring birthday/anniversary/event countdowns. |
-| **Daily Deen** | Collapsible daily Quran verse / Hadith (20 Quran verses + 15 authentic Hadiths, shuffle, bookmark & share), **Salah** tracker with **`Daily | Weekly | Monthly`** switcher, zero-scroll 5-prayer card (`On-time | Late | Qada | Sunnah` + automatic **Friday `Jumu'ah`** label), and simplified one-tap **Fasting** tracker with color-coded monthly calendars. |
+| **Habit Tracker** | Dedicated offline habit tracker with `Daily \| Weekly` views, custom frequencies (`Daily`, `Weekdays`, `Weekends`, `Custom`), per-habit streaks & best streaks, starter quick-add chips, and idempotent fish rewards (`+3 fish/day`, plus `7d +10 / 30d +25 / 100d +50` streak milestones). |
+| **Daily Deen** | Collapsible daily Quran verse / Hadith (20 Quran verses + 15 authentic Hadiths, shuffle, bookmark & share), **Salah** tracker with **`Daily \| Weekly \| Monthly`** switcher, zero-scroll 5-prayer card (`On-time \| Late \| Qada \| Sunnah` + automatic **Friday `Jumu'ah`** label + idempotent **`+2 fish/prayer` & `+5` All-5 bonus**), and simplified one-tap **Fasting** tracker with color-coded monthly calendars. |
 | **Finance & Split** | Theme-harmonious personal finance manager with smart Balance (only shows all-time total when different from current month), Income/Expense, Savings Rate, Cash/UPI/Card accounts, 5 equal icon tabs (`Entries`, `Debts`, `Stats`, `Budget`, `Bills`), **auto-synced IOUs (`Owed to Me` / `I Owe`)** & **auto-logged Recurring Bills**, shareable reports, and multi-trip **Split with Friends** with a searchable vertical **Trip Picker modal** & minimum-transfer debt simplification. |
 
 ---
@@ -100,6 +101,7 @@ flowchart TD
 ├── app/                     # Expo Router screens
 │   ├── (tabs)/              # Bottom tab navigator (Focus, Garden, Cats, Shop, Life)
 │   ├── notes.tsx            # Keep-style Notes, To-Do & Reminders
+│   ├── habits.tsx           # Habit Tracker with streaks & fish rewards
 │   ├── deen.tsx             # Salah (Daily/Weekly/Monthly), Fasting & Daily Reflection
 │   ├── split.tsx            # Personal Finance, IOUs & Trip Splitting
 │   └── success.tsx          # Session completion celebration modal
@@ -164,6 +166,7 @@ Finance & Trip Split screens include one-tap **Share** buttons for plain-text su
 
 | Version | Highlights |
 | --- | --- |
+| **`v1.9.0`** | Compact Cat Garden layout, dedicated **Habit Tracker** with streaks & starter chips, idempotent **fish rewards** for Daily Salah (`+2` each, `+5` for 5/5) & Habits (`+3` each + streak milestones) |
 | **`v1.8.0`** | Smart non-duplicate Finance balance, searchable vertical Trip Picker modal, focus session deletion (`Delete` / `Clear All`), auto-synced IOUs & recurring bills, 11 offline Display Pictures/Avatars, updated README |
 | **`v1.7.0`** | Welcome username flow, 100% offline privacy badges, clearer `Sunnah` labels, Friday **`Jumu'ah`**, simplified one-tap Fasting, theme-harmonious uncluttered Finance UI, README UI previews |
 | **`v1.6.0`** | On-demand `Daily \| Weekly \| Monthly` Deen switchers, zero-scroll 5-row Salah card, Personal IOUs (`Owed to Me` / `I Owe`), repo & CI/CD polish |

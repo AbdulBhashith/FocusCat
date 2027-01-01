@@ -95,6 +95,7 @@ interface FocusCatContextValue {
   completeOnboarding: (name?: string, avatarId?: AvatarId) => void;
   deleteSession: (sessionId: string) => void;
   clearSessions: () => void;
+  awardBonusFish: (amount: number) => void;
 }
 
 const FocusCatContext = createContext<FocusCatContextValue | null>(null);
@@ -510,6 +511,20 @@ export function FocusCatProvider({
     });
   }, []);
 
+  const awardBonusFish = useCallback((amount: number) => {
+    const safe = Math.max(0, Math.floor(amount));
+    if (safe <= 0) return;
+    setState((prev) => {
+      const next = {
+        ...prev,
+        fish: prev.fish + safe,
+        totalFishEarned: prev.totalFishEarned + safe,
+      };
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
   const value = useMemo<FocusCatContextValue>(() => {
     const unlockedCats = getUnlockedCats(state);
     const gardenCats = getGardenCats(state);
@@ -557,6 +572,7 @@ export function FocusCatProvider({
       completeOnboarding,
       deleteSession,
       clearSessions,
+      awardBonusFish,
     };
   }, [
     hydrated,
@@ -592,6 +608,7 @@ export function FocusCatProvider({
     completeOnboarding,
     deleteSession,
     clearSessions,
+    awardBonusFish,
   ]);
 
   return <FocusCatContext.Provider value={value}>{children}</FocusCatContext.Provider>;

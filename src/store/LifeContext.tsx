@@ -51,6 +51,17 @@ import {
   type UpdateFinanceTransactionPatch,
 } from '@/domain/finance';
 import {
+  computeHabitReward,
+  computeSalahReward,
+  createHabit as createHabitDomain,
+  deleteHabit as deleteHabitDomain,
+  toggleHabitForDay,
+  updateHabit as updateHabitDomain,
+  type CreateHabitInput,
+  type HabitItem,
+  type UpdateHabitPatch,
+} from '@/domain/habits';
+import {
   clearCompletedTodos as clearCompletedTodosDomain,
   createNote,
   createReminder,
@@ -99,6 +110,9 @@ export interface LifeState {
   bookmarkedReflectionIds: string[];
   trips: SplitTrip[];
   finance: FinanceState;
+  habits: HabitItem[];
+  salahRewardedKeys: Record<string, true>;
+  habitRewardedKeys: Record<string, true>;
 }
 
 export interface LifeActionResult {
@@ -144,9 +158,25 @@ export interface LifeContextValue {
   fastingByDay: Record<string, FastEntry>;
   bookmarkedReflectionIds: string[];
   toggleReflectionBookmark: (reflectionId: string) => void;
-  setPrayerStatus: (dayKey: string, prayer: PrayerName, status: PrayerStatus) => void;
+  setPrayerStatus: (
+    dayKey: string,
+    prayer: PrayerName,
+    status: PrayerStatus,
+  ) => { fishAwarded: number; allFiveBonus: boolean };
   togglePrayerSunnah: (dayKey: string, prayer: PrayerName) => void;
   setFastEntry: (dayKey: string, patch: FastEntryPatch) => void;
+
+  // Habits & Idempotent Fish Reward Ledgers
+  habits: HabitItem[];
+  salahRewardedKeys: Record<string, true>;
+  habitRewardedKeys: Record<string, true>;
+  addHabit: (input: CreateHabitInput) => HabitItem | null;
+  updateHabit: (habitId: string, patch: UpdateHabitPatch) => void;
+  deleteHabit: (habitId: string) => void;
+  toggleHabitCompletion: (
+    habitId: string,
+    dayKey: string,
+  ) => { completed: boolean; fishAwarded: number; milestone?: number };
 
   // Split: Friends & Trips
   trips: SplitTrip[];
@@ -218,6 +248,9 @@ function createSeedLifeState(nowIso = new Date().toISOString()): LifeState {
     bookmarkedReflectionIds: [],
     trips: [],
     finance: createEmptyFinanceState('₹'),
+    habits: [],
+    salahRewardedKeys: {},
+    habitRewardedKeys: {},
   };
 }
 
@@ -232,7 +265,23 @@ function createEmptyLifeState(): LifeState {
     bookmarkedReflectionIds: [],
     trips: [],
     finance: createEmptyFinanceState('₹'),
+    habits: [],
+    salahRewardedKeys: {},
+    habitRewardedKeys: {},
   };
+}
+
+function deserializeRewardedKeys(raw: unknown): Record<string, true> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const out: Record<string, true> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (value === true) {
+      out[key] = true;
+    }
+  }
+  return out;
 }
 
 function deserializeFinanceState(raw: unknown): FinanceState {
@@ -294,6 +343,9 @@ function deserializeLifeState(raw: string | null | undefined): LifeState {
         : empty.bookmarkedReflectionIds,
       trips: Array.isArray(parsed.trips) ? parsed.trips : empty.trips,
       finance: deserializeFinanceState(parsed.finance),
+      habits: Array.isArray(parsed.habits) ? parsed.habits : empty.habits,
+      salahRewardedKeys: deserializeRewardedKeys(parsed.salahRewardedKeys),
+      habitRewardedKeys: deserializeRewardedKeys(parsed.habitRewardedKeys),
     };
   } catch {
     return createSeedLifeState();
@@ -501,13 +553,103 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setPrayerStatus = useCallback(
-    (dayKey: string, prayer: PrayerName, status: PrayerStatus) => {
+    (
+      dayKey: string,
+      prayer: PrayerName,
+      status: PrayerStatus,
+    ): { fishAwarded: number; allFiveBonus: boolean } => {
+      const prev = stateRef.current;
+      const nextSalahByDay = setPrayerStatusDomain(
+        prev.salahByDay,
+        dayKey,
+        prayer,
+        status,
+      );
+      const dayLogAfter = nextSalahByDay[dayKey] ?? createEmptyDaySalah();
+      const reward = computeSalahReward(
+        dayKey,
+        prayer,
+        status,
+        dayLogAfter,
+        prev.salahRewardedKeys,
+      );
+      const nextState: LifeState = {
+        ...prev,
+        salahByDay: nextSalahByDay,
+        salahRewardedKeys: reward.updatedRewardedKeys,
+      };
+      stateRef.current = nextState;
+      setState(nextState);
+      return {
+        fishAwarded: reward.fishAwarded,
+        allFiveBonus: reward.allFiveBonus,
+      };
+    },
+    [],
+  );
+
+  // --- Habits ---
+  const addHabit = useCallback(
+    (input: CreateHabitInput): HabitItem | null => {
+      if (!input.title.trim()) return null;
+      const habit = createHabitDomain(input);
+      commit((prev) => ({ ...prev, habits: [habit, ...prev.habits] }));
+      return habit;
+    },
+    [commit],
+  );
+
+  const updateHabit = useCallback(
+    (habitId: string, patch: UpdateHabitPatch) => {
       commit((prev) => ({
         ...prev,
-        salahByDay: setPrayerStatusDomain(prev.salahByDay, dayKey, prayer, status),
+        habits: updateHabitDomain(prev.habits, habitId, patch),
       }));
     },
     [commit],
+  );
+
+  const deleteHabit = useCallback(
+    (habitId: string) => {
+      commit((prev) => ({
+        ...prev,
+        habits: deleteHabitDomain(prev.habits, habitId),
+      }));
+    },
+    [commit],
+  );
+
+  const toggleHabitCompletion = useCallback(
+    (
+      habitId: string,
+      dayKey: string,
+    ): { completed: boolean; fishAwarded: number; milestone?: number } => {
+      const prev = stateRef.current;
+      const toggled = toggleHabitForDay(prev.habits, habitId, dayKey);
+      if (!toggled.habit) {
+        return { completed: false, fishAwarded: 0 };
+      }
+      const reward = computeHabitReward(
+        toggled.habit,
+        dayKey,
+        toggled.completed,
+        todayDayKey,
+        prev.habitRewardedKeys,
+      );
+      const nextState: LifeState = {
+        ...prev,
+        habits: toggled.habits,
+        habitRewardedKeys: reward.updatedRewardedKeys,
+      };
+      stateRef.current = nextState;
+      setState(nextState);
+      return {
+        completed: reward.completed,
+        fishAwarded: reward.fishAwarded,
+        ...(reward.milestone !== undefined ? { milestone: reward.milestone } : {}),
+      };
+    },
+    [todayDayKey],
   );
 
   const togglePrayerSunnah = useCallback(
@@ -828,6 +970,14 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
       togglePrayerSunnah,
       setFastEntry,
 
+      habits: state.habits,
+      salahRewardedKeys: state.salahRewardedKeys,
+      habitRewardedKeys: state.habitRewardedKeys,
+      addHabit,
+      updateHabit,
+      deleteHabit,
+      toggleHabitCompletion,
+
       trips: state.trips,
       createTrip,
       deleteTrip,
@@ -876,6 +1026,10 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     setPrayerStatus,
     togglePrayerSunnah,
     setFastEntry,
+    addHabit,
+    updateHabit,
+    deleteHabit,
+    toggleHabitCompletion,
     createTrip,
     deleteTrip,
     addTripMember,
