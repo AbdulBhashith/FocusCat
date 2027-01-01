@@ -29,12 +29,15 @@ import {
   addDebtRecord,
   addFinanceTransaction,
   addRecurringBill as addRecurringBillDomain,
+  addSavingsGoal as addSavingsGoalDomain,
   createEmptyFinanceState,
   deleteDebtRecord,
   deleteFinanceTransaction,
   deleteRecurringBill as deleteRecurringBillDomain,
+  deleteSavingsGoal as deleteSavingsGoalDomain,
   logRecurringBillForMonth,
   recordDebtPayment as recordDebtPaymentDomain,
+  recordSavingsMove as recordSavingsMoveDomain,
   reopenDebt as reopenDebtDomain,
   setCategoryBudget as setCategoryBudgetDomain,
   setFinanceCurrency as setFinanceCurrencyDomain,
@@ -42,13 +45,17 @@ import {
   settleDebtFull,
   syncDueRecurringBills,
   updateFinanceTransaction,
+  updateSavingsGoal as updateSavingsGoalDomain,
   type AddDebtInput,
   type AddFinanceTransactionInput,
   type AddRecurringBillInput,
+  type AddSavingsGoalInput,
   type DebtPaymentOptions,
   type FinanceCategoryId,
   type FinanceState,
+  type SavingsMoveKind,
   type UpdateFinanceTransactionPatch,
+  type UpdateSavingsGoalPatch,
 } from '@/domain/finance';
 import {
   computeHabitReward,
@@ -217,6 +224,18 @@ export interface LifeContextValue {
   settleDebt: (debtId: string, options?: DebtPaymentOptions) => void;
   reopenDebt: (debtId: string) => void;
   deleteDebt: (debtId: string) => void;
+
+  // Dedicated Savings Goals
+  addSavingsGoal: (input: AddSavingsGoalInput) => LifeActionResult;
+  updateSavingsGoal: (goalId: string, patch: UpdateSavingsGoalPatch) => void;
+  deleteSavingsGoal: (goalId: string) => void;
+  recordSavingsMove: (
+    goalId: string,
+    kind: SavingsMoveKind,
+    amount: number,
+    dayKey: string,
+    note?: string,
+  ) => LifeActionResult;
 }
 
 const LIFE_STATE_VERSION = 1;
@@ -306,6 +325,7 @@ function deserializeFinanceState(raw: unknown): FinanceState {
     transactions: Array.isArray(obj.transactions) ? obj.transactions : empty.transactions,
     recurringBills: Array.isArray(obj.recurringBills) ? obj.recurringBills : empty.recurringBills,
     debts: Array.isArray(obj.debts) ? obj.debts : empty.debts,
+    savingsGoals: Array.isArray(obj.savingsGoals) ? obj.savingsGoals : empty.savingsGoals,
   };
 }
 
@@ -924,6 +944,64 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     [commit],
   );
 
+  // --- Dedicated Savings Goals ---
+  const addSavingsGoal = useCallback(
+    (input: AddSavingsGoalInput): LifeActionResult => {
+      const result = addSavingsGoalDomain(stateRef.current.finance, input);
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+      commit((prev) => ({ ...prev, finance: result.state }));
+      return { ok: true };
+    },
+    [commit],
+  );
+
+  const updateSavingsGoal = useCallback(
+    (goalId: string, patch: UpdateSavingsGoalPatch) => {
+      commit((prev) => ({
+        ...prev,
+        finance: updateSavingsGoalDomain(prev.finance, goalId, patch),
+      }));
+    },
+    [commit],
+  );
+
+  const deleteSavingsGoal = useCallback(
+    (goalId: string) => {
+      commit((prev) => ({
+        ...prev,
+        finance: deleteSavingsGoalDomain(prev.finance, goalId),
+      }));
+    },
+    [commit],
+  );
+
+  const recordSavingsMove = useCallback(
+    (
+      goalId: string,
+      kind: SavingsMoveKind,
+      amount: number,
+      dayKey: string,
+      note?: string,
+    ): LifeActionResult => {
+      const result = recordSavingsMoveDomain(
+        stateRef.current.finance,
+        goalId,
+        kind,
+        amount,
+        dayKey,
+        note,
+      );
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+      commit((prev) => ({ ...prev, finance: result.state }));
+      return { ok: true };
+    },
+    [commit],
+  );
+
   const value = useMemo<LifeContextValue>(() => {
     const dailyReflection = getDailyReflection(todayDayKey, 'all');
     const todaySalah = state.salahByDay[todayDayKey] ?? createEmptyDaySalah();
@@ -1003,6 +1081,11 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
       settleDebt,
       reopenDebt,
       deleteDebt,
+
+      addSavingsGoal,
+      updateSavingsGoal,
+      deleteSavingsGoal,
+      recordSavingsMove,
     };
   }, [
     hydrated,

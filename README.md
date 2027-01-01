@@ -13,6 +13,15 @@
     <a href="https://github.com/AbdulBhashith/FocusCat/releases/latest">
       <img src="https://img.shields.io/github/v/release/AbdulBhashith/FocusCat?color=FF8A5B&label=Latest%20APK" alt="Latest Release" />
     </a>
+    <a href="https://github.com/AbdulBhashith/FocusCat/releases">
+      <img src="https://img.shields.io/github/downloads/AbdulBhashith/FocusCat/total?color=6EAEE0&label=Total%20Downloads" alt="Total APK Downloads" />
+    </a>
+    <a href="https://github.com/AbdulBhashith/FocusCat/releases/latest">
+      <img src="https://img.shields.io/github/downloads/AbdulBhashith/FocusCat/latest/total?color=F8C957&label=Latest%20Downloads" alt="Latest APK Downloads" />
+    </a>
+    <a href="https://github.com/AbdulBhashith/FocusCat/stargazers">
+      <img src="https://img.shields.io/github/stars/AbdulBhashith/FocusCat?style=flat&color=B39DE0" alt="GitHub Stars" />
+    </a>
     <img src="https://img.shields.io/badge/Expo-SDK%2058-4630EB?logo=expo&logoColor=white" alt="Expo SDK 58" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript Strict" />
     <img src="https://img.shields.io/badge/Privacy-100%25%20Offline-7CC491" alt="100% Offline" />
@@ -71,7 +80,7 @@
 | **Notes & Plan** | Google Keep–style pastel notes (2-col grid/list, inline checklists, pin, search, labels), prioritized To-Do list with one-tap **Focus** handoff, and recurring birthday/anniversary/event countdowns. |
 | **Habit Tracker** | Dedicated offline habit tracker with `Daily \| Weekly` views, custom frequencies (`Daily`, `Weekdays`, `Weekends`, `Custom`), per-habit streaks & best streaks, starter quick-add chips, and idempotent fish rewards (`+3 fish/day`, plus `7d +10 / 30d +25 / 100d +50` streak milestones). |
 | **Daily Deen** | Collapsible daily Quran verse / Hadith (20 Quran verses + 15 authentic Hadiths, shuffle, bookmark & share), **Salah** tracker with **`Daily \| Weekly \| Monthly`** switcher, zero-scroll 5-prayer card (`On-time \| Late \| Qada \| Sunnah` + automatic **Friday `Jumu'ah`** label + idempotent **`+2 fish/prayer` & `+5` All-5 bonus**), and simplified one-tap **Fasting** tracker with color-coded monthly calendars. |
-| **Finance & Split** | Theme-harmonious personal finance manager with smart Balance (only shows all-time total when different from current month), Income/Expense, Savings Rate, Cash/UPI/Card accounts, 5 equal icon tabs (`Entries`, `Debts`, `Stats`, `Budget`, `Bills`), **auto-synced IOUs (`Owed to Me` / `I Owe`)** & **auto-logged Recurring Bills**, shareable reports, and multi-trip **Split with Friends** with a searchable vertical **Trip Picker modal** & minimum-transfer debt simplification. |
+| **Finance & Split** | Theme-harmonious personal finance manager with smart Balance (only shows all-time total when different from current month), Income/Expense, Savings Rate, Cash/UPI/Card accounts, 6 compact icon tabs (`Entries`, `Savings`, `Debts`, `Stats`, `Budget`, `Bills`), **dedicated Savings Goals** (never clashes with monthly expenses!), **auto-synced IOUs (`Owed to Me` / `I Owe`)** with confirmation before marking paid, **auto-logged Recurring Bills** (including **Loan / EMI**), shareable reports, and multi-trip **Split with Friends** with a searchable vertical **Trip Picker modal**. |
 
 ---
 
@@ -81,6 +90,16 @@
 2. Download `FocusCat-vX.Y.Z.apk` (`arm64-v8a`).
 3. Open the APK on your Android phone and approve installation when prompted.
 4. Upgrades install cleanly over older versions signed with the same key while keeping all saved data.
+
+### Downloads & Page Visits
+
+- **Live APK download counters** are displayed in the badges above (powered directly by GitHub Releases via Shields.io).
+- **Repo page visits & clones** (rolling 14-day window, owner access required) are available on **[Insights → Traffic](https://github.com/AbdulBhashith/FocusCat/graphs/traffic)** or via the GitHub CLI:
+  ```bash
+  gh api repos/AbdulBhashith/FocusCat/traffic/views
+  gh api repos/AbdulBhashith/FocusCat/traffic/clones
+  ```
+- **Snapshot (`2027-01-01`):** `10` total APK downloads across releases • `3` page views (`3` unique visitors, last 14 days) • `20` clones (`15` unique, incl. CI runners).
 
 ---
 
@@ -166,6 +185,7 @@ Finance & Trip Split screens include one-tap **Share** buttons for plain-text su
 
 | Version | Highlights |
 | --- | --- |
+| **`v1.10.0`** | Dedicated **Savings Goals** (never clashes with expenses), **`Loan / EMI`** category for Recurring Bills & Entries, **"Are you sure?"** confirmation on `Mark Paid`, live GitHub download badges & traffic tracking guide |
 | **`v1.9.0`** | Compact Cat Garden layout, dedicated **Habit Tracker** with streaks & starter chips, idempotent **fish rewards** for Daily Salah (`+2` each, `+5` for 5/5) & Habits (`+3` each + streak milestones) |
 | **`v1.8.0`** | Smart non-duplicate Finance balance, searchable vertical Trip Picker modal, focus session deletion (`Delete` / `Clear All`), auto-synced IOUs & recurring bills, 11 offline Display Pictures/Avatars, updated README |
 | **`v1.7.0`** | Welcome username flow, 100% offline privacy badges, clearer `Sunnah` labels, Friday **`Jumu'ah`**, simplified one-tap Fasting, theme-harmonious uncluttered Finance UI, README UI previews |

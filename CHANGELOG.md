@@ -2,6 +2,15 @@
 
 All notable changes to **FocusCat** are documented in this file.
 
+## [1.10.0] - 2027-01-01
+### Added
+- **Dedicated Savings Section (Separate from Expenses):** New **`Savings`** tab inside Finance with **Savings Goals**, progress bars, starter templates (`Emergency Fund`, `New Phone`, `Travel`, `Gold`), deposit/withdraw history, and monthly deposit totals — strictly isolated from monthly Expense & Budget totals.
+- **`Loan / EMI` Category:** Added `loan` (`Loan / EMI`) expense category for Recurring Bills, Transactions, Budgets, and Stats.
+- **GitHub Download Badges & Traffic Guide:** Added live Shields.io badges for Total APK Downloads, Latest APK Downloads, and Stars plus a Traffic dashboard / `gh api` guide in `README.md`.
+
+### Changed
+- **Confirmation on `Mark Paid`:** Tapping `Mark Paid` on an IOU now prompts an *"Are you sure?"* alert showing the person, remaining amount, and sync note before settling.
+
 ## [1.9.0] - 2027-01-01
 ### Added
 - **Dedicated Habit Tracker (`app/habits.tsx`):** Full offline habit tracker linked from **Life Hub** with `Daily | Weekly` views, custom frequencies (`Daily`, `Weekdays`, `Weekends`, `Custom`), categories, live & best streaks, 7-day completion grid, and starter quick-add chips.

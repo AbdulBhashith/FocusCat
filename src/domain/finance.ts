@@ -20,6 +20,7 @@ export type FinanceCategoryId =
   | 'groceries'
   | 'rent'
   | 'bills'
+  | 'loan'
   | 'transport'
   | 'shopping'
   | 'health'
@@ -44,11 +45,12 @@ export const FINANCE_CATEGORIES: readonly FinanceCategoryMeta[] = [
   { id: 'refund', label: 'Refund', type: 'income', colorHex: '#89B2D9' },
   { id: 'income_other', label: 'Other Income', type: 'income', colorHex: '#A6C48A' },
 
-  // Expense (11)
+  // Expense (12)
   { id: 'food', label: 'Food & Dining', type: 'expense', colorHex: '#E89B7C' },
   { id: 'groceries', label: 'Groceries', type: 'expense', colorHex: '#8CB89A' },
   { id: 'rent', label: 'Rent & Housing', type: 'expense', colorHex: '#B69ED6' },
   { id: 'bills', label: 'Bills & Utilities', type: 'expense', colorHex: '#8AB4D8' },
+  { id: 'loan', label: 'Loan / EMI', type: 'expense', colorHex: '#9E8CC8' },
   { id: 'transport', label: 'Transport', type: 'expense', colorHex: '#7FC1B8' },
   { id: 'shopping', label: 'Shopping', type: 'expense', colorHex: '#E29EB2' },
   { id: 'health', label: 'Health', type: 'expense', colorHex: '#E59595' },
@@ -122,6 +124,82 @@ export interface DebtRecord {
   syncToFinance?: boolean;
 }
 
+export type SavingsMoveKind = 'deposit' | 'withdraw';
+
+export interface SavingsDeposit {
+  id: string;
+  amount: number;
+  kind: SavingsMoveKind;
+  dayKey: string;
+  note?: string;
+  createdAt: string;
+}
+
+export interface SavingsGoal {
+  id: string;
+  name: string;
+  targetAmount: number | null;
+  currentAmount: number;
+  colorHex: string;
+  note?: string;
+  deposits: SavingsDeposit[];
+  createdAt: string;
+}
+
+export const SAVINGS_GOAL_COLORS: readonly string[] = [
+  '#7FB896',
+  '#8AB4D8',
+  '#E4B865',
+  '#C59CD9',
+  '#E89B7C',
+  '#7FC1B8',
+];
+
+export const SAVINGS_STARTER_GOALS: readonly {
+  name: string;
+  targetAmount: number;
+  colorHex: string;
+}[] = [
+  { name: 'Emergency Fund', targetAmount: 50000, colorHex: '#7FB896' },
+  { name: 'New Phone', targetAmount: 30000, colorHex: '#8AB4D8' },
+  { name: 'Travel', targetAmount: 25000, colorHex: '#E4B865' },
+  { name: 'Gold', targetAmount: 40000, colorHex: '#C59CD9' },
+];
+
+export interface AddSavingsGoalInput {
+  id?: string;
+  name: string;
+  targetAmount?: number | null;
+  initialAmount?: number;
+  colorHex?: string;
+  note?: string;
+  dayKey?: string;
+}
+
+export interface UpdateSavingsGoalPatch {
+  name?: string;
+  targetAmount?: number | null;
+  colorHex?: string;
+  note?: string;
+}
+
+export interface SavingsActionResult {
+  ok: boolean;
+  state: FinanceState;
+  goal?: SavingsGoal;
+  error?: string;
+}
+
+export interface SavingsSummary {
+  totalSaved: number;
+  totalTarget: number;
+  overallPct: number | null;
+  depositedThisMonth: number;
+  withdrawnThisMonth: number;
+  netThisMonth: number;
+  goalCount: number;
+}
+
 export interface FinanceState {
   currencySymbol: string;
   monthlyBudget: number | null;
@@ -129,6 +207,7 @@ export interface FinanceState {
   transactions: FinanceTransaction[];
   recurringBills: RecurringBill[];
   debts: DebtRecord[];
+  savingsGoals: SavingsGoal[];
 }
 
 export interface AddDebtInput {
@@ -277,6 +356,7 @@ export function createEmptyFinanceState(currencySymbol = '₹'): FinanceState {
     transactions: [],
     recurringBills: [],
     debts: [],
+    savingsGoals: [],
   };
 }
 
@@ -1147,5 +1227,263 @@ export function computeDebtSummary(debts: readonly DebtRecord[]): DebtSummary {
     openIOwe,
     settledDebts,
     byPerson,
+  };
+}
+
+// --- Dedicated Savings Goals (strictly separate from transactions/budgets) ---
+
+export function addSavingsGoal(
+  state: FinanceState,
+  input: AddSavingsGoalInput,
+  nowIso = new Date().toISOString(),
+): SavingsActionResult {
+  const name = input.name.trim();
+  if (!name) {
+    return {
+      ok: false,
+      state,
+      error: 'Goal name is required.',
+    };
+  }
+
+  let initialAmount = 0;
+  if (input.initialAmount !== undefined) {
+    if (!Number.isFinite(input.initialAmount) || roundMoney(input.initialAmount) < 0) {
+      return {
+        ok: false,
+        state,
+        error: 'Initial amount cannot be negative.',
+      };
+    }
+    initialAmount = roundMoney(input.initialAmount);
+  }
+
+  const targetAmount =
+    input.targetAmount !== undefined &&
+    input.targetAmount !== null &&
+    Number.isFinite(input.targetAmount) &&
+    roundMoney(input.targetAmount) > 0
+      ? roundMoney(input.targetAmount)
+      : null;
+
+  const colorHex = input.colorHex?.trim() || SAVINGS_GOAL_COLORS[0];
+  const trimmedNote = input.note?.trim();
+  const dayKey = input.dayKey?.trim() || nowIso.slice(0, 10);
+
+  const deposits: SavingsDeposit[] =
+    initialAmount > 0
+      ? [
+          {
+            id: makeFinanceId('sdep'),
+            amount: initialAmount,
+            kind: 'deposit',
+            dayKey,
+            note: 'Initial savings',
+            createdAt: nowIso,
+          },
+        ]
+      : [];
+
+  const goal: SavingsGoal = {
+    id: input.id ?? makeFinanceId('sav'),
+    name,
+    targetAmount,
+    currentAmount: initialAmount,
+    colorHex,
+    ...(trimmedNote ? { note: trimmedNote } : {}),
+    deposits,
+    createdAt: nowIso,
+  };
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      savingsGoals: [goal, ...(state.savingsGoals ?? [])],
+    },
+    goal,
+  };
+}
+
+export function updateSavingsGoal(
+  state: FinanceState,
+  goalId: string,
+  patch: UpdateSavingsGoalPatch,
+): FinanceState {
+  const currentGoals = state.savingsGoals ?? [];
+  let changed = false;
+
+  const savingsGoals = currentGoals.map((goal) => {
+    if (goal.id !== goalId) return goal;
+    changed = true;
+
+    const nextName =
+      patch.name !== undefined ? patch.name.trim() || goal.name : goal.name;
+
+    const nextTarget =
+      patch.targetAmount !== undefined
+        ? patch.targetAmount !== null &&
+          Number.isFinite(patch.targetAmount) &&
+          roundMoney(patch.targetAmount) > 0
+          ? roundMoney(patch.targetAmount)
+          : null
+        : goal.targetAmount;
+
+    const nextColor =
+      patch.colorHex !== undefined
+        ? patch.colorHex.trim() || goal.colorHex
+        : goal.colorHex;
+
+    const nextNote =
+      patch.note !== undefined ? patch.note.trim() || undefined : goal.note;
+
+    const updated: SavingsGoal = {
+      ...goal,
+      name: nextName,
+      targetAmount: nextTarget,
+      colorHex: nextColor,
+    };
+
+    if (nextNote) {
+      updated.note = nextNote;
+    } else {
+      delete updated.note;
+    }
+
+    return updated;
+  });
+
+  if (!changed) return state;
+  return { ...state, savingsGoals };
+}
+
+export function deleteSavingsGoal(
+  state: FinanceState,
+  goalId: string,
+): FinanceState {
+  const currentGoals = state.savingsGoals ?? [];
+  const savingsGoals = currentGoals.filter((g) => g.id !== goalId);
+  if (savingsGoals.length === currentGoals.length) return state;
+  return { ...state, savingsGoals };
+}
+
+export function recordSavingsMove(
+  state: FinanceState,
+  goalId: string,
+  kind: SavingsMoveKind,
+  amount: number,
+  dayKey: string,
+  note?: string,
+  nowIso = new Date().toISOString(),
+): SavingsActionResult {
+  const moveCents = toCents(amount);
+  if (!Number.isFinite(amount) || moveCents <= 0) {
+    return {
+      ok: false,
+      state,
+      error: 'Amount must be greater than 0.',
+    };
+  }
+
+  const trimmedDayKey = dayKey.trim();
+  if (!trimmedDayKey) {
+    return {
+      ok: false,
+      state,
+      error: 'Date is required.',
+    };
+  }
+
+  const currentGoals = state.savingsGoals ?? [];
+  const target = currentGoals.find((g) => g.id === goalId);
+  if (!target) {
+    return {
+      ok: false,
+      state,
+      error: 'Savings goal not found.',
+    };
+  }
+
+  const currentCents = Math.max(0, toCents(target.currentAmount));
+  if (kind === 'withdraw' && moveCents > currentCents) {
+    return {
+      ok: false,
+      state,
+      error: 'Cannot withdraw more than saved balance.',
+    };
+  }
+
+  const nextCents =
+    kind === 'deposit' ? currentCents + moveCents : currentCents - moveCents;
+  const trimmedNote = note?.trim();
+
+  const move: SavingsDeposit = {
+    id: makeFinanceId('sdep'),
+    amount: roundMoney(moveCents / 100),
+    kind,
+    dayKey: trimmedDayKey,
+    ...(trimmedNote ? { note: trimmedNote } : {}),
+    createdAt: nowIso,
+  };
+
+  const updatedGoal: SavingsGoal = {
+    ...target,
+    currentAmount: roundMoney(nextCents / 100),
+    deposits: [move, ...(target.deposits ?? [])],
+  };
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      savingsGoals: currentGoals.map((g) => (g.id === goalId ? updatedGoal : g)),
+    },
+    goal: updatedGoal,
+  };
+}
+
+export function computeSavingsSummary(
+  goals: readonly SavingsGoal[],
+  yearMonth: string,
+): SavingsSummary {
+  let totalSavedCents = 0;
+  let totalTargetCents = 0;
+  let depositedThisMonthCents = 0;
+  let withdrawnThisMonthCents = 0;
+
+  for (const goal of goals) {
+    totalSavedCents += Math.max(0, toCents(goal.currentAmount));
+    if (
+      goal.targetAmount !== null &&
+      Number.isFinite(goal.targetAmount) &&
+      goal.targetAmount > 0
+    ) {
+      totalTargetCents += toCents(goal.targetAmount);
+    }
+
+    for (const move of goal.deposits ?? []) {
+      if (!move.dayKey.startsWith(yearMonth)) continue;
+      const moveCents = Math.max(0, toCents(move.amount));
+      if (move.kind === 'deposit') {
+        depositedThisMonthCents += moveCents;
+      } else {
+        withdrawnThisMonthCents += moveCents;
+      }
+    }
+  }
+
+  const overallPct =
+    totalTargetCents > 0
+      ? Math.min(100, Math.max(0, Math.round((totalSavedCents / totalTargetCents) * 100)))
+      : null;
+
+  return {
+    totalSaved: roundMoney(totalSavedCents / 100),
+    totalTarget: roundMoney(totalTargetCents / 100),
+    overallPct,
+    depositedThisMonth: roundMoney(depositedThisMonthCents / 100),
+    withdrawnThisMonth: roundMoney(withdrawnThisMonthCents / 100),
+    netThisMonth: roundMoney((depositedThisMonthCents - withdrawnThisMonthCents) / 100),
+    goalCount: goals.length,
   };
 }

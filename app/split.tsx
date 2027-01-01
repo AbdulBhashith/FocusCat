@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   CreditCard,
   Gift,
@@ -25,6 +26,7 @@ import {
   Landmark,
   Pencil,
   PieChart,
+  PiggyBank,
   Plane,
   Plus,
   Receipt,
@@ -71,8 +73,11 @@ import {
   FINANCE_ACCOUNTS,
   FINANCE_CATEGORIES,
   FINANCE_CATEGORY_MAP,
+  SAVINGS_GOAL_COLORS,
+  SAVINGS_STARTER_GOALS,
   computeDebtSummary,
   computeMonthFinanceSummary,
+  computeSavingsSummary,
   formatMonthFinanceReport,
   type DebtDirection,
   type DebtRecord,
@@ -80,6 +85,8 @@ import {
   type FinanceCategoryId,
   type FinanceTransaction,
   type RecurringBill,
+  type SavingsGoal,
+  type SavingsMoveKind,
   type TransactionType,
 } from '@/domain/finance';
 import { shiftDayKey } from '@/domain/notes';
@@ -98,7 +105,13 @@ import { fonts, radii, spacing } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
 type ScreenMode = 'finance' | 'split';
-type FinanceTab = 'transactions' | 'debts' | 'categories' | 'budgets' | 'bills';
+type FinanceTab =
+  | 'transactions'
+  | 'savings'
+  | 'debts'
+  | 'categories'
+  | 'budgets'
+  | 'bills';
 type DebtFilter = 'open' | 'owed_to_me' | 'i_owe' | 'settled';
 type TxFilter = 'all' | 'income' | 'expense';
 type SubTab = 'expenses' | 'balances' | 'members';
@@ -131,6 +144,7 @@ function getDebtRemaining(debt: DebtRecord): number {
 function isFinanceTabParam(value: string | undefined): value is FinanceTab {
   return (
     value === 'transactions' ||
+    value === 'savings' ||
     value === 'debts' ||
     value === 'categories' ||
     value === 'budgets' ||
@@ -300,6 +314,8 @@ function FinanceCategoryIcon({
       return <Home size={size} color={color} strokeWidth={2.2} />;
     case 'bills':
       return <Zap size={size} color={color} strokeWidth={2.2} />;
+    case 'loan':
+      return <Landmark size={size} color={color} strokeWidth={2.2} />;
     case 'transport':
       return <Car size={size} color={color} strokeWidth={2.2} />;
     case 'shopping':
@@ -392,6 +408,10 @@ export default function FinanceAndSplitScreen() {
     settleDebt,
     reopenDebt,
     deleteDebt,
+    addSavingsGoal,
+    updateSavingsGoal,
+    deleteSavingsGoal,
+    recordSavingsMove,
   } = useLife();
 
   // Top mode switcher: Finance (default) | Split
@@ -515,6 +535,33 @@ export default function FinanceAndSplitScreen() {
   const [billAccount, setBillAccount] = useState<FinanceAccount>('bank');
   const [billDueDay, setBillDueDay] = useState('1');
   const [billError, setBillError] = useState<string | null>(null);
+
+  // Dedicated Savings Goals State
+  const [expandedSavingsIds, setExpandedSavingsIds] = useState<Record<string, boolean>>({});
+  const [showSavingsGoalModal, setShowSavingsGoalModal] = useState(false);
+  const [editingSavingsGoal, setEditingSavingsGoal] = useState<SavingsGoal | null>(null);
+  const [savingsGoalName, setSavingsGoalName] = useState('');
+  const [savingsGoalTarget, setSavingsGoalTarget] = useState('');
+  const [savingsGoalInitial, setSavingsGoalInitial] = useState('');
+  const [savingsGoalColor, setSavingsGoalColor] = useState<string>(SAVINGS_GOAL_COLORS[0]);
+  const [savingsGoalNote, setSavingsGoalNote] = useState('');
+  const [savingsGoalError, setSavingsGoalError] = useState<string | null>(null);
+
+  // Savings Deposit / Withdraw Modal State
+  const [savingsMoveTarget, setSavingsMoveTarget] = useState<SavingsGoal | null>(null);
+  const [savingsMoveKind, setSavingsMoveKind] = useState<SavingsMoveKind>('deposit');
+  const [savingsMoveAmount, setSavingsMoveAmount] = useState('');
+  const [savingsMoveDate, setSavingsMoveDate] = useState(todayDayKey);
+  const [savingsMoveNote, setSavingsMoveNote] = useState('');
+  const [savingsMoveError, setSavingsMoveError] = useState<string | null>(null);
+  const savingsMoveAmountRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+
+  const savingsGoals = useMemo(() => finance.savingsGoals ?? [], [finance.savingsGoals]);
+
+  const savingsSummary = useMemo(
+    () => computeSavingsSummary(savingsGoals, activeMonth),
+    [savingsGoals, activeMonth],
+  );
 
   const financeSummary = useMemo(
     () => computeMonthFinanceSummary(finance, activeMonth),
@@ -1072,9 +1119,30 @@ export default function FinanceAndSplitScreen() {
   };
 
   const handleMarkDebtPaid = (debt: DebtRecord) => {
-    settleDebt(debt.id);
-    haptics.success();
-    showToast('success', `Marked ${debt.personName}'s IOU as paid`);
+    const remaining = getDebtRemaining(debt);
+    const remainingText = formatMoney(finance.currencySymbol, remaining);
+    const syncNote =
+      debt.syncToFinance !== false
+        ? debt.direction === 'owed_to_me'
+          ? '\n\nThis will also record a matching Income entry in Finance.'
+          : '\n\nThis will also record a matching Expense entry in Finance.'
+        : '';
+    haptics.warning();
+    Alert.alert(
+      'Are you sure?',
+      `Mark ${debt.personName}'s IOU (${remainingText} remaining) as paid in full?${syncNote}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Yes, Mark Paid',
+          onPress: () => {
+            settleDebt(debt.id);
+            haptics.success();
+            showToast('success', `Marked ${debt.personName}'s IOU as paid`);
+          },
+        },
+      ],
+    );
   };
 
   const handleReopenDebt = (debt: DebtRecord) => {
@@ -1109,6 +1177,191 @@ export default function FinanceAndSplitScreen() {
     haptics.select();
     setFinanceTab('debts');
     setDebtFilter(filter);
+  };
+
+  // --- Dedicated Savings Goals Handlers ---
+  const openAddSavingsGoalModal = () => {
+    haptics.tap();
+    setEditingSavingsGoal(null);
+    setSavingsGoalName('');
+    setSavingsGoalTarget('');
+    setSavingsGoalInitial('');
+    setSavingsGoalColor(SAVINGS_GOAL_COLORS[savingsGoals.length % SAVINGS_GOAL_COLORS.length]);
+    setSavingsGoalNote('');
+    setSavingsGoalError(null);
+    setShowSavingsGoalModal(true);
+  };
+
+  const openEditSavingsGoalModal = (goal: SavingsGoal) => {
+    haptics.select();
+    setEditingSavingsGoal(goal);
+    setSavingsGoalName(goal.name);
+    setSavingsGoalTarget(goal.targetAmount ? String(goal.targetAmount) : '');
+    setSavingsGoalInitial('');
+    setSavingsGoalColor(goal.colorHex || SAVINGS_GOAL_COLORS[0]);
+    setSavingsGoalNote(goal.note ?? '');
+    setSavingsGoalError(null);
+    setShowSavingsGoalModal(true);
+  };
+
+  const handleSaveSavingsGoal = () => {
+    const name = savingsGoalName.trim();
+    if (!name) {
+      setSavingsGoalError('Please enter a goal name.');
+      haptics.warning();
+      return;
+    }
+
+    const rawTarget = savingsGoalTarget.trim();
+    let targetAmount: number | null = null;
+    if (rawTarget) {
+      const parsedTarget = roundMoney(parseAmountInput(rawTarget));
+      if (parsedTarget <= 0) {
+        setSavingsGoalError('Target amount must be greater than 0, or leave blank.');
+        haptics.warning();
+        return;
+      }
+      targetAmount = parsedTarget;
+    }
+
+    if (editingSavingsGoal) {
+      updateSavingsGoal(editingSavingsGoal.id, {
+        name,
+        targetAmount,
+        colorHex: savingsGoalColor,
+        note: savingsGoalNote.trim(),
+      });
+      setShowSavingsGoalModal(false);
+      haptics.success();
+      showToast('success', `Updated "${name}"`);
+      return;
+    }
+
+    const rawInitial = savingsGoalInitial.trim();
+    let initialAmount = 0;
+    if (rawInitial) {
+      const parsedInitial = roundMoney(parseAmountInput(rawInitial));
+      if (parsedInitial < 0) {
+        setSavingsGoalError('Initial deposit cannot be negative.');
+        haptics.warning();
+        return;
+      }
+      initialAmount = parsedInitial;
+    }
+
+    const res = addSavingsGoal({
+      name,
+      targetAmount,
+      initialAmount,
+      colorHex: savingsGoalColor,
+      note: savingsGoalNote.trim() || undefined,
+      dayKey: todayDayKey,
+    });
+
+    if (!res.ok) {
+      setSavingsGoalError(res.error ?? 'Could not save savings goal.');
+      haptics.warning();
+      return;
+    }
+
+    setShowSavingsGoalModal(false);
+    setFinanceTab('savings');
+    haptics.success();
+    showToast('success', `Created savings goal "${name}"`);
+  };
+
+  const handleQuickAddStarterGoal = (starter: (typeof SAVINGS_STARTER_GOALS)[number]) => {
+    const res = addSavingsGoal({
+      name: starter.name,
+      targetAmount: starter.targetAmount,
+      initialAmount: 0,
+      colorHex: starter.colorHex,
+      dayKey: todayDayKey,
+    });
+    if (!res.ok) {
+      haptics.warning();
+      showToast('error', res.error ?? 'Could not create goal.');
+      return;
+    }
+    haptics.success();
+    showToast('success', `Added "${starter.name}" goal`);
+  };
+
+  const handleDeleteSavingsGoal = (goal: SavingsGoal, closeModal = false) => {
+    haptics.warning();
+    Alert.alert(
+      'Delete Savings Goal?',
+      `Remove "${goal.name}" (${formatMoney(finance.currencySymbol, goal.currentAmount)} saved) and its history?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteSavingsGoal(goal.id);
+            if (closeModal) setShowSavingsGoalModal(false);
+            haptics.tap();
+            showToast('success', `Deleted "${goal.name}"`);
+          },
+        },
+      ],
+    );
+  };
+
+  const openSavingsMoveModal = (goal: SavingsGoal, kind: SavingsMoveKind) => {
+    haptics.select();
+    setSavingsMoveTarget(goal);
+    setSavingsMoveKind(kind);
+    setSavingsMoveAmount('');
+    setSavingsMoveDate(todayDayKey);
+    setSavingsMoveNote('');
+    setSavingsMoveError(null);
+  };
+
+  const handleSaveSavingsMove = () => {
+    if (!savingsMoveTarget) return;
+    const amount = roundMoney(parseAmountInput(savingsMoveAmount));
+    if (amount <= 0) {
+      setSavingsMoveError('Please enter an amount greater than 0.');
+      haptics.warning();
+      return;
+    }
+
+    const trimmedDate = savingsMoveDate.trim();
+    if (!isValidDayKey(trimmedDate)) {
+      setSavingsMoveError('Use a valid date in YYYY-MM-DD format.');
+      haptics.warning();
+      return;
+    }
+
+    const res = recordSavingsMove(
+      savingsMoveTarget.id,
+      savingsMoveKind,
+      amount,
+      trimmedDate,
+      savingsMoveNote.trim() || undefined,
+    );
+
+    if (!res.ok) {
+      setSavingsMoveError(res.error ?? 'Could not record savings update.');
+      haptics.warning();
+      return;
+    }
+
+    const goalName = savingsMoveTarget.name;
+    setSavingsMoveTarget(null);
+    haptics.success();
+    showToast(
+      'success',
+      savingsMoveKind === 'deposit'
+        ? `Deposited ${formatMoney(finance.currencySymbol, amount)} to ${goalName}`
+        : `Withdrew ${formatMoney(finance.currencySymbol, amount)} from ${goalName}`,
+    );
+  };
+
+  const toggleSavingsExpanded = (goalId: string) => {
+    haptics.select();
+    setExpandedSavingsIds((prev) => ({ ...prev, [goalId]: !prev[goalId] }));
   };
 
   // =========================================================================
@@ -1621,13 +1874,22 @@ export default function FinanceAndSplitScreen() {
         </View>
 
         <TactileButton
-          label={mode === 'finance' ? (financeTab === 'debts' ? 'IOU' : 'Entry') : 'Trip'}
+          label={
+            mode === 'finance'
+              ? financeTab === 'debts'
+                ? 'IOU'
+                : financeTab === 'savings'
+                  ? 'Goal'
+                  : 'Entry'
+              : 'Trip'
+          }
           size="sm"
           variant="peach"
           icon={<Plus size={14} color={colors.inkInverse} strokeWidth={2.8} />}
           onPress={() => {
             if (mode === 'finance') {
               if (financeTab === 'debts') openAddDebtModal('owed_to_me');
+              else if (financeTab === 'savings') openAddSavingsGoalModal();
               else openAddTxModal('expense');
             } else {
               openCreateTripModal();
@@ -2053,7 +2315,7 @@ export default function FinanceAndSplitScreen() {
               )}
             </SoftCard>
 
-            {/* Clean 5-Item Equal Icon Tab Bar (All 5 visible on 360dp!) */}
+            {/* Clean 6-Item Equal Icon Tab Bar (All 6 fit cleanly on 360dp!) */}
             <View
               style={[
                 styles.financeTabBar,
@@ -2066,6 +2328,7 @@ export default function FinanceAndSplitScreen() {
               {(
                 [
                   { id: 'transactions', label: 'Entries', Icon: Receipt },
+                  { id: 'savings', label: 'Savings', Icon: PiggyBank },
                   { id: 'debts', label: 'Debts', Icon: HandCoins, count: openDebtCount },
                   { id: 'categories', label: 'Stats', Icon: PieChart },
                   { id: 'budgets', label: 'Budget', Icon: SlidersHorizontal },
@@ -2099,7 +2362,7 @@ export default function FinanceAndSplitScreen() {
                   >
                     <View style={styles.financeTabIconWrap}>
                       <Icon
-                        size={17}
+                        size={16}
                         color={active ? peachInk : colors.inkMuted}
                         strokeWidth={active ? 2.4 : 2}
                       />
@@ -2475,7 +2738,427 @@ export default function FinanceAndSplitScreen() {
               </View>
             ) : null}
 
-            {/* SUB-TAB 2: PERSONAL IOUs / DEBTS */}
+            {/* SUB-TAB 2: DEDICATED SAVINGS (SEPARATE FROM EXPENSES) */}
+            {financeTab === 'savings' ? (
+              <View style={styles.section}>
+                <SoftCard
+                  tint={colors.creamCard}
+                  borderColor={colors.border}
+                  lipColor={colors.lipNeutral}
+                  lipHeight={4}
+                  contentStyle={styles.savingsHeroCard}
+                >
+                  <View style={styles.heroTopRow}>
+                    <View style={styles.flex}>
+                      <Text style={[styles.heroEyebrow, { color: colors.inkMuted }]}>
+                        TOTAL SAVED
+                      </Text>
+                      <Text
+                        style={[styles.heroBigValue, { color: colors.ink }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {formatMoney(finance.currencySymbol, savingsSummary.totalSaved)}
+                      </Text>
+                      <Text style={[styles.savingsHeroCaption, { color: colors.inkMuted }]}>
+                        Tracked separately — never counts as expense
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.savingsIconBadge,
+                        {
+                          backgroundColor: colors.sageSoft,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <PiggyBank size={20} color={sageInk} strokeWidth={2.2} />
+                    </View>
+                  </View>
+
+                  {savingsSummary.overallPct !== null ? (
+                    <View
+                      style={[
+                        styles.budgetBarCard,
+                        {
+                          backgroundColor: colors.creamDeep,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.labelRowBetween}>
+                        <Text style={[styles.budgetBarTitle, { color: colors.ink }]}>
+                          Overall Target{' '}
+                          <Text style={{ color: sageInk }}>• {savingsSummary.overallPct}%</Text>
+                        </Text>
+                        <Text style={[styles.budgetBarMeta, { color: colors.inkSoft }]}>
+                          {formatMoney(finance.currencySymbol, savingsSummary.totalSaved)} /{' '}
+                          {formatMoney(finance.currencySymbol, savingsSummary.totalTarget)}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.progressTrack,
+                          { backgroundColor: colors.creamMuted },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.progressFill,
+                            {
+                              width: `${Math.min(100, Math.max(0, savingsSummary.overallPct))}%`,
+                              backgroundColor: colors.sage,
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.heroStatsRow}>
+                    <View
+                      style={[
+                        styles.savingsMiniPill,
+                        {
+                          backgroundColor: colors.creamDeep,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.savingsMiniPillLabel, { color: colors.inkMuted }]}>
+                        Deposited this mo
+                      </Text>
+                      <Text
+                        style={[styles.savingsMiniPillValue, { color: sageInk }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        +{formatMoney(finance.currencySymbol, savingsSummary.depositedThisMonth)}
+                      </Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.savingsMiniPill,
+                        {
+                          backgroundColor: colors.creamDeep,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.savingsMiniPillLabel, { color: colors.inkMuted }]}>
+                        Withdrawn
+                      </Text>
+                      <Text
+                        style={[
+                          styles.savingsMiniPillValue,
+                          {
+                            color:
+                              savingsSummary.withdrawnThisMonth > 0.005
+                                ? blushInk
+                                : colors.inkSoft,
+                          },
+                        ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {formatMoney(finance.currencySymbol, savingsSummary.withdrawnThisMonth)}
+                      </Text>
+                    </View>
+                  </View>
+                </SoftCard>
+
+                <TactileButton
+                  label="New Goal"
+                  variant="peach"
+                  size="md"
+                  fullWidth
+                  icon={<Plus size={18} color={colors.inkInverse} strokeWidth={2.8} />}
+                  onPress={openAddSavingsGoalModal}
+                />
+
+                {savingsGoals.length === 0 ? (
+                  <SoftCard contentStyle={styles.subEmptyCard} lipHeight={4}>
+                    <View
+                      style={[
+                        styles.emptyIconSmall,
+                        {
+                          backgroundColor: colors.sageSoft,
+                          borderColor: colors.sage,
+                        },
+                      ]}
+                    >
+                      <PiggyBank size={28} color={sageInk} strokeWidth={2.1} />
+                    </View>
+                    <Text style={[styles.subEmptyTitle, { color: colors.ink }]}>
+                      Start your savings stash
+                    </Text>
+                    <Text style={[styles.subEmptyBody, { color: colors.inkMuted }]}>
+                      Set aside money for goals without inflating your monthly expenses. Tap a
+                      starter goal below to begin:
+                    </Text>
+                    <View style={styles.starterGoalsWrap}>
+                      {SAVINGS_STARTER_GOALS.map((starter) => (
+                        <Pressable
+                          key={starter.name}
+                          onPress={() => handleQuickAddStarterGoal(starter)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Add starter goal ${starter.name}`}
+                          style={[
+                            styles.starterGoalChip,
+                            {
+                              backgroundColor: colors.creamDeep,
+                              borderColor: colors.borderStrong,
+                            },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.savingsColorDotSm,
+                              { backgroundColor: starter.colorHex },
+                            ]}
+                          />
+                          <Text style={[styles.starterGoalChipText, { color: colors.ink }]}>
+                            {starter.name}
+                          </Text>
+                          <Plus size={12} color={colors.inkMuted} strokeWidth={2.6} />
+                        </Pressable>
+                      ))}
+                    </View>
+                  </SoftCard>
+                ) : (
+                  <View style={styles.listGap}>
+                    {savingsGoals.map((goal) => {
+                      const hasTarget =
+                        goal.targetAmount !== null &&
+                        Number.isFinite(goal.targetAmount) &&
+                        goal.targetAmount > 0;
+                      const pct =
+                        hasTarget && goal.targetAmount
+                          ? Math.min(100, Math.max(0, Math.round((goal.currentAmount / goal.targetAmount) * 100)))
+                          : null;
+                      const moves = goal.deposits ?? [];
+                      const isExpanded = Boolean(expandedSavingsIds[goal.id]);
+                      const goalColor = goal.colorHex || SAVINGS_GOAL_COLORS[0];
+
+                      return (
+                        <SoftCard key={goal.id} contentStyle={styles.savingsGoalCard} lipHeight={3}>
+                          <View style={styles.savingsGoalTop}>
+                            <View
+                              style={[
+                                styles.savingsColorDot,
+                                { backgroundColor: goalColor },
+                              ]}
+                            />
+                            <View style={styles.flex}>
+                              <Text
+                                style={[styles.savingsGoalTitle, { color: colors.ink }]}
+                                numberOfLines={1}
+                              >
+                                {goal.name}
+                              </Text>
+                              {goal.note ? (
+                                <Text
+                                  style={[styles.txNote, { color: colors.inkMuted }]}
+                                  numberOfLines={2}
+                                >
+                                  {goal.note}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <View style={styles.savingsHeaderActions}>
+                              <Pressable
+                                onPress={() => openEditSavingsGoalModal(goal)}
+                                hitSlop={6}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Edit ${goal.name}`}
+                                style={[
+                                  styles.savingsIconBtn,
+                                  {
+                                    backgroundColor: colors.creamMuted,
+                                    borderColor: colors.border,
+                                  },
+                                ]}
+                              >
+                                <Pencil size={13} color={colors.inkSoft} strokeWidth={2.3} />
+                              </Pressable>
+                              <Pressable
+                                onPress={() => handleDeleteSavingsGoal(goal)}
+                                hitSlop={6}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Delete ${goal.name}`}
+                                style={[
+                                  styles.savingsIconBtn,
+                                  {
+                                    backgroundColor: colors.creamMuted,
+                                    borderColor: colors.border,
+                                  },
+                                ]}
+                              >
+                                <Trash2 size={13} color={colors.inkMuted} strokeWidth={2.3} />
+                              </Pressable>
+                            </View>
+                          </View>
+
+                          <View style={styles.savingsAmountBlock}>
+                            <View style={styles.labelRowBetween}>
+                              <View style={styles.debtAmountInline}>
+                                <Text style={[styles.savingsGoalAmt, { color: colors.ink }]}>
+                                  {formatMoney(finance.currencySymbol, goal.currentAmount)}
+                                </Text>
+                                {hasTarget && goal.targetAmount ? (
+                                  <Text style={[styles.debtOfText, { color: colors.inkMuted }]}>
+                                    / {formatMoney(finance.currencySymbol, goal.targetAmount)}
+                                  </Text>
+                                ) : null}
+                              </View>
+                              {pct !== null ? (
+                                <Text style={[styles.tinyMeta, { color: sageInk }]}>{pct}%</Text>
+                              ) : null}
+                            </View>
+
+                            {hasTarget && pct !== null ? (
+                              <View
+                                style={[
+                                  styles.progressTrack,
+                                  { backgroundColor: colors.creamMuted },
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    styles.progressFill,
+                                    {
+                                      width: `${Math.min(100, Math.max(goal.currentAmount > 0 ? 3 : 0, pct))}%`,
+                                      backgroundColor: goalColor,
+                                    },
+                                  ]}
+                                />
+                              </View>
+                            ) : null}
+                          </View>
+
+                          <View style={styles.savingsActionsRow}>
+                            <Pressable
+                              onPress={() => openSavingsMoveModal(goal, 'deposit')}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Deposit to ${goal.name}`}
+                              style={[
+                                styles.savingsMoveBtn,
+                                {
+                                  backgroundColor: colors.sageSoft,
+                                  borderColor: colors.border,
+                                },
+                              ]}
+                            >
+                              <Plus size={14} color={sageInk} strokeWidth={2.7} />
+                              <Text style={[styles.savingsMoveBtnText, { color: sageInk }]}>
+                                Deposit
+                              </Text>
+                            </Pressable>
+
+                            <Pressable
+                              onPress={() => openSavingsMoveModal(goal, 'withdraw')}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Withdraw from ${goal.name}`}
+                              style={[
+                                styles.savingsMoveBtn,
+                                {
+                                  backgroundColor: colors.creamMuted,
+                                  borderColor: colors.borderStrong,
+                                },
+                              ]}
+                            >
+                              <ArrowUpRight size={14} color={colors.inkSoft} strokeWidth={2.5} />
+                              <Text
+                                style={[styles.savingsMoveBtnText, { color: colors.inkSoft }]}
+                              >
+                                Withdraw
+                              </Text>
+                            </Pressable>
+                          </View>
+
+                          {moves.length > 0 ? (
+                            <View style={styles.savingsLogWrap}>
+                              <Pressable
+                                onPress={() => toggleSavingsExpanded(goal.id)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Toggle recent activity for ${goal.name}`}
+                                style={styles.savingsLogToggle}
+                              >
+                                <Text style={[styles.savingsLogToggleText, { color: colors.inkMuted }]}>
+                                  Recent activity ({moves.length})
+                                </Text>
+                                {isExpanded ? (
+                                  <ChevronUp size={15} color={colors.inkMuted} strokeWidth={2.4} />
+                                ) : (
+                                  <ChevronDown size={15} color={colors.inkMuted} strokeWidth={2.4} />
+                                )}
+                              </Pressable>
+
+                              {isExpanded ? (
+                                <View
+                                  style={[
+                                    styles.savingsLogList,
+                                    {
+                                      backgroundColor: colors.creamDeep,
+                                      borderColor: colors.border,
+                                    },
+                                  ]}
+                                >
+                                  {moves.slice(0, 8).map((move, idx) => {
+                                    const isDeposit = move.kind === 'deposit';
+                                    return (
+                                      <View
+                                        key={move.id}
+                                        style={[
+                                          styles.savingsLogRow,
+                                          idx > 0 && {
+                                            borderTopWidth: 1,
+                                            borderTopColor: colors.border,
+                                            paddingTop: 7,
+                                          },
+                                        ]}
+                                      >
+                                        <View style={styles.flex}>
+                                          <Text
+                                            style={[styles.savingsLogKind, { color: colors.ink }]}
+                                            numberOfLines={1}
+                                          >
+                                            {isDeposit ? 'Deposit' : 'Withdraw'}
+                                            {move.note ? ` • ${move.note}` : ''}
+                                          </Text>
+                                          <Text
+                                            style={[styles.savingsLogDate, { color: colors.inkMuted }]}
+                                          >
+                                            {formatDayLabel(move.dayKey, todayDayKey)}
+                                          </Text>
+                                        </View>
+                                        <Text
+                                          style={[
+                                            styles.savingsLogAmt,
+                                            { color: isDeposit ? sageInk : blushInk },
+                                          ]}
+                                        >
+                                          {isDeposit ? '+' : '-'}
+                                          {formatMoney(finance.currencySymbol, move.amount)}
+                                        </Text>
+                                      </View>
+                                    );
+                                  })}
+                                </View>
+                              ) : null}
+                            </View>
+                          ) : null}
+                        </SoftCard>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            ) : null}
+
+            {/* SUB-TAB 3: PERSONAL IOUs / DEBTS */}
             {financeTab === 'debts' ? (
               <View style={styles.section}>
                 <TactileButton
@@ -3202,6 +3885,44 @@ export default function FinanceAndSplitScreen() {
                     })}
                   </View>
                 </SoftCard>
+
+                {/* Calm Total Savings Pill (clearly separate from monthly expenses) */}
+                <Pressable
+                  onPress={() => {
+                    haptics.select();
+                    setFinanceTab('savings');
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="View Savings goals"
+                  style={[
+                    styles.statsSavingsPill,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.statsSavingsIconWrap,
+                      { backgroundColor: colors.sageSoft },
+                    ]}
+                  >
+                    <PiggyBank size={16} color={sageInk} strokeWidth={2.3} />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={[styles.statsSavingsLabel, { color: colors.ink }]}>
+                      Total Savings
+                    </Text>
+                    <Text style={[styles.statsSavingsSub, { color: colors.inkMuted }]}>
+                      Separate from monthly expenses
+                    </Text>
+                  </View>
+                  <Text style={[styles.statsSavingsValue, { color: sageInk }]}>
+                    {formatMoney(finance.currencySymbol, savingsSummary.totalSaved)}
+                  </Text>
+                  <ChevronRight size={15} color={colors.inkMuted} strokeWidth={2.4} />
+                </Pressable>
 
                 <Text
                   style={[
@@ -5931,6 +6652,518 @@ export default function FinanceAndSplitScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* ADD / EDIT SAVINGS GOAL MODAL */}
+      <Modal
+        visible={showSavingsGoalModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowSavingsGoalModal(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <Pressable
+            style={styles.modalDismissLayer}
+            onPress={() => setShowSavingsGoalModal(false)}
+          />
+          <View
+            style={[
+              styles.modalSheet,
+              styles.modalSheetTall,
+              {
+                backgroundColor: colors.cream,
+                borderColor: colors.borderStrong,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.ink }]}>
+                {editingSavingsGoal ? 'Edit Savings Goal' : 'New Savings Goal'}
+              </Text>
+              <Pressable
+                onPress={() => setShowSavingsGoalModal(false)}
+                accessibilityLabel="Close modal"
+                style={[styles.modalCloseBtn, { backgroundColor: colors.creamMuted }]}
+              >
+                <X size={18} color={colors.inkSoft} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={styles.modalBody}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {savingsGoalError ? (
+                <View
+                  style={[
+                    styles.inlineError,
+                    {
+                      backgroundColor: colors.dangerSoft,
+                      borderColor: colors.danger,
+                    },
+                  ]}
+                >
+                  <AlertCircle size={15} color={dangerInk} strokeWidth={2.4} />
+                  <Text style={[styles.inlineErrorText, { color: dangerInk }]}>
+                    {savingsGoalError}
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Goal Name</Text>
+                <TextInput
+                  value={savingsGoalName}
+                  onChangeText={(txt) => {
+                    setSavingsGoalName(txt);
+                    if (savingsGoalError) setSavingsGoalError(null);
+                  }}
+                  placeholder="e.g. Emergency Fund, New Phone, Travel"
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                  Target Amount ({finance.currencySymbol}, optional)
+                </Text>
+                <TextInput
+                  value={savingsGoalTarget}
+                  onChangeText={(txt) => {
+                    setSavingsGoalTarget(sanitizeAmountInput(txt));
+                    if (savingsGoalError) setSavingsGoalError(null);
+                  }}
+                  placeholder="Leave blank for open-ended goal"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="decimal-pad"
+                  style={[
+                    styles.input,
+                    styles.amountInput,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              {!editingSavingsGoal ? (
+                <View style={styles.fieldGroup}>
+                  <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                    Initial Deposit ({finance.currencySymbol}, optional)
+                  </Text>
+                  <TextInput
+                    value={savingsGoalInitial}
+                    onChangeText={(txt) => {
+                      setSavingsGoalInitial(sanitizeAmountInput(txt));
+                      if (savingsGoalError) setSavingsGoalError(null);
+                    }}
+                    placeholder="0"
+                    placeholderTextColor={colors.inkMuted}
+                    keyboardType="decimal-pad"
+                    style={[
+                      styles.input,
+                      {
+                        backgroundColor: colors.creamCard,
+                        borderColor: colors.borderStrong,
+                        color: colors.ink,
+                      },
+                    ]}
+                  />
+                </View>
+              ) : null}
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Color</Text>
+                <View style={styles.colorPickerRow}>
+                  {SAVINGS_GOAL_COLORS.map((hex) => {
+                    const active = savingsGoalColor === hex;
+                    return (
+                      <Pressable
+                        key={hex}
+                        onPress={() => {
+                          haptics.select();
+                          setSavingsGoalColor(hex);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Select color ${hex}`}
+                        style={[
+                          styles.colorDotChoice,
+                          {
+                            backgroundColor: hex,
+                            borderColor: active ? colors.ink : 'transparent',
+                          },
+                        ]}
+                      >
+                        {active ? (
+                          <Check size={14} color="#2A1F1A" strokeWidth={3} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                  Note (optional)
+                </Text>
+                <TextInput
+                  value={savingsGoalNote}
+                  onChangeText={setSavingsGoalNote}
+                  placeholder="Why you're saving for this..."
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.modalActionsRow}>
+                {editingSavingsGoal ? (
+                  <Pressable
+                    onPress={() => handleDeleteSavingsGoal(editingSavingsGoal, true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete savings goal"
+                    style={[
+                      styles.modalDeleteBtn,
+                      {
+                        backgroundColor: colors.dangerSoft,
+                        borderColor: colors.danger,
+                      },
+                    ]}
+                  >
+                    <Trash2 size={18} color={dangerInk} strokeWidth={2.3} />
+                  </Pressable>
+                ) : null}
+                <View style={styles.flex}>
+                  <TactileButton
+                    label={editingSavingsGoal ? 'Save Changes' : 'Create Goal'}
+                    variant="peach"
+                    size="lg"
+                    fullWidth
+                    onPress={handleSaveSavingsGoal}
+                  />
+                </View>
+              </View>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* DEPOSIT / WITHDRAW SAVINGS MODAL */}
+      <Modal
+        visible={savingsMoveTarget !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setSavingsMoveTarget(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <Pressable
+            style={styles.modalDismissLayer}
+            onPress={() => setSavingsMoveTarget(null)}
+          />
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: colors.cream,
+                borderColor: colors.borderStrong,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.ink }]}>
+                {savingsMoveKind === 'deposit' ? 'Add Deposit' : 'Withdraw Savings'}
+              </Text>
+              <Pressable
+                onPress={() => setSavingsMoveTarget(null)}
+                accessibilityLabel="Close modal"
+                style={[styles.modalCloseBtn, { backgroundColor: colors.creamMuted }]}
+              >
+                <X size={18} color={colors.inkSoft} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={styles.modalBody}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {savingsMoveTarget ? (
+                <View
+                  style={[
+                    styles.paymentTargetCard,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.savingsColorDot,
+                      {
+                        backgroundColor:
+                          savingsMoveTarget.colorHex || SAVINGS_GOAL_COLORS[0],
+                      },
+                    ]}
+                  />
+                  <View style={styles.flex}>
+                    <Text
+                      style={[styles.savingsGoalTitle, { color: colors.ink }]}
+                      numberOfLines={1}
+                    >
+                      {savingsMoveTarget.name}
+                    </Text>
+                    <Text style={[styles.tinyMeta, { color: colors.inkMuted }]}>
+                      Current balance:{' '}
+                      <Text style={{ color: sageInk, fontFamily: fonts.extraBold }}>
+                        {formatMoney(finance.currencySymbol, savingsMoveTarget.currentAmount)}
+                      </Text>
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+
+              <View
+                style={[
+                  styles.splitToggle,
+                  {
+                    backgroundColor: colors.creamMuted,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                {(['deposit', 'withdraw'] as const).map((k) => {
+                  const active = savingsMoveKind === k;
+                  const activeInk = k === 'deposit' ? sageInk : blushInk;
+                  return (
+                    <Pressable
+                      key={k}
+                      onPress={() => {
+                        haptics.select();
+                        setSavingsMoveKind(k);
+                        setSavingsMoveError(null);
+                      }}
+                      style={[
+                        styles.splitToggleBtn,
+                        active && {
+                          backgroundColor: colors.creamCard,
+                          borderColor: colors.borderStrong,
+                          borderWidth: 1.5,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.splitToggleText,
+                          { color: active ? activeInk : colors.inkMuted },
+                        ]}
+                      >
+                        {k === 'deposit' ? 'Deposit' : 'Withdraw'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {savingsMoveError ? (
+                <View
+                  style={[
+                    styles.inlineError,
+                    {
+                      backgroundColor: colors.dangerSoft,
+                      borderColor: colors.danger,
+                    },
+                  ]}
+                >
+                  <AlertCircle size={15} color={dangerInk} strokeWidth={2.4} />
+                  <Text style={[styles.inlineErrorText, { color: dangerInk }]}>
+                    {savingsMoveError}
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                  Amount ({finance.currencySymbol})
+                </Text>
+                <TextInput
+                  ref={savingsMoveAmountRef}
+                  value={savingsMoveAmount}
+                  onChangeText={(txt) => {
+                    setSavingsMoveAmount(sanitizeAmountInput(txt));
+                    if (savingsMoveError) setSavingsMoveError(null);
+                  }}
+                  placeholder="0.00"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="decimal-pad"
+                  autoFocus
+                  style={[
+                    styles.input,
+                    styles.amountInput,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <View style={styles.labelRowBetween}>
+                  <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                    Date (YYYY-MM-DD)
+                  </Text>
+                  <View style={styles.dateQuickRow}>
+                    <Pressable
+                      onPress={() => {
+                        haptics.select();
+                        setSavingsMoveDate(todayDayKey);
+                        if (savingsMoveError) setSavingsMoveError(null);
+                      }}
+                      style={[
+                        styles.dateQuickChip,
+                        {
+                          backgroundColor:
+                            savingsMoveDate === todayDayKey
+                              ? colors.peachSoft
+                              : colors.creamMuted,
+                          borderColor:
+                            savingsMoveDate === todayDayKey
+                              ? colors.peach
+                              : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.dateQuickText,
+                          {
+                            color:
+                              savingsMoveDate === todayDayKey
+                                ? peachInk
+                                : colors.inkSoft,
+                          },
+                        ]}
+                      >
+                        Today
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        haptics.select();
+                        setSavingsMoveDate(yesterdayDayKey);
+                        if (savingsMoveError) setSavingsMoveError(null);
+                      }}
+                      style={[
+                        styles.dateQuickChip,
+                        {
+                          backgroundColor:
+                            savingsMoveDate === yesterdayDayKey
+                              ? colors.peachSoft
+                              : colors.creamMuted,
+                          borderColor:
+                            savingsMoveDate === yesterdayDayKey
+                              ? colors.peach
+                              : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.dateQuickText,
+                          {
+                            color:
+                              savingsMoveDate === yesterdayDayKey
+                                ? peachInk
+                                : colors.inkSoft,
+                          },
+                        ]}
+                      >
+                        Yesterday
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+                <TextInput
+                  value={savingsMoveDate}
+                  onChangeText={(txt) => {
+                    setSavingsMoveDate(txt);
+                    if (savingsMoveError) setSavingsMoveError(null);
+                  }}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>
+                  Note (optional)
+                </Text>
+                <TextInput
+                  value={savingsMoveNote}
+                  onChangeText={setSavingsMoveNote}
+                  placeholder={
+                    savingsMoveKind === 'deposit'
+                      ? 'e.g. Monthly transfer'
+                      : 'e.g. Used for booking'
+                  }
+                  placeholderTextColor={colors.inkMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.creamCard,
+                      borderColor: colors.borderStrong,
+                      color: colors.ink,
+                    },
+                  ]}
+                />
+              </View>
+
+              <TactileButton
+                label={
+                  savingsMoveKind === 'deposit' ? 'Save Deposit' : 'Save Withdrawal'
+                }
+                variant="peach"
+                size="lg"
+                fullWidth
+                onPress={handleSaveSavingsMove}
+              />
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       {/* CURRENCY PICKER MODAL */}
       <Modal
         visible={showCurrencyPicker}
@@ -7155,22 +8388,22 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
 
-  // --- 5-Item Equal Icon Finance Tab Bar ---
+  // --- 6-Item Equal Icon Finance Tab Bar ---
   financeTabBar: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: radii.lg,
     borderWidth: 1.5,
     padding: 4,
-    gap: 3,
+    gap: 2,
   },
   financeTabItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-    paddingVertical: 8,
-    paddingHorizontal: 2,
+    gap: 2,
+    paddingVertical: 7,
+    paddingHorizontal: 1,
     borderRadius: radii.sm + 2,
     borderWidth: 1,
     borderColor: 'transparent',
@@ -7179,8 +8412,8 @@ const styles = StyleSheet.create({
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 22,
-    height: 20,
+    width: 20,
+    height: 19,
   },
   financeTabDot: {
     position: 'absolute',
@@ -7193,8 +8426,211 @@ const styles = StyleSheet.create({
   },
   financeTabLabel: {
     fontFamily: fonts.extraBold,
+    fontSize: 9.5,
+    letterSpacing: -0.2,
+  },
+
+  // --- Dedicated Savings Goals ---
+  savingsHeroCard: {
+    gap: 12,
+    padding: 18,
+  },
+  savingsHeroCaption: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11.5,
+    marginTop: 4,
+  },
+  savingsIconBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  savingsMiniPill: {
+    flex: 1,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+    gap: 2,
+  },
+  savingsMiniPillLabel: {
+    fontFamily: fonts.bold,
     fontSize: 10.5,
-    letterSpacing: -0.1,
+  },
+  savingsMiniPillValue: {
+    fontFamily: fonts.black,
+    fontSize: 14.5,
+    fontVariant: ['tabular-nums'],
+  },
+  starterGoalsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 6,
+  },
+  starterGoalChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  starterGoalChipText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12.5,
+  },
+  savingsGoalCard: {
+    gap: 11,
+    padding: 14,
+  },
+  savingsGoalTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  savingsColorDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+  },
+  savingsColorDotSm: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+  savingsGoalTitle: {
+    fontFamily: fonts.black,
+    fontSize: 15.5,
+  },
+  savingsHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  savingsIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  savingsAmountBlock: {
+    gap: 7,
+  },
+  savingsGoalAmt: {
+    fontFamily: fonts.black,
+    fontSize: 20,
+    fontVariant: ['tabular-nums'],
+  },
+  savingsActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  savingsMoveBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  savingsMoveBtnText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 13,
+  },
+  savingsLogWrap: {
+    gap: 8,
+    paddingTop: 2,
+  },
+  savingsLogToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
+  },
+  savingsLogToggleText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+  },
+  savingsLogList: {
+    borderRadius: radii.md,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    gap: 7,
+  },
+  savingsLogRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  savingsLogKind: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+  },
+  savingsLogDate: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    marginTop: 1,
+  },
+  savingsLogAmt: {
+    fontFamily: fonts.black,
+    fontSize: 13,
+    fontVariant: ['tabular-nums'],
+  },
+  statsSavingsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+  },
+  statsSavingsIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statsSavingsLabel: {
+    fontFamily: fonts.black,
+    fontSize: 13.5,
+  },
+  statsSavingsSub: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    marginTop: 1,
+  },
+  statsSavingsValue: {
+    fontFamily: fonts.black,
+    fontSize: 15,
+    fontVariant: ['tabular-nums'],
+  },
+  colorPickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 2,
+  },
+  colorDotChoice: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // --- Sub-tabs ---

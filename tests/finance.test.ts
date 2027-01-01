@@ -19,18 +19,24 @@ import {
   FINANCE_ACCOUNTS,
   FINANCE_CATEGORIES,
   FINANCE_CATEGORY_MAP,
+  SAVINGS_GOAL_COLORS,
+  SAVINGS_STARTER_GOALS,
   addDebtRecord,
   addFinanceTransaction,
   addRecurringBill,
+  addSavingsGoal,
   computeDebtSummary,
   computeMonthFinanceSummary,
+  computeSavingsSummary,
   createEmptyFinanceState,
   deleteDebtRecord,
   deleteFinanceTransaction,
   deleteRecurringBill,
+  deleteSavingsGoal,
   formatMonthFinanceReport,
   logRecurringBillForMonth,
   recordDebtPayment,
+  recordSavingsMove,
   reopenDebt,
   setCategoryBudget,
   setFinanceCurrency,
@@ -38,6 +44,8 @@ import {
   settleDebtFull,
   syncDueRecurringBills,
   updateFinanceTransaction,
+  updateSavingsGoal,
+  type FinanceState,
 } from '../src/domain/finance';
 
 describe('monthly calendar helpers', () => {
@@ -169,11 +177,14 @@ describe('monthly calendar helpers', () => {
 });
 
 describe('finance domain', () => {
-  it('exposes all 17 categories and 3 accounts', () => {
-    assert.equal(FINANCE_CATEGORIES.length, 17);
+  it('exposes all 18 categories and 3 accounts including Loan / EMI', () => {
+    assert.equal(FINANCE_CATEGORIES.length, 18);
     assert.equal(FINANCE_CATEGORIES.filter((c) => c.type === 'income').length, 6);
-    assert.equal(FINANCE_CATEGORIES.filter((c) => c.type === 'expense').length, 11);
+    assert.equal(FINANCE_CATEGORIES.filter((c) => c.type === 'expense').length, 12);
     assert.equal(FINANCE_CATEGORY_MAP.food.label, 'Food & Dining');
+    assert.equal(FINANCE_CATEGORY_MAP.loan.label, 'Loan / EMI');
+    assert.equal(FINANCE_CATEGORY_MAP.loan.type, 'expense');
+    assert.equal(FINANCE_CATEGORY_MAP.loan.colorHex, '#9E8CC8');
     assert.equal(FINANCE_ACCOUNTS.length, 3);
   });
 
@@ -851,5 +862,271 @@ describe('finance domain', () => {
     assert.equal(skipped.ok, true);
     assert.equal(skipped.bill?.lastLoggedMonth, null);
     assert.equal(skipped.state.transactions.length, 1);
+  });
+
+  it('defaults savingsGoals to [] and exposes starter goals & colors', () => {
+    const empty = createEmptyFinanceState('₹');
+    assert.deepEqual(empty.savingsGoals, []);
+    assert.equal(SAVINGS_GOAL_COLORS.length, 6);
+    assert.deepEqual(
+      SAVINGS_STARTER_GOALS.map((g) => g.name),
+      ['Emergency Fund', 'New Phone', 'Travel', 'Gold'],
+    );
+
+    const summary = computeSavingsSummary(empty.savingsGoals, '2027-01');
+    assert.deepEqual(summary, {
+      totalSaved: 0,
+      totalTarget: 0,
+      overallPct: null,
+      depositedThisMonth: 0,
+      withdrawnThisMonth: 0,
+      netThisMonth: 0,
+      goalCount: 0,
+    });
+
+    // Legacy state object without savingsGoals still works cleanly
+    const legacy = {
+      currencySymbol: '₹',
+      monthlyBudget: null,
+      categoryBudgets: {},
+      transactions: [],
+      recurringBills: [],
+      debts: [],
+    } as unknown as FinanceState;
+    const legacyAdd = addSavingsGoal(legacy, {
+      name: 'Rainy Day',
+      targetAmount: 1000,
+    });
+    assert.equal(legacyAdd.ok, true);
+    assert.equal(legacyAdd.state.savingsGoals.length, 1);
+  });
+
+  it('addSavingsGoal handles initial deposits, validation, and never touches transactions', () => {
+    let state = createEmptyFinanceState('₹');
+
+    const emptyName = addSavingsGoal(state, { name: '   ' });
+    assert.equal(emptyName.ok, false);
+    assert.equal(state.savingsGoals.length, 0);
+
+    const negativeInit = addSavingsGoal(state, {
+      name: 'Bad Goal',
+      initialAmount: -100,
+    });
+    assert.equal(negativeInit.ok, false);
+    assert.equal(state.savingsGoals.length, 0);
+
+    const withInit = addSavingsGoal(
+      state,
+      {
+        name: '  Emergency Fund  ',
+        targetAmount: 50000,
+        initialAmount: 5000.556,
+        note: '  6 months cushion  ',
+        dayKey: '2027-01-05',
+      },
+      '2027-01-05T10:00:00.000Z',
+    );
+    assert.equal(withInit.ok, true);
+    assert.ok(withInit.goal);
+    assert.equal(withInit.goal.name, 'Emergency Fund');
+    assert.equal(withInit.goal.targetAmount, 50000);
+    assert.equal(withInit.goal.currentAmount, 5000.56);
+    assert.equal(withInit.goal.note, '6 months cushion');
+    assert.equal(withInit.goal.deposits.length, 1);
+    assert.equal(withInit.goal.deposits[0].kind, 'deposit');
+    assert.equal(withInit.goal.deposits[0].amount, 5000.56);
+    assert.equal(withInit.goal.deposits[0].dayKey, '2027-01-05');
+    assert.equal(withInit.state.transactions.length, 0);
+    state = withInit.state;
+
+    const withoutInit = addSavingsGoal(
+      state,
+      {
+        name: 'Open Jar',
+        targetAmount: 0,
+      },
+      '2027-01-06T10:00:00.000Z',
+    );
+    assert.equal(withoutInit.ok, true);
+    assert.ok(withoutInit.goal);
+    assert.equal(withoutInit.goal.targetAmount, null);
+    assert.equal(withoutInit.goal.currentAmount, 0);
+    assert.equal(withoutInit.goal.deposits.length, 0);
+    assert.equal(withoutInit.state.transactions.length, 0);
+  });
+
+  it('recordSavingsMove supports deposit/withdraw without float drift and refuses overdraft', () => {
+    let state = createEmptyFinanceState('₹');
+    const created = addSavingsGoal(
+      state,
+      { name: 'Gold', targetAmount: 1, initialAmount: 0.1, dayKey: '2027-01-01' },
+      '2027-01-01T09:00:00.000Z',
+    );
+    assert.ok(created.goal);
+    const goalId = created.goal.id;
+    state = created.state;
+
+    const zeroAmt = recordSavingsMove(state, goalId, 'deposit', 0, '2027-01-02');
+    assert.equal(zeroAmt.ok, false);
+    const negAmt = recordSavingsMove(state, goalId, 'deposit', -5, '2027-01-02');
+    assert.equal(negAmt.ok, false);
+    const noDate = recordSavingsMove(state, goalId, 'deposit', 10, '  ');
+    assert.equal(noDate.ok, false);
+    const missingGoal = recordSavingsMove(state, 'missing', 'deposit', 10, '2027-01-02');
+    assert.equal(missingGoal.ok, false);
+
+    // 0.1 + 0.2 === 0.3 (exact cent math)
+    const dep = recordSavingsMove(
+      state,
+      goalId,
+      'deposit',
+      0.2,
+      '2027-01-03',
+      '  Weekly drop  ',
+      '2027-01-03T10:00:00.000Z',
+    );
+    assert.equal(dep.ok, true);
+    assert.equal(dep.goal?.currentAmount, 0.3);
+    assert.equal(dep.goal?.deposits[0].note, 'Weekly drop');
+    state = dep.state;
+
+    // Overdraft refused with exact message
+    const overdraft = recordSavingsMove(state, goalId, 'withdraw', 0.31, '2027-01-04');
+    assert.equal(overdraft.ok, false);
+    assert.equal(overdraft.error, 'Cannot withdraw more than saved balance.');
+    assert.equal(overdraft.state.savingsGoals[0].currentAmount, 0.3);
+
+    // Valid withdraw of 0.1 leaves exactly 0.2
+    const wd = recordSavingsMove(
+      state,
+      goalId,
+      'withdraw',
+      0.1,
+      '2027-01-05',
+      'Adjustment',
+      '2027-01-05T10:00:00.000Z',
+    );
+    assert.equal(wd.ok, true);
+    assert.equal(wd.goal?.currentAmount, 0.2);
+    assert.equal(wd.goal?.deposits.length, 3);
+    assert.equal(wd.state.transactions.length, 0);
+  });
+
+  it('keeps savings strictly separate from transactions, monthly expense, and budgetStatus', () => {
+    let state = createEmptyFinanceState('₹');
+    state = setMonthlyBudget(state, 1000);
+    state = addFinanceTransaction(state, {
+      type: 'income',
+      amount: 5000,
+      categoryId: 'salary',
+      account: 'bank',
+      title: 'Salary',
+      dayKey: '2027-01-01',
+    }).state;
+    state = addFinanceTransaction(state, {
+      type: 'expense',
+      amount: 400,
+      categoryId: 'loan',
+      account: 'bank',
+      title: 'Laptop EMI',
+      dayKey: '2027-01-05',
+    }).state;
+
+    const before = computeMonthFinanceSummary(state, '2027-01');
+    const txCountBefore = state.transactions.length;
+
+    const goal = addSavingsGoal(state, {
+      name: 'Travel',
+      targetAmount: 25000,
+      initialAmount: 3000,
+      dayKey: '2027-01-06',
+    });
+    assert.ok(goal.goal);
+    state = goal.state;
+    state = recordSavingsMove(state, goal.goal.id, 'deposit', 2000, '2027-01-10').state;
+    state = recordSavingsMove(state, goal.goal.id, 'withdraw', 500, '2027-01-12').state;
+
+    const after = computeMonthFinanceSummary(state, '2027-01');
+    assert.equal(state.transactions.length, txCountBefore);
+    assert.equal(after.income, before.income);
+    assert.equal(after.expense, before.expense);
+    assert.equal(after.net, before.net);
+    assert.equal(after.allTimeBalance, before.allTimeBalance);
+    assert.deepEqual(after.accountBalances, before.accountBalances);
+    assert.deepEqual(after.budgetStatus, before.budgetStatus);
+    assert.equal(after.budgetStatus?.spent, 400);
+    assert.equal(after.budgetStatus?.remaining, 600);
+  });
+
+  it('computes savings summary, updates goals, and deletes goals cleanly', () => {
+    let state = createEmptyFinanceState('₹');
+
+    // Goal 1: targeted, has Dec deposit + Jan deposit & withdraw
+    const g1 = addSavingsGoal(state, {
+      name: 'New Phone',
+      targetAmount: 1000,
+      initialAmount: 600,
+      dayKey: '2026-12-20',
+    });
+    assert.ok(g1.goal);
+    state = g1.state;
+    state = recordSavingsMove(state, g1.goal.id, 'deposit', 500, '2027-01-04').state;
+    state = recordSavingsMove(state, g1.goal.id, 'withdraw', 200, '2027-01-09').state;
+
+    // Goal 2: no target (included in totalSaved, excluded from totalTarget)
+    const g2 = addSavingsGoal(state, {
+      name: 'Buffer',
+      initialAmount: 300,
+      dayKey: '2027-01-02',
+    });
+    assert.ok(g2.goal);
+    state = g2.state;
+
+    const janSummary = computeSavingsSummary(state.savingsGoals, '2027-01');
+    assert.equal(janSummary.totalSaved, 1200);
+    assert.equal(janSummary.totalTarget, 1000);
+    // Capped at 100
+    assert.equal(janSummary.overallPct, 100);
+    assert.equal(janSummary.depositedThisMonth, 800);
+    assert.equal(janSummary.withdrawnThisMonth, 200);
+    assert.equal(janSummary.netThisMonth, 600);
+    assert.equal(janSummary.goalCount, 2);
+
+    const decSummary = computeSavingsSummary(state.savingsGoals, '2026-12');
+    assert.equal(decSummary.depositedThisMonth, 600);
+    assert.equal(decSummary.withdrawnThisMonth, 0);
+    assert.equal(decSummary.netThisMonth, 600);
+
+    // Update goal fields and clear note/target
+    state = updateSavingsGoal(state, g1.goal.id, {
+      name: '  Phone Upgrade  ',
+      targetAmount: 2000,
+      colorHex: '#E89B7C',
+      note: 'Next sale',
+    });
+    const updatedG1 = state.savingsGoals.find((g) => g.id === g1.goal!.id);
+    assert.equal(updatedG1?.name, 'Phone Upgrade');
+    assert.equal(updatedG1?.targetAmount, 2000);
+    assert.equal(updatedG1?.colorHex, '#E89B7C');
+    assert.equal(updatedG1?.note, 'Next sale');
+
+    state = updateSavingsGoal(state, g1.goal.id, {
+      targetAmount: null,
+      note: '   ',
+    });
+    const clearedG1 = state.savingsGoals.find((g) => g.id === g1.goal!.id);
+    assert.equal(clearedG1?.targetAmount, null);
+    assert.equal(clearedG1?.note, undefined);
+
+    // When no goals have targets, overallPct is null
+    const noTargetSummary = computeSavingsSummary(state.savingsGoals, '2027-01');
+    assert.equal(noTargetSummary.totalTarget, 0);
+    assert.equal(noTargetSummary.overallPct, null);
+
+    // Delete goal without touching unknown goals or transactions
+    assert.equal(deleteSavingsGoal(state, 'non-existent'), state);
+    state = deleteSavingsGoal(state, g1.goal.id);
+    assert.equal(state.savingsGoals.length, 1);
+    assert.equal(state.savingsGoals[0].id, g2.goal.id);
   });
 });
