@@ -2,7 +2,7 @@
   "expo": {
     "name": "FocusCat",
     "slug": "focuscat",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "focuscat",
@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "com.focuscat.app",
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#FFF8F0",
         "foregroundImage": "./assets/images/android-icon-foreground.png"

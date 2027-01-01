@@ -18,6 +18,7 @@ export default function TabLayout() {
       <Tabs.Screen name="garden" options={{ title: 'Garden' }} />
       <Tabs.Screen name="cats" options={{ title: 'Cats' }} />
       <Tabs.Screen name="shop" options={{ title: 'Shop' }} />
+      <Tabs.Screen name="more" options={{ title: 'Life' }} />
     </Tabs>
   );
 }

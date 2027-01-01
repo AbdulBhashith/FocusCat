@@ -15,6 +15,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { FocusCatProvider, useTheme } from '@/store/FocusCatContext';
+import { LifeProvider } from '@/store/LifeContext';
 import { colors as defaultColors } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
@@ -33,6 +34,24 @@ function ThemedStack() {
         }}
       >
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="notes"
+          options={{
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
+          name="deen"
+          options={{
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
+          name="split"
+          options={{
+            animation: 'slide_from_right',
+          }}
+        />
         <Stack.Screen
           name="success"
           options={{
@@ -55,7 +74,9 @@ function AppNavigator() {
 
   return (
     <FocusCatProvider onSessionComplete={handleSessionComplete}>
-      <ThemedStack />
+      <LifeProvider>
+        <ThemedStack />
+      </LifeProvider>
     </FocusCatProvider>
   );
 }

@@ -11,7 +11,7 @@ import React, {
 } from 'react';
 import { AppState } from 'react-native';
 
-import { DEFAULT_PRESET, TIMER_PRESETS } from '@/domain/catalog';
+import { BREAK_PRESETS, DEFAULT_PRESET, TIMER_PRESETS } from '@/domain/catalog';
 import {
   completeSession,
   computeCatVitality,
@@ -45,6 +45,7 @@ import type {
   PendingCelebration,
   ShopItemId,
   ThemeId,
+  TimerMode,
   TodaySummary,
 } from '@/domain/types';
 
@@ -60,7 +61,8 @@ interface FocusCatContextValue {
   pauseTimer: () => void;
   resetTimer: () => void;
   selectPreset: (presetId: string) => void;
-  setCustomMinutes: (minutes: number) => void;
+  setTimerMode: (mode: TimerMode) => void;
+  setCustomMinutes: (minutes: number, mode?: TimerMode) => void;
   setTaskName: (taskName: string) => void;
   finishTimerNow: () => PendingCelebration;
   unlockCat: (catId: CatId) => ActionResult;
@@ -282,7 +284,8 @@ export function FocusCatProvider({
   }, []);
 
   const selectPreset = useCallback((presetId: string) => {
-    const preset = TIMER_PRESETS.find((p) => p.id === presetId) ?? DEFAULT_PRESET;
+    const allPresets = [...TIMER_PRESETS, ...BREAK_PRESETS];
+    const preset = allPresets.find((p) => p.id === presetId) ?? DEFAULT_PRESET;
     completingRef.current = false;
     setState((prev) => ({
       ...prev,
@@ -299,25 +302,50 @@ export function FocusCatProvider({
     }));
   }, []);
 
-  const setCustomMinutes = useCallback((minutes: number) => {
-    const clamped = Math.max(1, Math.min(120, Math.round(minutes)));
-    const matchingPreset = TIMER_PRESETS.find(
-      (p) => p.mode === 'focus' && p.minutes === clamped,
-    );
+  const setTimerMode = useCallback((mode: TimerMode) => {
     completingRef.current = false;
-    setState((prev) => ({
-      ...prev,
-      activeTimer: {
-        ...prev.activeTimer,
-        presetId: matchingPreset?.id ?? `custom-${clamped}`,
-        mode: 'focus',
-        totalSeconds: clamped * 60,
-        remainingSeconds: clamped * 60,
-        status: 'idle',
-        endTimeMs: null,
-        startedAtMs: null,
-      },
-    }));
+    setState((prev) => {
+      if (prev.activeTimer.mode === mode) return prev;
+      const presetList = mode === 'focus' ? TIMER_PRESETS : BREAK_PRESETS;
+      const currentMinutes = Math.max(1, Math.round(prev.activeTimer.totalSeconds / 60));
+      const matched = presetList.find((p) => p.minutes === currentMinutes) ?? presetList[0];
+      return {
+        ...prev,
+        activeTimer: {
+          ...prev.activeTimer,
+          presetId: matched.id,
+          mode: matched.mode,
+          totalSeconds: matched.minutes * 60,
+          remainingSeconds: matched.minutes * 60,
+          status: 'idle',
+          endTimeMs: null,
+          startedAtMs: null,
+        },
+      };
+    });
+  }, []);
+
+  const setCustomMinutes = useCallback((minutes: number, mode?: TimerMode) => {
+    const clamped = Math.max(1, Math.min(120, Math.round(minutes)));
+    completingRef.current = false;
+    setState((prev) => {
+      const targetMode = mode ?? prev.activeTimer.mode;
+      const presetList = targetMode === 'focus' ? TIMER_PRESETS : BREAK_PRESETS;
+      const matchingPreset = presetList.find((p) => p.minutes === clamped);
+      return {
+        ...prev,
+        activeTimer: {
+          ...prev.activeTimer,
+          presetId: matchingPreset?.id ?? `custom-${targetMode}-${clamped}`,
+          mode: targetMode,
+          totalSeconds: clamped * 60,
+          remainingSeconds: clamped * 60,
+          status: 'idle',
+          endTimeMs: null,
+          startedAtMs: null,
+        },
+      };
+    });
   }, []);
 
   const setTaskName = useCallback((taskName: string) => {
@@ -446,6 +474,7 @@ export function FocusCatProvider({
       pauseTimer,
       resetTimer,
       selectPreset,
+      setTimerMode,
       setCustomMinutes,
       setTaskName,
       finishTimerNow,
@@ -477,6 +506,7 @@ export function FocusCatProvider({
     pauseTimer,
     resetTimer,
     selectPreset,
+    setTimerMode,
     setCustomMinutes,
     setTaskName,
     finishTimerNow,

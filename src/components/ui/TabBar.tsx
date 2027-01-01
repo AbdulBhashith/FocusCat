@@ -1,4 +1,4 @@
-import { Cat, Sprout, Store, Timer } from 'lucide-react-native';
+import { Cat, LayoutGrid, Sprout, Store, Timer } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
@@ -35,7 +35,7 @@ export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBar
       color: isNight ? colors.peach : colors.peachDark,
       softBg: colors.peachSoft,
       icon: (focused: boolean, color: string) => (
-        <Timer size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />
+        <Timer size={21} color={color} strokeWidth={focused ? 2.6 : 2.1} />
       ),
     },
     {
@@ -44,7 +44,7 @@ export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBar
       color: isNight ? colors.sage : colors.sageDark,
       softBg: colors.sageSoft,
       icon: (focused: boolean, color: string) => (
-        <Sprout size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />
+        <Sprout size={21} color={color} strokeWidth={focused ? 2.6 : 2.1} />
       ),
     },
     {
@@ -53,7 +53,7 @@ export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBar
       color: isNight ? colors.lavender : colors.lavenderDark,
       softBg: colors.lavenderSoft,
       icon: (focused: boolean, color: string) => (
-        <Cat size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />
+        <Cat size={21} color={color} strokeWidth={focused ? 2.6 : 2.1} />
       ),
     },
     {
@@ -62,7 +62,16 @@ export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBar
       color: isNight ? colors.sky : colors.skyDark,
       softBg: colors.skySoft,
       icon: (focused: boolean, color: string) => (
-        <Store size={22} color={color} strokeWidth={focused ? 2.6 : 2.1} />
+        <Store size={21} color={color} strokeWidth={focused ? 2.6 : 2.1} />
+      ),
+    },
+    {
+      name: 'more',
+      label: 'Life',
+      color: isNight ? colors.blush : colors.blushDark,
+      softBg: colors.blushSoft,
+      icon: (focused: boolean, color: string) => (
+        <LayoutGrid size={21} color={color} strokeWidth={focused ? 2.6 : 2.1} />
       ),
     },
   ];
@@ -148,16 +157,16 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   pill: {
-    width: 58,
-    height: 36,
-    borderRadius: 18,
+    width: 48,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: 'transparent',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   label: {
-    fontSize: 11,
-    letterSpacing: 0.2,
+    fontSize: 10.5,
+    letterSpacing: 0.15,
   },
 });

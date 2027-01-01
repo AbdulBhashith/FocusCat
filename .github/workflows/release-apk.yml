@@ -1,0 +1,168 @@
+name: Release Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    name: Typecheck and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run unit tests
+        run: npm test
+
+  build-and-release:
+    name: Build APK and publish release
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve version and release tag
+        id: meta
+        run: |
+          VERSION="$(node -p "require('./app.json').expo.version")"
+          VERSION_CODE="$(node -p "require('./app.json').expo.android.versionCode")"
+          EXISTING_TAG="$(git ls-remote --tags origin "refs/tags/v${VERSION}")"
+          if [ -z "$EXISTING_TAG" ]; then
+            TAG="v${VERSION}"
+          else
+            TAG="v${VERSION}-build.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG} (version ${VERSION}, versionCode ${VERSION_CODE})"
+
+      - name: Prebuild Android project
+        env:
+          EXPO_NO_TELEMETRY: '1'
+        run: npx expo prebuild --platform android --non-interactive
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
+      - name: Build release APK (arm64-v8a)
+        id: build
+        working-directory: android
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_STORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            KEYSTORE_PATH="$(pwd)/app/release.keystore"
+            trap 'rm -f "$KEYSTORE_PATH"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "signing=release" >> "$GITHUB_OUTPUT"
+            ./gradlew assembleRelease \
+              -PreactNativeArchitectures=arm64-v8a \
+              -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
+              -Pandroid.injected.signing.store.password="$ANDROID_STORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD" \
+              --no-daemon
+          else
+            echo "signing=debug" >> "$GITHUB_OUTPUT"
+            ./gradlew assembleRelease \
+              -PreactNativeArchitectures=arm64-v8a \
+              --no-daemon
+          fi
+
+      - name: Prepare APK artifact and SHA-256 checksum
+        id: apk
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          APK_FILE="FocusCat-${TAG}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK_FILE"
+          SHA256="$(sha256sum "$APK_FILE" | awk '{print $1}')"
+          FILE_SIZE="$(du -h "$APK_FILE" | awk '{print $1}')"
+          echo "file=${APK_FILE}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "size=${FILE_SIZE}" >> "$GITHUB_OUTPUT"
+          echo "Artifact: ${APK_FILE} (${FILE_SIZE})"
+          echo "SHA-256:  ${SHA256}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: FocusCat ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: FocusCat-${{ steps.meta.outputs.tag }}.apk
+          body: |
+            ## FocusCat ${{ steps.meta.outputs.tag }}
+
+            - **Version:** `${{ steps.meta.outputs.version }}` (`versionCode ${{ steps.meta.outputs.version_code }}`)
+            - **Artifact:** `FocusCat-${{ steps.meta.outputs.tag }}.apk` (${{ steps.apk.outputs.size }})
+            - **Architecture:** `arm64-v8a` (64-bit ARM Android devices)
+            - **Signing:** `${{ steps.build.outputs.signing }}`
+            - **SHA-256:** `${{ steps.apk.outputs.sha256 }}`
+
+            ### Sideloading on Android
+            Download `FocusCat-${{ steps.meta.outputs.tag }}.apk` on an `arm64-v8a` Android device and open it to install (allow installing from your browser/file manager if prompted). If an older build was signed with a different key, uninstall it before installing this APK.

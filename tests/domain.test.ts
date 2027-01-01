@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { CAT_MAP, SHOP_MAP, STARTER_FISH } from '../src/domain/catalog';
+import { BREAK_PRESETS, CAT_MAP, SHOP_MAP, STARTER_FISH, TIMER_PRESETS } from '../src/domain/catalog';
 import {
   completeSession,
   computeCatVitality,
@@ -69,6 +69,16 @@ describe('timer helpers', () => {
     const breakReward = calculateSessionReward(5 * 60, 'break', 3, false);
     assert.equal(breakReward.minutesAdded, 0);
     assert.equal(breakReward.baseFish, 2);
+
+    // Regression check: 5m focus preset matches custom 5m focus (5 fish, NOT 2!)
+    const focus5Preset = TIMER_PRESETS.find((p) => p.id === 'focus-5');
+    assert.ok(focus5Preset);
+    assert.equal(focus5Preset.mode, 'focus');
+    assert.equal(focus5Preset.fishHint, 5);
+    const focus5Reward = calculateSessionReward(focus5Preset.minutes * 60, focus5Preset.mode, 1, false);
+    assert.equal(focus5Reward.baseFish, 5);
+    assert.equal(focus5Reward.totalFish, 5);
+    assert.equal(BREAK_PRESETS.every((p) => p.mode === 'break'), true);
 
     // Early finish cases explicitly reported by users:
     // 1. 15m timer completed at 10m -> 10 fish only (no bonuses!)
