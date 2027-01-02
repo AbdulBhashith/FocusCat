@@ -36,7 +36,7 @@ export function BackupModal({ visible, onClose }: BackupModalProps) {
   const [pasteInput, setPasteInput] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const appVersion = Constants.expoConfig?.version ?? '1.14.0';
+  const appVersion = Constants.expoConfig?.version ?? '1.15.0';
 
   const parsedPreview = useMemo(() => {
     if (!pasteInput.trim()) return null;

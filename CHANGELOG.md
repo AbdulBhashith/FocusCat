@@ -2,6 +2,13 @@
 
 All notable changes to **FocusCat** are documented in this file.
 
+## [1.15.0] - 2027-01-02
+### Added
+- **In-App Update Checker (`updater.ts` / `UpdateModal.tsx`):** Checks public GitHub Releases for newer versions — silently once per launch (never interrupts or shows errors when offline) and manually via **Settings → General → Check for Updates**. Shows release notes, APK size, and a one-tap **Download APK** button while keeping zero user data transmitted.
+
+### Changed & Fixed
+- **Redesigned `Glass` Theme (Day & Night):** Replaced the branded glass prototypes with a clean, authentic frosted glassmorphism theme named strictly **`Glass`**. Features a calm layered aurora mesh backdrop with soft diagonal light beam & subtle micro-frost grain (`GlassBackdrop.tsx`), translucent frosted surfaces with directional bevel borders & 1px inner top specular catchlight (`SoftCard.tsx`, `TabBar.tsx`), a frosted Settings sheet, and fixed Android's muddy elevation bleed behind translucent `rgba` cards.
+
 ## [1.14.0] - 2027-01-02
 ### Added
 - **Offline Phone-to-Phone Backup & Restore (`BackupModal.tsx` / `backup.ts`):** Transfer 100% of your data (focus sessions, fish, cats, garden, profile, themes, notes, to-dos, reminders, habits, Salah & fasting logs, Finance, Savings, IOUs, bills & trip splits) from an old phone to a new phone using native `Share.share` export + validated paste-to-restore preview — completely offline, zero accounts or servers.

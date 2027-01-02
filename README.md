@@ -63,7 +63,7 @@
 | Question | Answer |
 | --- | --- |
 | Does FocusCat require an account or login? | **No** — optional display name only, stored locally |
-| Are there any backend servers or cloud databases? | **No** — zero API calls, zero telemetry, zero ads |
+| Are there any backend servers or cloud databases? | **No** — zero user data sent, zero telemetry, zero ads. Optional update checks only perform a read-only GET to public GitHub Releases. |
 | Where is my data stored? | Local Android `AsyncStorage` (`@focuscat/state/v1` and `@focuscat/life/v1`) |
 | Does it work in airplane mode? | **Yes** — 100% of features work completely offline |
 
@@ -90,6 +90,7 @@
 2. Download `FocusCat-vX.Y.Z.apk` (`arm64-v8a`).
 3. Open the APK on your Android phone and approve installation when prompted.
 4. Upgrades install cleanly over older versions signed with the same key while keeping all saved data.
+5. Starting from **`v1.15.0`**, FocusCat can also notify you when a new release is out and let you open the APK download right from **Settings → General → Check for Updates** (silently skipped when offline).
 
 ### Downloads & Page Visits
 
@@ -128,7 +129,7 @@ flowchart TD
 │   ├── components/          # Reusable design system, WelcomeModal, SettingsModal, SVGs
 │   ├── domain/              # Pure TypeScript domain logic (tested with node:test)
 │   ├── store/               # AsyncStorage-backed React contexts
-│   ├── theme/               # Tokens & 5 Day/Night theme palettes (incl. Liquid Glass)
+│   ├── theme/               # Tokens & 5 Day/Night theme palettes (incl. Glass)
 │   └── utils/               # Audio chime & haptics helpers
 ├── tests/                   # Unit test suites (domain, life, finance, deen, split)
 ├── docs/previews/           # Vector UI preview cards for README
@@ -188,8 +189,9 @@ Finance & Trip Split screens include one-tap **Share** buttons for plain-text su
 
 | Version | Highlights |
 | --- | --- |
-| **`v1.14.0`** | **Instagram Glass** theme (translucent frosted panels over live `#F58529 → #DD2A7B → #8134AF → #515BD4` ambient glow, Day & Night), **offline phone-to-phone Backup & Restore** |
-| **`v1.13.0`** | **Apple-inspired `Liquid Glass` theme** (Day & Night, zero extra deps), spacious **3-tab Settings** (`General \| Themes \| Life Tab`), **~75% fewer timer re-renders**, and **~465 KB unused starter assets removed** |
+| **`v1.15.0`** | Redesigned **`Glass`** theme (layered frosted glassmorphism, calm aurora mesh, micro-frost grain, inner top specular rims, Android alpha shadow fix), **in-app GitHub Releases update checker** (silent when offline + manual **Settings → Check for Updates**) |
+| **`v1.14.0`** | **Offline phone-to-phone Backup & Restore** (`Share.share` export + validated paste-to-restore) and earlier translucent glass prototype |
+| **`v1.13.0`** | Earlier frosted glass theme, spacious **3-tab Settings** (`General \| Themes \| Life Tab`), **~75% fewer timer re-renders**, and **~465 KB unused starter assets removed** |
 | **`v1.12.0`** | **Savings directly deduct from the main `NET BALANCE` headline** (keeping Expenses untouched), **Life Tab & per-module On/Off toggles** in Settings (pure Focus & Cats mode!) |
 | **`v1.11.0`** | **Savings linked to Net Balance** (`Available = Net − Saved`, separate from expenses), **next-day capped Habit fish rewards (`3–10/day`)**, cleaner **4-tab Finance UX**, stricter CI quality gates & Step Summaries |
 | **`v1.10.0`** | Dedicated **Savings Goals** (never clashes with expenses), **`Loan / EMI`** category for Recurring Bills & Entries, **"Are you sure?"** confirmation on `Mark Paid`, live GitHub download badges & traffic tracking guide |

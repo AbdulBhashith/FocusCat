@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/store/FocusCatContext';
 import { radii } from '@/theme/tokens';
@@ -29,6 +29,8 @@ export function SoftCard({
   const { colors, themeId, isNight } = useTheme();
   const isGlass = themeId === 'glass';
   const effectiveLip = isGlass ? 0 : lipHeight;
+  const iosShadow = isGlass && Platform.OS === 'ios';
+
   return (
     <View
       style={[
@@ -37,11 +39,12 @@ export function SoftCard({
           backgroundColor: isGlass ? 'transparent' : lipColor ?? colors.lipNeutral,
           paddingBottom: effectiveLip,
           borderRadius: radius,
-          shadowColor: isGlass ? (isNight ? '#000000' : '#8134AF') : 'transparent',
-          shadowOffset: { width: 0, height: isGlass ? 8 : 0 },
-          shadowOpacity: isGlass ? (isNight ? 0.42 : 0.12) : 0,
-          shadowRadius: isGlass ? 20 : 0,
-          elevation: isGlass ? 4 : 0,
+          shadowColor: iosShadow ? (isNight ? '#000000' : '#1E3A5F') : 'transparent',
+          shadowOffset: { width: 0, height: iosShadow ? 10 : 0 },
+          shadowOpacity: iosShadow ? (isNight ? 0.36 : 0.14) : 0,
+          shadowRadius: iosShadow ? 22 : 0,
+          // Keep Android elevation at 0 for translucent glass cards so native shadow never bleeds gray inside rgba fills
+          elevation: 0,
         },
         style,
       ]}
@@ -57,40 +60,63 @@ export function SoftCard({
             overflow: isGlass ? 'hidden' : 'visible',
             borderTopColor: isGlass
               ? isNight
-                ? 'rgba(255, 255, 255, 0.30)'
-                : 'rgba(255, 255, 255, 0.96)'
+                ? 'rgba(255, 255, 255, 0.28)'
+                : 'rgba(255, 255, 255, 0.94)'
               : borderColor ?? colors.border,
             borderLeftColor: isGlass
               ? isNight
-                ? 'rgba(255, 255, 255, 0.24)'
-                : 'rgba(255, 255, 255, 0.88)'
+                ? 'rgba(255, 255, 255, 0.20)'
+                : 'rgba(255, 255, 255, 0.84)'
               : borderColor ?? colors.border,
             borderBottomColor: isGlass
               ? isNight
-                ? 'rgba(255, 255, 255, 0.08)'
-                : 'rgba(255, 255, 255, 0.38)'
+                ? 'rgba(255, 255, 255, 0.06)'
+                : 'rgba(255, 255, 255, 0.34)'
               : borderColor ?? colors.border,
             borderRightColor: isGlass
               ? isNight
-                ? 'rgba(255, 255, 255, 0.10)'
-                : 'rgba(255, 255, 255, 0.46)'
+                ? 'rgba(255, 255, 255, 0.08)'
+                : 'rgba(255, 255, 255, 0.42)'
               : borderColor ?? colors.border,
           },
           contentStyle,
         ]}
       >
         {isGlass ? (
-          <LinearGradient
-            pointerEvents="none"
-            colors={
-              isNight
-                ? ['rgba(255, 255, 255, 0.10)', 'rgba(255, 255, 255, 0.02)', 'rgba(221, 42, 123, 0.05)']
-                : ['rgba(255, 255, 255, 0.55)', 'rgba(255, 255, 255, 0.12)', 'rgba(129, 52, 175, 0.04)']
-            }
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
+          <>
+            <LinearGradient
+              pointerEvents="none"
+              colors={
+                isNight
+                  ? [
+                      'rgba(255, 255, 255, 0.13)',
+                      'rgba(255, 255, 255, 0.03)',
+                      'rgba(56, 189, 248, 0.05)',
+                    ]
+                  : [
+                      'rgba(255, 255, 255, 0.62)',
+                      'rgba(255, 255, 255, 0.16)',
+                      'rgba(56, 189, 248, 0.06)',
+                    ]
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.specularTop,
+                {
+                  left: Math.min(radius, 18),
+                  right: Math.min(radius, 18),
+                  backgroundColor: isNight
+                    ? 'rgba(255, 255, 255, 0.24)'
+                    : 'rgba(255, 255, 255, 0.90)',
+                },
+              ]}
+            />
+          </>
         ) : null}
         {children}
       </View>
@@ -105,5 +131,11 @@ const styles = StyleSheet.create({
   inner: {
     borderWidth: 1.5,
     padding: 16,
+  },
+  specularTop: {
+    position: 'absolute',
+    top: 0,
+    height: 1,
+    borderRadius: 1,
   },
 });

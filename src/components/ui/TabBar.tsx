@@ -1,6 +1,7 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { Cat, LayoutGrid, Sprout, Store, Timer } from 'lucide-react-native';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
@@ -87,19 +88,55 @@ export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBar
           {
             backgroundColor: isGlass
               ? isNight
-                ? 'rgba(22, 16, 32, 0.72)'
-                : 'rgba(255, 255, 255, 0.70)'
+                ? 'rgba(15, 23, 42, 0.62)'
+                : 'rgba(255, 255, 255, 0.56)'
               : colors.creamCard,
             borderColor: isGlass
               ? isNight
-                ? 'rgba(255, 255, 255, 0.24)'
-                : 'rgba(255, 255, 255, 0.92)'
+                ? 'rgba(255, 255, 255, 0.16)'
+                : 'rgba(255, 255, 255, 0.88)'
+              : colors.border,
+            borderTopColor: isGlass
+              ? isNight
+                ? 'rgba(255, 255, 255, 0.30)'
+                : 'rgba(255, 255, 255, 0.96)'
               : colors.border,
             borderWidth: isGlass ? 1 : 1.5,
+            overflow: isGlass ? 'hidden' : 'visible',
             shadowColor: colors.shadowColor,
+            // Avoid muddy Android elevation bleed behind translucent glass dock
+            elevation: isGlass && Platform.OS === 'android' ? 0 : 5,
+            shadowOpacity: isGlass ? (isNight ? 0.38 : 0.14) : 0.14,
+            borderRadius: isGlass ? radii.xl + 4 : radii.xl,
           },
         ]}
       >
+        {isGlass ? (
+          <>
+            <LinearGradient
+              pointerEvents="none"
+              colors={
+                isNight
+                  ? ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.02)', 'rgba(56,189,248,0.06)']
+                  : ['rgba(255,255,255,0.68)', 'rgba(255,255,255,0.18)', 'rgba(56,189,248,0.08)']
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.dockSpecular,
+                {
+                  backgroundColor: isNight
+                    ? 'rgba(255, 255, 255, 0.28)'
+                    : 'rgba(255, 255, 255, 0.92)',
+                },
+              ]}
+            />
+          </>
+        ) : null}
         {tabs
           .filter((tab) => tab.name !== 'more' || showLifeTab)
           .map((tab) => {
@@ -182,5 +219,13 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 10.5,
     letterSpacing: 0.15,
+  },
+  dockSpecular: {
+    position: 'absolute',
+    top: 0,
+    left: 22,
+    right: 22,
+    height: 1,
+    borderRadius: 1,
   },
 });

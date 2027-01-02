@@ -1,8 +1,10 @@
+import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   ArrowLeftRight,
   Check,
   ChevronRight,
+  Download,
   History,
   LayoutGrid,
   Moon,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react-native';
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -29,8 +32,11 @@ import {
 } from 'react-native';
 
 import { BackupModal } from '@/components/ui/BackupModal';
+import { GlassBackdrop } from '@/components/ui/GlassBackdrop';
+import { UpdateModal } from '@/components/ui/UpdateModal';
 import { AVATAR_OPTIONS, UserAvatar } from '@/components/ui/UserAvatar';
 import type { LifeModulesConfig } from '@/domain/types';
+import { checkForAppUpdate, type ReleaseInfo } from '@/domain/updater';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
 import { THEME_CATALOG } from '@/theme/themes';
 import { fonts, radii } from '@/theme/tokens';
@@ -66,6 +72,39 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
   const { colors, isNight, themeId, setTheme, setAppearance } = useTheme();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [backupOpen, setBackupOpen] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
+  const [updateRelease, setUpdateRelease] = useState<ReleaseInfo | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+
+  const currentVersion = Constants.expoConfig?.version ?? '1.15.0';
+  const isGlass = themeId === 'glass';
+
+  const handleCheckUpdate = async () => {
+    if (checkingUpdate) return;
+    haptics.select();
+    setCheckingUpdate(true);
+    setUpdateStatus('Checking GitHub Releases…');
+    const result = await checkForAppUpdate(currentVersion);
+    setCheckingUpdate(false);
+
+    if (result.status === 'update-available') {
+      haptics.success();
+      setUpdateRelease(result.release);
+      setUpdateStatus(`Update available: v${result.release.version}`);
+      setUpdateModalOpen(true);
+    } else if (result.status === 'up-to-date') {
+      setUpdateRelease(null);
+      setUpdateStatus(`You're on the latest version (v${currentVersion})`);
+    } else {
+      setUpdateRelease(null);
+      setUpdateStatus(
+        result.reason === 'offline'
+          ? "Couldn't reach GitHub — check your connection"
+          : 'Unable to check releases right now',
+      );
+    }
+  };
 
   const tabs: { key: SettingsTab; label: string; Icon: typeof Settings }[] = [
     { key: 'general', label: 'General', Icon: Settings },
@@ -87,10 +126,19 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
         <Pressable
           style={[
             styles.sheet,
-            { backgroundColor: colors.cream, borderColor: colors.borderStrong },
+            {
+              backgroundColor: colors.cream,
+              borderColor: isGlass
+                ? isNight
+                  ? 'rgba(255, 255, 255, 0.22)'
+                  : 'rgba(255, 255, 255, 0.90)'
+                : colors.borderStrong,
+              overflow: 'hidden',
+            },
           ]}
           onPress={() => {}}
         >
+          <GlassBackdrop />
           {/* Handle bar */}
           <View style={[styles.handle, { backgroundColor: colors.borderStrong }]} />
 
@@ -343,7 +391,10 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
                       haptics.select();
                       setBackupOpen(true);
                     }}
-                    style={styles.groupRow}
+                    style={[
+                      styles.groupRow,
+                      { borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth },
+                    ]}
                   >
                     <View style={styles.rowLeft}>
                       <View style={[styles.rowIcon, { backgroundColor: colors.skySoft }]}>
@@ -359,6 +410,69 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
                         </Text>
                         <Text style={[styles.rowSub, { color: colors.inkMuted }]}>
                           Move all data to a new phone (offline)
+                        </Text>
+                      </View>
+                    </View>
+                    <ChevronRight size={19} color={colors.inkMuted} />
+                  </Pressable>
+
+                  {/* Check for Updates */}
+                  <Pressable
+                    onPress={() => {
+                      if (updateRelease) {
+                        haptics.select();
+                        setUpdateModalOpen(true);
+                      } else {
+                        void handleCheckUpdate();
+                      }
+                    }}
+                    style={styles.groupRow}
+                  >
+                    <View style={styles.rowLeft}>
+                      <View
+                        style={[
+                          styles.rowIcon,
+                          {
+                            backgroundColor: updateRelease
+                              ? colors.peachSoft
+                              : colors.honeySoft,
+                          },
+                        ]}
+                      >
+                        {checkingUpdate ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={isNight ? colors.honey : colors.honeyDark}
+                          />
+                        ) : (
+                          <Download
+                            size={17}
+                            color={
+                              updateRelease
+                                ? accentInk
+                                : isNight
+                                  ? colors.honey
+                                  : colors.honeyDark
+                            }
+                            strokeWidth={2.4}
+                          />
+                        )}
+                      </View>
+                      <View style={styles.rowCopy}>
+                        <Text style={[styles.rowTitle, { color: colors.ink }]}>
+                          Check for Updates
+                        </Text>
+                        <Text
+                          style={[
+                            styles.rowSub,
+                            {
+                              color: updateRelease
+                                ? accentInk
+                                : colors.inkMuted,
+                            },
+                          ]}
+                        >
+                          {updateStatus ?? `Installed: v${currentVersion} • GitHub Releases`}
                         </Text>
                       </View>
                     </View>
@@ -391,7 +505,7 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
                       100% Offline &amp; On-Device
                     </Text>
                     <Text style={[styles.rowSub, { color: colors.inkSoft }]}>
-                      No servers, no login, no tracking. Everything stays strictly on this phone.
+                      No servers, no login, no tracking. Your data stays on this phone — update checks only read public release info.
                     </Text>
                   </View>
                 </View>
@@ -492,12 +606,25 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
                       >
                         {isGlassTheme ? (
                           <LinearGradient
-                            colors={['#F58529', '#DD2A7B', '#8134AF', '#515BD4']}
+                            colors={['#38BDF8', '#6366F1', '#14B8A6']}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 1 }}
-                            style={[styles.themeSwatch, { borderColor: 'rgba(255,255,255,0.8)' }]}
+                            style={[styles.themeSwatch, { borderColor: 'rgba(255,255,255,0.85)' }]}
                           >
-                            <Sparkles size={16} color="#FFFFFF" strokeWidth={2.5} />
+                            <View
+                              style={{
+                                width: 28,
+                                height: 22,
+                                borderRadius: 8,
+                                backgroundColor: 'rgba(255,255,255,0.32)',
+                                borderWidth: 1,
+                                borderColor: 'rgba(255,255,255,0.85)',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Sparkles size={13} color="#FFFFFF" strokeWidth={2.5} />
+                            </View>
                           </LinearGradient>
                         ) : (
                           <View
@@ -668,6 +795,12 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
         </Pressable>
       </Pressable>
       <BackupModal visible={backupOpen} onClose={() => setBackupOpen(false)} />
+      <UpdateModal
+        visible={updateModalOpen}
+        currentVersion={currentVersion}
+        release={updateRelease}
+        onClose={() => setUpdateModalOpen(false)}
+      />
     </Modal>
   );
 }
