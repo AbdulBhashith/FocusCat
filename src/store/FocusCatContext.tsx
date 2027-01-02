@@ -98,6 +98,7 @@ interface FocusCatContextValue {
   clearSessions: () => void;
   awardBonusFish: (amount: number) => void;
   toggleLifeModule: (key: keyof LifeModulesConfig) => void;
+  importFocusState: (nextState: FocusCatState) => void;
 }
 
 const FocusCatContext = createContext<FocusCatContextValue | null>(null);
@@ -545,6 +546,12 @@ export function FocusCatProvider({
     });
   }, []);
 
+  const importFocusState = useCallback((nextState: FocusCatState) => {
+    stateRef.current = nextState;
+    setState(nextState);
+    void AsyncStorage.setItem(STORAGE_KEY, serializeState(nextState)).catch(() => {});
+  }, []);
+
   const value = useMemo<FocusCatContextValue>(() => {
     const unlockedCats = getUnlockedCats(state);
     const gardenCats = getGardenCats(state);
@@ -594,6 +601,7 @@ export function FocusCatProvider({
       clearSessions,
       awardBonusFish,
       toggleLifeModule,
+      importFocusState,
     };
   }, [
     hydrated,
@@ -631,6 +639,7 @@ export function FocusCatProvider({
     clearSessions,
     awardBonusFish,
     toggleLifeModule,
+    importFocusState,
   ]);
 
   return <FocusCatContext.Provider value={value}>{children}</FocusCatContext.Provider>;

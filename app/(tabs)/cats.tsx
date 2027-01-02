@@ -18,7 +18,7 @@ import { haptics } from '@/utils/haptics';
 
 export default function CatsScreen() {
   const router = useRouter();
-  const { colors, isNight } = useTheme();
+  const { colors, isNight, themeId } = useTheme();
   const {
     state,
     unlockedCats,
@@ -94,7 +94,7 @@ export default function CatsScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: themeId === 'glass' ? 'transparent' : colors.cream }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <View>

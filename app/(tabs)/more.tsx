@@ -32,7 +32,7 @@ import { haptics } from '@/utils/haptics';
 
 export default function LifeHubScreen() {
   const router = useRouter();
-  const { colors, isNight } = useTheme();
+  const { colors, isNight, themeId } = useTheme();
   const { state: focusState, setUserName, setAvatarId } = useFocusCat();
   const [profileOpen, setProfileOpen] = useState(false);
   const lm = focusState.lifeModules;
@@ -119,7 +119,7 @@ export default function LifeHubScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: themeId === 'glass' ? 'transparent' : colors.cream }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View style={styles.flex}>

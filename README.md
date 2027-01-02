@@ -161,6 +161,9 @@ npm test                   # Run all unit test suites (node:test)
 
 ## FAQ
 
+**Q: How do I move my data from an old phone to a new phone?**
+Open **Settings → General → Transfer / Backup Data**. On your old phone, tap **Export / Share Backup** (send it to yourself via WhatsApp, Notes, Quick Share, or Drive). On your new phone, paste that text into the **New Phone (Restore)** tab to preview and restore everything offline.
+
 **Q: Can I change my display name or display picture later?**
 Yes — tap your avatar on the **Life** tab, or open **Settings (gear icon)** on the **Focus** tab to choose from 11 built-in offline display pictures (initials, all 6 FocusCat cats, and 4 cozy emblems). Custom gallery photos can be added in a future release.
 
@@ -185,6 +188,7 @@ Finance & Trip Split screens include one-tap **Share** buttons for plain-text su
 
 | Version | Highlights |
 | --- | --- |
+| **`v1.14.0`** | **Instagram Glass** theme (translucent frosted panels over live `#F58529 → #DD2A7B → #8134AF → #515BD4` ambient glow, Day & Night), **offline phone-to-phone Backup & Restore** |
 | **`v1.13.0`** | **Apple-inspired `Liquid Glass` theme** (Day & Night, zero extra deps), spacious **3-tab Settings** (`General \| Themes \| Life Tab`), **~75% fewer timer re-renders**, and **~465 KB unused starter assets removed** |
 | **`v1.12.0`** | **Savings directly deduct from the main `NET BALANCE` headline** (keeping Expenses untouched), **Life Tab & per-module On/Off toggles** in Settings (pure Focus & Cats mode!) |
 | **`v1.11.0`** | **Savings linked to Net Balance** (`Available = Net − Saved`, separate from expenses), **next-day capped Habit fish rewards (`3–10/day`)**, cleaner **4-tab Finance UX**, stricter CI quality gates & Step Summaries |

@@ -29,7 +29,7 @@ const PURR_LINES = [
 
 export default function GardenScreen() {
   const router = useRouter();
-  const { colors, isNight } = useTheme();
+  const { colors, isNight, themeId } = useTheme();
   const {
     state,
     unlockedCats,
@@ -84,7 +84,7 @@ export default function GardenScreen() {
     .filter((item) => item && (item.category === 'toy' || item.category === 'decor'));
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: themeId === 'glass' ? 'transparent' : colors.cream }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View>

@@ -38,7 +38,7 @@ function formatShortTime(iso: string): string {
 
 export default function FocusScreen() {
   const router = useRouter();
-  const { colors, isNight } = useTheme();
+  const { colors, isNight, themeId } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
 
@@ -95,7 +95,7 @@ export default function FocusScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: themeId === 'glass' ? 'transparent' : colors.cream }]} edges={['top']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

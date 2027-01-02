@@ -245,6 +245,9 @@ export interface LifeContextValue {
     dayKey: string,
     note?: string,
   ) => LifeActionResult;
+
+  // Offline phone-to-phone backup restore
+  importLifeState: (nextState: LifeState) => void;
 }
 
 const LIFE_STATE_VERSION = 1;
@@ -338,7 +341,7 @@ function deserializeFinanceState(raw: unknown): FinanceState {
   };
 }
 
-function deserializeLifeState(raw: string | null | undefined): LifeState {
+export function deserializeLifeState(raw: string | null | undefined): LifeState {
   if (raw === null || raw === undefined) {
     return createSeedLifeState();
   }
@@ -1039,6 +1042,12 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     [commit],
   );
 
+  const importLifeState = useCallback((nextState: LifeState) => {
+    stateRef.current = nextState;
+    setState(nextState);
+    void AsyncStorage.setItem(LIFE_STORAGE_KEY, JSON.stringify(nextState)).catch(() => {});
+  }, []);
+
   const value = useMemo<LifeContextValue>(() => {
     const dailyReflection = getDailyReflection(todayDayKey, 'all');
     const todaySalah = state.salahByDay[todayDayKey] ?? createEmptyDaySalah();
@@ -1128,6 +1137,7 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
       updateSavingsGoal,
       deleteSavingsGoal,
       recordSavingsMove,
+      importLifeState,
     };
   }, [
     hydrated,
@@ -1177,6 +1187,11 @@ export function LifeProvider({ children }: { children: React.ReactNode }) {
     settleDebt,
     reopenDebt,
     deleteDebt,
+    addSavingsGoal,
+    updateSavingsGoal,
+    deleteSavingsGoal,
+    recordSavingsMove,
+    importLifeState,
   ]);
 
   return <LifeContext.Provider value={value}>{children}</LifeContext.Provider>;

@@ -39,6 +39,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassBackdrop } from '@/components/ui/GlassBackdrop';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { TactileButton } from '@/components/ui/TactileButton';
 import {
@@ -1087,6 +1088,7 @@ export default function NotesScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
+      <GlassBackdrop />
       {/* Sleek Top Header */}
       <View style={styles.header}>
         <Pressable

@@ -2,6 +2,13 @@
 
 All notable changes to **FocusCat** are documented in this file.
 
+## [1.14.0] - 2027-01-02
+### Added
+- **Offline Phone-to-Phone Backup & Restore (`BackupModal.tsx` / `backup.ts`):** Transfer 100% of your data (focus sessions, fish, cats, garden, profile, themes, notes, to-dos, reminders, habits, Salah & fasting logs, Finance, Savings, IOUs, bills & trip splits) from an old phone to a new phone using native `Share.share` export + validated paste-to-restore preview — completely offline, zero accounts or servers.
+
+### Changed
+- **True Instagram Glass Effect Theme (`glass`):** Upgraded the glass theme to match Instagram's frosted glass aesthetic — added `GlassBackdrop.tsx` (diffused `#F58529 → #DD2A7B → #8134AF → #515BD4` radial gradient glow behind every screen), translucent frosted cards with diagonal specular sheen & refractive bevel borders (`SoftCard.tsx`), floating translucent bottom dock (`TabBar.tsx`), and an Instagram gradient theme swatch in Settings (both Day & OLED Night modes!).
+
 ## [1.13.0] - 2027-01-02
 ### Added
 - **Apple-Inspired `Liquid Glass` Theme (Day & Night):** Luminous frosted light clarity (`#EBF1F8` mist, translucent white cards, crisp specular top rim, sapphire-ice accent) and smoked ice-obsidian Night mode — zero new native packages and zero APK size increase.

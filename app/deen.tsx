@@ -29,6 +29,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FishIcon } from '@/components/ui/Icons';
+import { GlassBackdrop } from '@/components/ui/GlassBackdrop';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { TactileButton } from '@/components/ui/TactileButton';
 import {
@@ -1423,6 +1424,7 @@ export default function DeenScreen() {
       edges={['top']}
       style={[styles.safe, { backgroundColor: colors.cream }]}
     >
+      <GlassBackdrop />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

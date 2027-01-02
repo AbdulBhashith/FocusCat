@@ -27,7 +27,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 ];
 
 export default function ShopScreen() {
-  const { colors, isNight } = useTheme();
+  const { colors, isNight, themeId } = useTheme();
   const {
     state,
     activeCat,
@@ -90,7 +90,7 @@ export default function ShopScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: themeId === 'glass' ? 'transparent' : colors.cream }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View>

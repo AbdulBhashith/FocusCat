@@ -25,7 +25,8 @@ export interface CozyTabBarProps {
 
 export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBarProps) {
   const { state: appState } = useFocusCat();
-  const { colors, isNight } = useTheme();
+  const { colors, isNight, themeId } = useTheme();
+  const isGlass = themeId === 'glass';
   const bottomPad = Math.max(insets.bottom, 10);
   const activeRouteName = state.routes[state.index]?.name;
   const showLifeTab = appState.lifeModules.enabled;
@@ -79,13 +80,22 @@ export function CozyTabBar({ state, emitter, navigateToTab, insets }: CozyTabBar
   ];
 
   return (
-    <View style={[styles.outer, { paddingBottom: bottomPad, backgroundColor: colors.cream }]}>
+    <View style={[styles.outer, { paddingBottom: bottomPad, backgroundColor: isGlass ? 'transparent' : colors.cream }]}>
       <View
         style={[
           styles.bar,
           {
-            backgroundColor: colors.creamCard,
-            borderColor: colors.border,
+            backgroundColor: isGlass
+              ? isNight
+                ? 'rgba(22, 16, 32, 0.72)'
+                : 'rgba(255, 255, 255, 0.70)'
+              : colors.creamCard,
+            borderColor: isGlass
+              ? isNight
+                ? 'rgba(255, 255, 255, 0.24)'
+                : 'rgba(255, 255, 255, 0.92)'
+              : colors.border,
+            borderWidth: isGlass ? 1 : 1.5,
             shadowColor: colors.shadowColor,
           },
         ]}

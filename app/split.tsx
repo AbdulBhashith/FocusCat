@@ -66,6 +66,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassBackdrop } from '@/components/ui/GlassBackdrop';
 import { SoftCard } from '@/components/ui/SoftCard';
 import { TactileButton } from '@/components/ui/TactileButton';
 import { formatYearMonth, shiftYearMonth } from '@/domain/deen';
@@ -1871,6 +1872,7 @@ export default function FinanceAndSplitScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.cream }]} edges={['top']}>
+      <GlassBackdrop />
       {/* Top Header */}
       <View style={styles.header}>
         <Pressable

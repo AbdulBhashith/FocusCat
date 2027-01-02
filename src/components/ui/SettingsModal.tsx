@@ -1,4 +1,6 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import {
+  ArrowLeftRight,
   Check,
   ChevronRight,
   History,
@@ -26,6 +28,7 @@ import {
   View,
 } from 'react-native';
 
+import { BackupModal } from '@/components/ui/BackupModal';
 import { AVATAR_OPTIONS, UserAvatar } from '@/components/ui/UserAvatar';
 import type { LifeModulesConfig } from '@/domain/types';
 import { useFocusCat, useTheme } from '@/store/FocusCatContext';
@@ -62,6 +65,7 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
   } = useFocusCat();
   const { colors, isNight, themeId, setTheme, setAppearance } = useTheme();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [backupOpen, setBackupOpen] = useState(false);
 
   const tabs: { key: SettingsTab; label: string; Icon: typeof Settings }[] = [
     { key: 'general', label: 'General', Icon: Settings },
@@ -313,7 +317,7 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
                       onClose();
                       onOpenHistory();
                     }}
-                    style={styles.groupRow}
+                    style={[styles.groupRow, { borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth }]}
                   >
                     <View style={styles.rowLeft}>
                       <View style={[styles.rowIcon, { backgroundColor: colors.lavenderSoft }]}>
@@ -327,6 +331,34 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
                         <Text style={[styles.rowTitle, { color: colors.ink }]}>Session History</Text>
                         <Text style={[styles.rowSub, { color: colors.inkMuted }]}>
                           {state.sessions.length} {state.sessions.length === 1 ? 'session' : 'sessions'} logged
+                        </Text>
+                      </View>
+                    </View>
+                    <ChevronRight size={19} color={colors.inkMuted} />
+                  </Pressable>
+
+                  {/* Phone-to-Phone Backup & Restore */}
+                  <Pressable
+                    onPress={() => {
+                      haptics.select();
+                      setBackupOpen(true);
+                    }}
+                    style={styles.groupRow}
+                  >
+                    <View style={styles.rowLeft}>
+                      <View style={[styles.rowIcon, { backgroundColor: colors.skySoft }]}>
+                        <ArrowLeftRight
+                          size={17}
+                          color={isNight ? colors.sky : colors.skyDark}
+                          strokeWidth={2.4}
+                        />
+                      </View>
+                      <View style={styles.rowCopy}>
+                        <Text style={[styles.rowTitle, { color: colors.ink }]}>
+                          Transfer / Backup Data
+                        </Text>
+                        <Text style={[styles.rowSub, { color: colors.inkMuted }]}>
+                          Move all data to a new phone (offline)
                         </Text>
                       </View>
                     </View>
@@ -458,22 +490,29 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
                           },
                         ]}
                       >
-                        <View
-                          style={[
-                            styles.themeSwatch,
-                            {
-                              backgroundColor: p.cream,
-                              borderColor: p.borderStrong,
-                            },
-                          ]}
-                        >
-                          <View style={[styles.swatchDot, { backgroundColor: p.peach }]} />
-                          {isGlassTheme ? (
-                            <Sparkles size={12} color={p.peach} strokeWidth={2.5} />
-                          ) : (
+                        {isGlassTheme ? (
+                          <LinearGradient
+                            colors={['#F58529', '#DD2A7B', '#8134AF', '#515BD4']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={[styles.themeSwatch, { borderColor: 'rgba(255,255,255,0.8)' }]}
+                          >
+                            <Sparkles size={16} color="#FFFFFF" strokeWidth={2.5} />
+                          </LinearGradient>
+                        ) : (
+                          <View
+                            style={[
+                              styles.themeSwatch,
+                              {
+                                backgroundColor: p.cream,
+                                borderColor: p.borderStrong,
+                              },
+                            ]}
+                          >
+                            <View style={[styles.swatchDot, { backgroundColor: p.peach }]} />
                             <View style={[styles.swatchMini, { backgroundColor: p.sage }]} />
-                          )}
-                        </View>
+                          </View>
+                        )}
 
                         <View style={styles.rowCopy}>
                           <View style={styles.nameRow}>
@@ -628,6 +667,7 @@ export function SettingsModal({ visible, onClose, onOpenHistory }: SettingsModal
           </ScrollView>
         </Pressable>
       </Pressable>
+      <BackupModal visible={backupOpen} onClose={() => setBackupOpen(false)} />
     </Modal>
   );
 }
